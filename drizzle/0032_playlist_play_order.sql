@@ -1,0 +1,20 @@
+-- Per-playlist play order (src/lib/rotation-shared.ts, src/lib/rotation.ts).
+--
+-- A playlist is what an operator builds a show out of, but until now the only
+-- place its *order* could be chosen was the Pick mode of a rotation rule — so a
+-- playlist played in a different order depending on which rule happened to be in
+-- force, and there was nowhere to say "this playlist shuffles".
+--
+-- playback_mode answers that on the playlist itself:
+--
+--   ''            the default, and what every existing playlist is: each rotation
+--                 rule decides with its own Pick mode, which is exactly how it
+--                 behaved before this column existed (no install changes order).
+--   'sequential'  play the playlist top to bottom, then start again ("In order").
+--   'shuffled'    shuffle once, play the whole list in that order, then reshuffle.
+--   'randomized'  pick at random every time.
+--
+-- A rule only inherits the playlist's order when it did not choose a mode of its
+-- own, so a deliberate Weighted/Randomized/Sequential/Shuffled on a rule still
+-- wins — see effectiveRuleMode.
+ALTER TABLE playlists ADD COLUMN IF NOT EXISTS playback_mode text NOT NULL DEFAULT '';

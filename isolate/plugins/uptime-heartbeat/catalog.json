@@ -1,0 +1,46 @@
+{
+  "tagline": "Tell an outside monitor the panel is still alive.",
+  "category": "Monitoring",
+  "icon": "💓",
+  "audience": "Every station",
+  "perStation": false,
+  "hooks": ["track", "stream", "tick"],
+  "what": "Pings one URL every so many minutes, from the panel's own scheduler. That sounds like a small thing, and it is the one thing an external monitor cannot do for itself: a monitor that polls your panel from outside can only tell whether the web process answers, while a panel whose scheduler, database or worker has wedged still answers HTTP perfectly well. This heartbeat is a dead man's switch — when the pings stop, the monitor alerts whoever is on call. What it does NOT do is monitor your stations or send the alert: an outside service (Uptime Kuma, Healthchecks.io, a status page, a cron monitor) does that, and it needs nothing but a URL from you. Point it at a station and you will get alerted when a listener complains.",
+  "how": [
+    "Every scheduler tick checks whether the configured interval has passed, and if it has, POSTs a small JSON body to your URL.",
+    "The body carries the time, and — unless you turn it off — counts of tracks played and stream transitions since the plugin was installed, so a monitor can trend activity as well as liveness.",
+    "A failed ping is logged and counted: the panel keeps broadcasting, and the count of failures is visible in Status rather than being swallowed.",
+    "Nothing is retried in a tight loop. The next attempt is the next interval, which is what keeps a monitor that is down from becoming a load problem.",
+    "Use Test to ping right now and see the HTTP status your monitor answered with, before you rely on it."
+  ],
+  "endpoints": [
+    { "method": "GET", "path": "status", "what": "The interval, when the next ping is due, and how many have succeeded or failed." },
+    { "method": "GET", "path": "test", "what": "Send one ping immediately to the configured URL." }
+  ],
+  "fields": [
+    {
+      "key": "pingUrl",
+      "label": "Ping URL",
+      "type": "url",
+      "required": true,
+      "placeholder": "https://hc-ping.com/…",
+      "hint": "Where the heartbeat is POSTed. Uptime Kuma's push monitor, Healthchecks.io, or your own endpoint."
+    },
+    {
+      "key": "everyMinutes",
+      "label": "Ping every (minutes)",
+      "type": "number",
+      "default": 60,
+      "min": 5,
+      "max": 1440,
+      "hint": "Set your monitor's grace period a little above this — a single missed ping should not wake anybody up."
+    },
+    {
+      "key": "includeCounts",
+      "label": "Include playout counts",
+      "type": "boolean",
+      "default": true,
+      "hint": "Adds tracks played, stream transitions and a per-station breakdown. Off sends just the timestamp."
+    }
+  ]
+}

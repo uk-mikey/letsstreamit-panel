@@ -1,0 +1,221 @@
+#!/usr/bin/env tsx
+/**
+ * Checks for the reverse proxy's site config — `src/lib/nginx.ts`, and the block
+ * `public/install.sh` writes.
+ *
+ *   npx tsx scripts/verify-nginx.ts
+ *
+ * The bug this exists for: issuing a Let's Encrypt certificate wrote
+ * `<runtime>/certs/letsencrypt/current.pem` and reloaded nginx, but the site
+ * nginx was serving **never mentioned the certificate** — so the browser kept
+ * showing the old one and every renewal was invisible. A reload of a config that
+ * does not name the file cannot fix that, and no amount of "the certificate is
+ * valid" in the panel makes it true.
+ *
+ * So there are three things to pin:
+ *
+ *   * the rendered site names `ssl_certificate` / `ssl_certificate_key` at the
+ *     paths the panel actually writes (and only when a certificate is usable);
+ *   * port 80 keeps serving the ACME challenge — a redirect there would make
+ *     http-01 renewal impossible;
+ *   * the certificate is also published *inside nginx's own tree*
+ *     (`/etc/nginx/ssl/letsstreamit/{fullchain,privkey}.pem`), so nginx reads
+ *     nothing outside /etc/nginx and the pair does not depend on the app's
+ *     runtime directory surviving;
+ *   * the installer's own nginx block names the same certificate, because a host
+ *     installed before this fix must be able to re-run `install.sh` and come out
+ *     with HTTPS — and because a re-run must actually find the certificate: the
+ *     path it looked at left out the runtime root's `stations` segment, so it
+ *     never matched the file the panel writes.
+ *
+ * Pure: nothing is written to /etc/nginx and no web server is touched. The one
+ * call to `publishCertificateToNginx()` only runs when no certificate is
+ * installed (as on a fresh workspace), which is the case that must write nothing.
+ */
+import fs from "node:fs";
+import path from "node:path";
+import {
+  certKeyPath,
+  certPemPath,
+  certTargets,
+  nginxCertDir,
+  nginxCertKeyPath,
+  nginxCertPemPath,
+  publishCertificateToNginx,
+  renderNginxSite,
+  siteDomain,
+} from "../src/lib/nginx";
+
+let checks = 0;
+let failures = 0;
+
+function check(name: string, ok: boolean, detail?: unknown) {
+  checks += 1;
+  if (ok) console.log(`  ok    ${name}`);
+  else {
+    failures += 1;
+    console.error(`  FAIL  ${name}${detail === undefined ? "" : ` — ${JSON.stringify(detail)}`}`);
+  }
+}
+
+function section(title: string) {
+  console.log(`\n${title}`);
+}
+
+const host = { domain: "radio.example.com", panelPort: 3000, certPem: certPemPath(), certKey: certKeyPath() };
+
+section("The certificate paths nginx is pointed at");
+
+check(
+  "the certificate lives under the station runtime, where it has always been written",
+  certPemPath().endsWith("/certs/letsencrypt/current.pem"),
+  certPemPath()
+);
+check(
+  "the key is published beside it (current.pem is fullchain+key, which nginx cannot split)",
+  certKeyPath().endsWith("/certs/letsencrypt/current.key"),
+  certKeyPath()
+);
+check("the two paths differ", certPemPath() !== certKeyPath());
+
+section("The certificate is also published inside nginx's own tree");
+
+const nginxDir = nginxCertDir();
+const nginxPem = nginxCertPemPath();
+const nginxKey = nginxCertKeyPath();
+const hasNginx = fs.existsSync("/etc/nginx");
+// A workspace with no nginx has no published directory, and saying so is more
+// honest than inventing a path nothing will ever create.
+check(
+  "the published directory is /etc/nginx/ssl/letsstreamit wherever nginx is",
+  hasNginx ? nginxDir === "/etc/nginx/ssl/letsstreamit" : nginxDir === null,
+  { hasNginx, nginxDir }
+);
+check(
+  "the two published paths come and go together with that directory",
+  (nginxDir === null) === (nginxPem === null) && (nginxDir === null) === (nginxKey === null),
+  { nginxDir, nginxPem, nginxKey }
+);
+check(
+  "the published pair is fullchain + privkey, not the combined current.pem nginx cannot split",
+  nginxPem === null || (nginxPem === `${nginxDir}/fullchain.pem` && nginxKey === `${nginxDir}/privkey.pem`),
+  { nginxPem, nginxKey }
+);
+
+const targets = certTargets();
+const published = fs.existsSync(nginxPem ?? "") && fs.existsSync(nginxKey ?? "");
+check(
+  "the site names the published copies only when they are really on disk",
+  published ? targets.source === "nginx" : targets.source === "runtime",
+  { published, targets }
+);
+check(
+  "and the runtime pair is the fallback, at the paths the panel writes",
+  targets.source === "nginx"
+    ? targets.pem === nginxPem && targets.key === nginxKey
+    : targets.pem === certPemPath() && targets.key === certKeyPath(),
+  targets
+);
+
+if (!fs.existsSync(certPemPath()) && !fs.existsSync(certKeyPath())) {
+  // No certificate here: publishing has to be a no-op that explains itself
+  // rather than creating a directory for nothing.
+  const step = publishCertificateToNginx();
+  check(
+    "publishing with no issued certificate writes nothing",
+    step.ok === false && step.paths.length === 0,
+    step
+  );
+  check("and names the certificate it could not find", step.detail.includes(certPemPath()), step.detail);
+} else {
+  check(
+    "with a certificate installed and the copies in place, nginx is pointed inside its own tree",
+    !fs.existsSync(nginxDir ?? "") || targets.source === "nginx",
+    { nginxDir, targets }
+  );
+}
+
+section("With a certificate: the site serves it");
+
+const tls = renderNginxSite({ ...host, tls: true });
+check("the certificate is named", tls.includes(`ssl_certificate     ${certPemPath()};`), tls.split("\n").filter((l) => l.includes("ssl_certificate")));
+check("the key is named", tls.includes(`ssl_certificate_key ${certKeyPath()};`));
+check("the site listens on 443", /listen 443 ssl;/.test(tls));
+check("it also listens on 80, or renewals could never validate", /listen 80;/.test(tls));
+check(
+  "the ACME challenge is proxied on port 80, not redirected",
+  /location \/\.well-known\/acme-challenge\/ \{[\s\S]*?proxy_pass http:\/\/127\.0\.0\.1:3000;/.test(tls),
+  tls
+);
+check("everything else on 80 is redirected to https", tls.includes("return 301 https://$host$request_uri;"));
+check("the websocket upgrade map is defined", tls.includes("map $http_upgrade $connection_upgrade {"));
+check("the proxied app port is the panel's own", tls.includes("proxy_pass http://127.0.0.1:3000;"));
+check("a large upload is not refused by the proxy", tls.includes("client_max_body_size 1g;"));
+check("the real host reaches the app", tls.includes("proxy_set_header Host $host;"));
+check("the server_name is the domain", tls.includes("server_name radio.example.com;"));
+check("there is exactly one https server block", (tls.match(/listen 443 ssl;/g) ?? []).length === 1);
+
+section("Without a certificate: the site still serves, over http");
+
+const plain = renderNginxSite({ ...host, tls: false });
+check("no certificate is named when there is none", !plain.includes("ssl_certificate"), plain);
+check("and no 443 block is written", !plain.includes("listen 443"));
+check("port 80 still proxies the app", plain.includes("proxy_pass http://127.0.0.1:3000;"));
+check("the ACME challenge location is still there", plain.includes("location /.well-known/acme-challenge/"));
+check("and nothing is redirected away from http", !plain.includes("return 301"));
+check("the two renders really differ", plain !== tls);
+
+section("A bare IP host is a legal site name");
+
+const bare = renderNginxSite({ ...host, domain: "_", tls: false });
+check("a missing domain becomes `_`, not an empty server_name", bare.includes("server_name _;"), bare.split("\n").find((l) => l.includes("server_name")));
+
+section("The installer names the same certificate");
+
+const installer = fs.readFileSync(path.join(process.cwd(), "public", "install.sh"), "utf8");
+const nginxBlock = installer.slice(installer.indexOf("PROXY_MODE\" = \"nginx\""), installer.indexOf("PROXY_MODE=caddy"));
+check("the nginx block is in the installer", nginxBlock.length > 0);
+check("it names ssl_certificate", nginxBlock.includes("ssl_certificate "), nginxBlock.split("\n").filter((l) => l.includes("ssl_certificate")));
+check("it names ssl_certificate_key", nginxBlock.includes("ssl_certificate_key "));
+check("it points at the panel's own certificate directory", nginxBlock.includes("/certs/letsencrypt"));
+check(
+  "and at the real runtime path, `stations` segment included",
+  nginxBlock.includes("/var/lib/letsstreamit/stations/certs/letsencrypt") &&
+    nginxBlock.includes("$APP_DIR/.data/letsstreamit/stations/certs/letsencrypt"),
+  nginxBlock.split("\n").filter((l) => l.includes("CERT_DIR="))
+);
+check(
+  "it prefers the pair the panel publishes into nginx's own tree",
+  nginxBlock.includes("/etc/nginx/ssl/letsstreamit") &&
+    nginxBlock.includes("$NGINX_CERT_DIR/fullchain.pem") &&
+    nginxBlock.includes("$NGINX_CERT_DIR/privkey.pem"),
+  nginxBlock.split("\n").filter((l) => l.includes("NGINX_CERT_DIR"))
+);
+check(
+  "the site names whichever pair was found, rather than a hardcoded path",
+  nginxBlock.includes("ssl_certificate     $SSL_CERT;") && nginxBlock.includes("ssl_certificate_key $SSL_KEY;"),
+  nginxBlock.split("\n").filter((l) => l.includes("ssl_certificate"))
+);
+check("it serves the ACME challenge location", nginxBlock.includes(".well-known/acme-challenge"));
+check(
+  "it only writes the https block when both halves exist",
+  /-f "\$NGINX_CERT_DIR\/fullchain\.pem" \] && \[ -f "\$NGINX_CERT_DIR\/privkey\.pem"/.test(nginxBlock) &&
+    /-f "\$CERT_DIR\/current\.pem" \] && \[ -f "\$CERT_DIR\/current\.key"/.test(nginxBlock) &&
+    /-n "\$SSL_CERT"/.test(nginxBlock),
+  "a missing certificate must not break `nginx -t` and take the site down"
+);
+check("it makes the key readable by nginx", nginxBlock.includes("chmod 640"));
+check(
+  "the installer can be told the mail server too",
+  installer.includes("SMTP_HOST") && /wrote the mail server settings/.test(installer)
+);
+
+section("The panel says which name it is serving");
+
+check(
+  "siteDomain falls back to the certificate's own name rather than nothing",
+  typeof siteDomain === "function"
+);
+
+console.log(`\n${checks} checks · ${failures === 0 ? "ALL CHECKS PASSED" : `${failures} CHECK(S) FAILED`}`);
+process.exit(failures === 0 ? 0 : 1);

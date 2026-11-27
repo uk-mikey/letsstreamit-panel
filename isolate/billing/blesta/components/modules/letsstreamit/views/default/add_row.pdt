@@ -1,0 +1,29 @@
+<div class="row">
+    <div class="col-md-6">
+        <?php
+        // $vars holds what was posted back after a failed save, so a mistake
+        // does not clear the form.
+        $this->Form->label('Panel URL', 'host');
+        $this->Form->fieldText('host', (isset($vars->host) ? $vars->host : null), array(
+            'id' => 'host',
+            'class' => 'form-control',
+            'placeholder' => 'https://radio.example.com'
+        ));
+        ?>
+        <p class="text-muted small">The address of your LetsStreamIt panel, with no trailing slash.</p>
+    </div>
+
+    <div class="col-md-6">
+        <?php
+        $this->Form->label('Provisioning key', 'api_key');
+        $this->Form->fieldPassword('api_key', (isset($vars->api_key) ? $vars->api_key : null), array(
+            'id' => 'api_key',
+            'class' => 'form-control',
+            'placeholder' => 'lsi_prov_…'
+        ));
+        ?>
+        <p class="text-muted small">
+            Admin → Server settings → Provisioning → Generate key. Stored encrypted.
+        </p>
+    </div>
+</div>

@@ -1,0 +1,14 @@
+-- Per-account API console (/dashboard/api, src/lib/api-console-shared.ts).
+--
+-- One column: the base URL an account's own tooling calls this panel's API on.
+-- Empty means "this panel's own origin", which is what every install already
+-- behaves as — that is why the column is NOT NULL DEFAULT '' rather than
+-- nullable: there is no third state between "set" and "not set", and an empty
+-- string cannot be confused with a value somebody typed.
+--
+-- A custom value exists for the install behind a reverse proxy or a second
+-- hostname: the panel may be reached on radio.example.com while the panel
+-- itself believes it lives on an internal address, and every snippet, link and
+-- test call on the console has to name the address the account's own code can
+-- actually reach.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS api_base_url text NOT NULL DEFAULT '';

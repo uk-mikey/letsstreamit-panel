@@ -1,0 +1,10 @@
+{
+  "id": "webhook-echo",
+  "name": "Webhook Echo",
+  "version": "1.0.0",
+  "description": "Exposes POST /api/plugins/webhook-echo/notify as a tiny authenticated webhook that logs and echoes its payload — a template for plugins that add their own API endpoints.",
+  "author": "LetsStreamIt",
+  "panelApi": "1",
+  "permissions": ["log", "state"],
+  "entry": "index.mjs"
+}

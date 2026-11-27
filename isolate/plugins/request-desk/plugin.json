@@ -1,0 +1,10 @@
+{
+  "id": "request-desk",
+  "name": "Request Desk",
+  "version": "1.0.0",
+  "description": "Forwards song requests and tips to a chat webhook or the studio inbox, and says when a requested track finally plays.",
+  "author": "LetsStreamIt",
+  "panelApi": "1",
+  "permissions": ["log", "state", "fetch", "templates", "config"],
+  "entry": "index.mjs"
+}

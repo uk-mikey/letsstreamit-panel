@@ -1,0 +1,10 @@
+{
+  "id": "daily-digest",
+  "name": "Daily Digest",
+  "version": "1.0.0",
+  "description": "Emails the owner one short report a day: what each station played, the artists that got the most airtime, listener requests and tips, and how often the stream went up or down.",
+  "author": "LetsStreamIt",
+  "panelApi": "1",
+  "permissions": ["log", "state", "templates", "config"],
+  "entry": "index.mjs"
+}

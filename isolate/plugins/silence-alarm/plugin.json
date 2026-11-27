@@ -1,0 +1,10 @@
+{
+  "id": "silence-alarm",
+  "name": "Silence Alarm",
+  "version": "1.0.0",
+  "description": "Warns you when a station is on the air but has stopped playing anything — the failure nobody notices until a listener complains.",
+  "author": "LetsStreamIt",
+  "panelApi": "1",
+  "permissions": ["log", "state", "fetch", "templates", "config"],
+  "entry": "index.mjs"
+}

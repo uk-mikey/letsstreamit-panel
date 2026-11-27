@@ -1,0 +1,30 @@
+import Link from "next/link";
+import { requireAdmin } from "@/lib/auth";
+import { CreateStationForm } from "@/components/station-controls";
+
+export const dynamic = "force-dynamic";
+
+export default async function AdminNewStationPage() {
+  await requireAdmin();
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-3xl font-bold tracking-tight">New station</h1>
+          <p className="mt-1 text-sm text-muted">
+            Pick an engine (Icecast or Shoutcast) — ports are auto-allocated from the
+            admin range and the station opens in your dashboard.
+          </p>
+        </div>
+        <Link href="/admin/stations" className="btn btn-ghost !py-1.5 !text-sm">
+          All stations
+        </Link>
+      </div>
+
+      <div className="card max-w-2xl p-6">
+        {/* Admin-only page, so every limit is editable here. */}
+        <CreateStationForm canEditLimits />
+      </div>
+    </div>
+  );
+}

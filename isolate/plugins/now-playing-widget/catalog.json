@@ -1,0 +1,40 @@
+{
+  "tagline": "Publish what is playing as JSON for your own website.",
+  "category": "Listeners",
+  "icon": "🪟",
+  "audience": "Stations with a website",
+  "perStation": false,
+  "hooks": ["track", "stream"],
+  "what": "Remembers what each station is playing and serves it as one small public JSON document, so a site you already have — a static page, a WordPress footer, an OBS overlay, a Discord bot — can show your station's now playing without an api key or a session. It is published on purpose: the same two lines of fetch work in a browser, and a page can be cached for fifteen seconds without hammering the panel. What it does NOT do is keep an archive: it holds the current track and the last few, not a play history, and it exposes no listener counts or statistics — those are the panel's own public API, and duplicating them here would give you two answers that disagree.",
+  "how": [
+    "Every track a station plays updates what it is playing, with the time it started.",
+    "GET /api/plugins/now-playing-widget/now returns every station the widget has seen; add ?station=<id or name> to ask about one.",
+    "The response carries CORS and a 15-second cache header, so a static site can read it directly and a CDN can absorb the polling.",
+    "A station's stream going on air or off air is remembered, so a widget can show \"on air\" rather than an old track forever.",
+    "Set the allowed origin to your own domain if you would rather other sites could not read it — but note that anything a browser can read, a script can read too."
+  ],
+  "endpoints": [
+    { "method": "GET", "path": "now", "what": "The public document: every station, what it is playing and the last few tracks. Add ?station=<id or name>." },
+    { "method": "GET", "path": "status", "what": "How many stations the widget knows about and when each was last updated." },
+    { "method": "GET", "path": "test", "what": "The document this install would serve right now, reported to the console." }
+  ],
+  "fields": [
+    {
+      "key": "historySize",
+      "label": "Tracks to remember per station",
+      "type": "number",
+      "default": 5,
+      "min": 0,
+      "max": 20,
+      "hint": "0 publishes only the current track. The widget holds no more than 20 either way; this is not an archive."
+    },
+    {
+      "key": "corsOrigin",
+      "label": "Allowed origin",
+      "type": "text",
+      "default": "*",
+      "placeholder": "https://kioskfm.example",
+      "hint": "\"*\" lets any site read the widget. Your own domain narrows the CORS header, which stops casual cross-site reads."
+    }
+  ]
+}

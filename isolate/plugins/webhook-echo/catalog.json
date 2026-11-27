@@ -1,0 +1,23 @@
+{
+  "tagline": "Add your own HTTP endpoint to the panel — copy the shape.",
+  "category": "Developer",
+  "icon": "🔔",
+  "audience": "Plugin authors",
+  "perStation": false,
+  "hooks": ["track"],
+  "what": "A plugin that adds its own HTTP endpoint, which is how a plugin lets the outside world talk to it. It exposes POST /notify — a webhook anyone who knows the path can post to, which logs the payload and counts it — and GET /ping, a one-line liveness check. It is the template for a plugin that has to receive something (an upload callback, a payment notice, a monitoring service) rather than only react to what happens on air.",
+  "how": [
+    "Everything under /api/plugins/webhook-echo/… is routed to this plugin's request handler, with the path, the query, a parsed JSON body (200 KB limit) and the caller's identity when they are signed in.",
+    "POST /notify accepts any JSON object: it writes it to the plugin log and returns what it received with a running count.",
+    "GET /ping answers { pong: true } and touches nothing — the endpoint to poll when you are working out whether the path is reachable.",
+    "The endpoint is deliberately unauthenticated, so treat the path as a shared secret: anybody who knows it can write to this plugin's log. A real integration should check the caller (signed-in accounts arrive as userEmail/userRole on the request).",
+    "The track hook stays as a reminder that a plugin may mix endpoints and events freely."
+  ],
+  "endpoints": [
+    { "method": "POST", "path": "notify", "what": "Log and echo a JSON payload, counting how many have arrived." },
+    { "method": "GET", "path": "ping", "what": "Liveness check: { pong: true, at } and nothing else." },
+    { "method": "GET", "path": "status", "what": "How many payloads have arrived, from whom, and when the last one was." },
+    { "method": "GET", "path": "test", "what": "Posts a sample payload through the same path /notify uses." }
+  ],
+  "fields": []
+}

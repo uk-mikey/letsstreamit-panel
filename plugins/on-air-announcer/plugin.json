@@ -1,0 +1,10 @@
+{
+  "id": "on-air-announcer",
+  "name": "On-Air Announcer",
+  "version": "1.0.0",
+  "description": "Posts every track a station plays to a Discord, Slack or custom webhook — the \"now playing\" line in your community's chat.",
+  "author": "LetsStreamIt",
+  "panelApi": "1",
+  "permissions": ["log", "state", "fetch", "templates", "config"],
+  "entry": "index.mjs"
+}

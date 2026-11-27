@@ -1,0 +1,65 @@
+{
+  "tagline": "Post every track to Discord, Slack or any webhook.",
+  "category": "Announce",
+  "icon": "📣",
+  "audience": "Every station with a community",
+  "perStation": true,
+  "hooks": ["track", "stream"],
+  "what": "Announces what is playing to a chat your listeners already use. Every track a station plays is posted once — rate-limited so a fast rotation cannot flood the channel — and the message is a template you write, so it can read exactly like your station talks. Optionally it also announces when the stream goes on air and when it stops, which is what turns a chat channel into a live status board.",
+  "how": [
+    "Each track that hits the play history is rendered from your message template and posted to the webhook URL.",
+    "The payload follows the style you pick: Discord's {\"content\"}, Slack's {\"text\"}, or a plain JSON body for anything else.",
+    "A minimum gap between posts is enforced per install, so back-to-back tracks cannot flood the channel.",
+    "Install it for every station, or scope it to the stations you list — a Talk station and a music station usually want different channels.",
+    "Use Test to send a sample announcement right now and see the HTTP status the endpoint answered with."
+  ],
+  "endpoints": [
+    { "method": "GET", "path": "status", "what": "What this install has announced so far, and which settings are in force." },
+    { "method": "GET", "path": "test", "what": "Post one sample announcement to the configured webhook." }
+  ],
+  "fields": [
+    {
+      "key": "webhookUrl",
+      "label": "Webhook URL",
+      "type": "url",
+      "required": true,
+      "placeholder": "https://discord.com/api/webhooks/…",
+      "hint": "Discord or Slack incoming webhook, or any endpoint that accepts a JSON POST."
+    },
+    {
+      "key": "style",
+      "label": "Payload",
+      "type": "select",
+      "default": "discord",
+      "options": [
+        { "value": "discord", "label": "Discord — {content}" },
+        { "value": "slack", "label": "Slack — {text}" },
+        { "value": "plain", "label": "Plain JSON — text, station, artist, title" }
+      ],
+      "hint": "How the message is addressed. Discord and Slack ignore the extra fields, so plain works with both."
+    },
+    {
+      "key": "message",
+      "label": "Message",
+      "type": "textarea",
+      "default": "🎵 {{artist}} — {{title}} on {{station}}",
+      "hint": "{{artist}}, {{title}}, {{station}} and {{at}} are filled in per track. An untagged track leaves {{artist}} empty."
+    },
+    {
+      "key": "minSeconds",
+      "label": "Minimum seconds between posts",
+      "type": "number",
+      "default": 30,
+      "min": 0,
+      "max": 3600,
+      "hint": "0 posts everything. 30 keeps a fast rotation from flooding the channel."
+    },
+    {
+      "key": "announceStreams",
+      "label": "Also announce on air / off air",
+      "type": "boolean",
+      "default": true,
+      "hint": "Posts when the station's engine starts and when it stops."
+    }
+  ]
+}

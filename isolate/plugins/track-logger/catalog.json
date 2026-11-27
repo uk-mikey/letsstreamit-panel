@@ -1,0 +1,21 @@
+{
+  "tagline": "The smallest complete plugin — copy it to start your own.",
+  "category": "Developer",
+  "icon": "🧪",
+  "audience": "Plugin authors",
+  "perStation": false,
+  "hooks": ["track", "stream", "tick"],
+  "what": "The example to copy. It logs every track a station plays and every stream start and stop, and keeps counters in panel state so you can see the state api working. It has no settings and does nothing to your listeners — it exists to show the three event hooks and the shape of a plugin folder (plugin.json, catalog.json, index.mjs) in the fewest lines that still do something real.",
+  "how": [
+    "track, stream and tick are the three hooks it registers; a real plugin picks the ones it needs.",
+    "panel.log writes a line you can read on this plugin's own page — that is where a plugin explains what it is doing.",
+    "panel.state keeps counters that survive a restart, stored as one JSONB document per plugin.",
+    "Because state is rewritten on every set, counters and small summaries are what it is good for. A play log with thousands of rows belongs in a database of its own, not in one document.",
+    "Press Test to make it log a line and show you the counter it holds afterwards."
+  ],
+  "endpoints": [
+    { "method": "GET", "path": "status", "what": "The counters this plugin holds and when it last logged." },
+    { "method": "GET", "path": "test", "what": "Logs a test line and reports the counter afterwards." }
+  ],
+  "fields": []
+}

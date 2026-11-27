@@ -1,0 +1,72 @@
+{
+  "tagline": "Warns you when an on-air station goes quiet.",
+  "category": "Monitoring",
+  "icon": "🚨",
+  "audience": "Every station",
+  "perStation": true,
+  "hooks": ["track", "tick", "stream"],
+  "what": "A silent station is the failure you find out about last: the engine is up, the port answers, listeners see a station that is \"live\", and nothing at all is playing — or one stuck file loops for an hour. This plugin watches the only honest signal there is, the play history, and warns you when a station that has been playing stops. One warning per quiet spell, never one per minute, plus a line when it starts playing again so you know the problem is over.",
+  "how": [
+    "Every track a station plays updates its last-seen time; the stream starting and stopping is recorded too.",
+    "A 60-second check warns when a station that is on the air has been quiet for longer than your threshold — one warning, then silence, however long the fault lasts.",
+    "A station that is not on the air can be warned about as well, so an engine that died at 3am does not wait for you to open the panel.",
+    "When tracks resume you get the recovery line, with how long the station was down, so the alert has an ending.",
+    "Scope it to the stations you actually monitor, and point the webhook at Discord, Slack or anything that accepts JSON."
+  ],
+  "endpoints": [
+    { "method": "GET", "path": "status", "what": "Every station being watched, with minutes since its last track, plus the counters." },
+    { "method": "GET", "path": "test", "what": "Post the warning once with sample data and report the endpoint's answer." }
+  ],
+  "fields": [
+    {
+      "key": "webhookUrl",
+      "label": "Webhook URL",
+      "type": "url",
+      "required": true,
+      "placeholder": "https://discord.com/api/webhooks/…",
+      "hint": "Discord or Slack incoming webhook, or any endpoint that accepts a JSON POST."
+    },
+    {
+      "key": "style",
+      "label": "Payload",
+      "type": "select",
+      "default": "discord",
+      "options": [
+        { "value": "discord", "label": "Discord — {content}" },
+        { "value": "slack", "label": "Slack — {text}" },
+        { "value": "plain", "label": "Plain JSON — text, station, minutes, kind" }
+      ],
+      "hint": "How the warning is addressed. Discord and Slack ignore the extra fields, so plain works with both."
+    },
+    {
+      "key": "quietMinutes",
+      "label": "Minutes of silence before warning",
+      "type": "number",
+      "default": 10,
+      "min": 2,
+      "max": 240,
+      "hint": "Ten minutes tolerates a long jingle or an ad break. Five is for a station that must never be silent."
+    },
+    {
+      "key": "message",
+      "label": "Warning message",
+      "type": "textarea",
+      "default": "⚠️ {{station}} has been silent for {{minutes}} minutes",
+      "hint": "{{station}} and {{minutes}} are filled in. The off-air warning has its own wording — only this line is templated."
+    },
+    {
+      "key": "alertOnOffAir",
+      "label": "Also warn when a station is off air",
+      "type": "boolean",
+      "default": true,
+      "hint": "Warns when the engine is stopped for longer than the same threshold, so a crash at night is not discovered at breakfast."
+    },
+    {
+      "key": "recoveryMessage",
+      "label": "Recovery message",
+      "type": "textarea",
+      "default": "✅ {{station}} is playing again after {{minutes}} minutes of silence",
+      "hint": "Sent once when the station comes back. {{minutes}} is how long the warning stood. Leave it empty for no recovery line."
+    }
+  ]
+}

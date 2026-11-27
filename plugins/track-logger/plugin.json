@@ -1,0 +1,10 @@
+{
+  "id": "track-logger",
+  "name": "Track Logger",
+  "version": "1.0.0",
+  "description": "Writes every broadcast track and stream start/stop to the plugin log — the smallest complete example of the event hooks.",
+  "author": "LetsStreamIt",
+  "panelApi": "1",
+  "permissions": ["log", "state"],
+  "entry": "index.mjs"
+}

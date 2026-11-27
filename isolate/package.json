@@ -1,0 +1,70 @@
+{
+  "name": "codebase",
+  "version": "1.1.1",
+  "private": true,
+  "scripts": {
+    "dev": "next dev -H 0.0.0.0",
+    "build": "next build",
+    "start": "next start -H 0.0.0.0",
+    "lint": "eslint",
+    "typecheck": "tsc -b --noEmit",
+    "manifest": "tsx scripts/hosted-manifest.ts",
+    "verify:manifest": "tsx scripts/verify-manifest.ts",
+    "verify:radio": "tsx scripts/verify-radio-tools.ts",
+    "verify:provisioning": "tsx scripts/verify-provisioning.ts",
+    "verify:api": "tsx scripts/verify-api.ts",
+    "verify:server": "tsx scripts/verify-server-info.ts",
+    "verify:security": "tsx scripts/verify-security.ts",
+    "verify:license": "tsx scripts/verify-license.ts",
+    "verify:ports": "tsx scripts/verify-ports.ts",
+    "verify:port-check": "tsx scripts/verify-port-check.ts",
+    "verify:update": "tsx scripts/verify-update.ts",
+    "verify:insights": "tsx scripts/verify-insights.ts",
+    "admin": "node scripts/admin.mjs",
+    "preview": "node node_modules/.bin/next start -H 0.0.0.0"
+  },
+  "freebuff": {
+    "install": "npm install",
+    "build": "npm run build",
+    "preview": "node node_modules/.bin/next start -H 0.0.0.0",
+    "start": "node node_modules/.bin/next start -H 0.0.0.0"
+  },
+  "dependencies": {
+    "@tailwindcss/postcss": "^4",
+    "@types/qrcode": "^1.5.6",
+    "acme-client": "^5.4.0",
+    "bcryptjs": "^3.0.3",
+    "convex": "^1.46.0",
+    "drizzle-orm": "^0.45.3",
+    "hls.js": "^1.7.3",
+    "music-metadata": "^11.16.1",
+    "next": "16.4.3",
+    "nodemailer": "^10.0.13",
+    "pg": "^8.23.1",
+    "qrcode": "^1.5.4",
+    "react": "19.2.8",
+    "react-dom": "19.2.8",
+    "tailwindcss": "^4"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.64.0",
+    "@types/bcryptjs": "^3.0.0",
+    "@types/node": "^20",
+    "@types/nodemailer": "^8.0.2",
+    "@types/pg": "^8.23.1",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "drizzle-kit": "^0.31.11",
+    "eslint": "^9",
+    "eslint-config-next": "16.4.3",
+    "tsx": "^4.23.15",
+    "typescript": "^5"
+  },
+  "ignoreScripts": [
+    "sharp",
+    "unrs-resolver"
+  ],
+  "engines": {
+    "node": ">=20.9.0"
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "id": "now-playing-widget",
+  "name": "Now Playing Widget",
+  "version": "1.0.0",
+  "description": "Serves the current track as public JSON so a station's own website, static page or Discord bot can poll it — no api key, no session.",
+  "author": "LetsStreamIt",
+  "panelApi": "1",
+  "permissions": ["log", "state", "config"],
+  "entry": "index.mjs"
+}

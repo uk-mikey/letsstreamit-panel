@@ -1,0 +1,11 @@
+-- Live-video stations are served by MediaMTX, and now say so.
+--
+-- A video station's row used to carry the audio engine column at its default
+-- ('icecast'), because that column predates live video and the New station form
+-- only disabled the audio engine picker rather than replacing it. Every
+-- dashboard, export bundle and API response therefore described a live-video
+-- station as an Icecast radio. The panel now stores 'mediamtx' for video
+-- stations (engineFromValue in src/lib/engines.ts) and starts the shared ingest
+-- for them; this brings the stations that already exist in line, so a reader of
+-- `stations.engine` is not told the wrong server. Audio stations are untouched.
+UPDATE stations SET engine = 'mediamtx' WHERE kind = 'video' AND engine <> 'mediamtx';

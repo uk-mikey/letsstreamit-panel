@@ -1,0 +1,330 @@
+@import "tailwindcss";
+
+:where(a, button, input, select, textarea, summary):focus-visible {
+  outline: 2px solid var(--ember-500);
+  outline-offset: 4px;
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}
+
+
+:root {
+  /* LetsStreamIt brand: dark surfaces, ember orange → red accents */
+  --background: #0b0d10;
+  --background-raised: #12151a;
+  --background-panel: #171b21;
+  --border: #262b33;
+  --border-strong: #343b46;
+  --foreground: #eceef2;
+  --muted: #9aa3b2;
+  --ember-400: #ff8a3d;
+  --ember-500: #ff6a1a;
+  --ember-600: #f04e0e;
+  --flame-500: #ff3d2e;
+  --on-air: #ff3d2e;
+  --ok: #3ecf8e;
+  --placeholder: #6b7382;
+  --scrollbar: #2c323b;
+  --scrollbar-hover: #3a414d;
+  --live-text: #ff6a5e;
+  --danger-text: #ff8a80;
+  /* Corner rounding — driven by the theme engine (src/lib/themes.ts). */
+  --radius: 0.9rem;
+  --radius-sm: 0.6rem;
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-raised: var(--background-raised);
+  --color-panel: var(--background-panel);
+  --color-edge: var(--border);
+  --color-edge-strong: var(--border-strong);
+  --color-foreground: var(--foreground);
+  --color-muted: var(--muted);
+  --color-ember: var(--ember-500);
+  --color-ember-soft: var(--ember-400);
+  --color-ember-deep: var(--ember-600);
+  --color-flame: var(--flame-500);
+  --color-onair: var(--on-air);
+  --color-ok: var(--ok);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+/* ---------------------------------------------------------------------------
+ * Light baseline — applied when <html data-theme="light"> (theme engine,
+ * src/lib/themes.ts). Dark stays the default: without the attribute the tokens
+ * in :root apply. Light values keep the ember brand but deepen accents so text
+ * passes contrast on white surfaces.
+ *
+ * The engine layers its own palette on top via inline custom properties, which
+ * win over these declarations on the element that carries them; these two
+ * blocks are the baseline that a default config diff-compares against, so an
+ * untouched theme emits no inline variables at all.
+ * ------------------------------------------------------------------------ */
+:root[data-theme="light"] {
+  color-scheme: light;
+  --background: #f5f6f8;
+  --background-raised: #ffffff;
+  --background-panel: #ffffff;
+  --border: #e2e5ea;
+  --border-strong: #c9ced6;
+  --foreground: #14171c;
+  --muted: #59616e;
+  --ember-400: #d9600f;
+  --ember-500: #e85a0c;
+  --ember-600: #c94908;
+  --flame-500: #e0341f;
+  --on-air: #e5342a;
+  --ok: #0f9d63;
+  --placeholder: #8b93a0;
+  --scrollbar: #ccd1d8;
+  --scrollbar-hover: #aab1bb;
+  --live-text: #cf2e2e;
+  --danger-text: #c62828;
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+}
+
+/* Ambient ember glow used behind heroes/headers.
+ * Mixed from the accent tokens so any theme (or a custom accent) glows in its
+ * own colour instead of staying ember orange. */
+.ember-glow {
+  background:
+    radial-gradient(60% 50% at 20% 0%, color-mix(in srgb, var(--ember-500) 16%, transparent), transparent 60%),
+    radial-gradient(50% 40% at 85% 10%, color-mix(in srgb, var(--flame-500) 12%, transparent), transparent 65%);
+}
+
+.card {
+  background: var(--background-panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border-radius: var(--radius-sm);
+  padding: 0.55rem 1rem;
+  font-weight: 600;
+  font-size: 0.9rem;
+  transition: all 0.15s ease;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.btn-primary {
+  background: linear-gradient(135deg, var(--ember-500), var(--flame-500));
+  color: #fff;
+  box-shadow: 0 6px 20px -8px color-mix(in srgb, var(--ember-500) 60%, transparent);
+}
+.btn-primary:hover {
+  filter: brightness(1.08);
+  transform: translateY(-1px);
+}
+.btn-primary:disabled {
+  opacity: 0.55;
+  transform: none;
+  cursor: not-allowed;
+}
+
+.btn-ghost {
+  background: transparent;
+  border: 1px solid var(--border-strong);
+  color: var(--foreground);
+}
+.btn-ghost:hover {
+  border-color: var(--ember-500);
+  color: var(--ember-400);
+}
+.btn-ghost:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.btn-danger {
+  background: rgb(255 61 46 / 0.12);
+  border: 1px solid rgb(255 61 46 / 0.5);
+  color: var(--danger-text);
+}
+.btn-danger:hover {
+  background: rgb(255 61 46 / 0.2);
+}
+
+.input {
+  width: 100%;
+  background: var(--background-raised);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  padding: 0.6rem 0.8rem;
+  color: var(--foreground);
+  font-size: 0.92rem;
+  outline: none;
+  transition: border-color 0.15s ease;
+}
+.input:focus {
+  border-color: var(--ember-500);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ember-500) 15%, transparent);
+}
+.input::placeholder {
+  color: var(--placeholder);
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  border-radius: 999px;
+  padding: 0.15rem 0.6rem;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.badge-live {
+  background: color-mix(in srgb, var(--on-air) 15%, transparent);
+  color: var(--live-text);
+  border: 1px solid color-mix(in srgb, var(--on-air) 45%, transparent);
+}
+.badge-stopped {
+  background: rgb(154 163 178 / 0.1);
+  color: var(--muted);
+  border: 1px solid var(--border-strong);
+}
+.badge-error {
+  background: rgb(255 61 46 / 0.12);
+  color: var(--danger-text);
+  border: 1px solid rgb(255 61 46 / 0.4);
+}
+.badge-ok {
+  background: color-mix(in srgb, var(--ok) 12%, transparent);
+  color: var(--ok);
+  border: 1px solid color-mix(in srgb, var(--ok) 40%, transparent);
+}
+.badge-ember {
+  background: color-mix(in srgb, var(--ember-500) 14%, transparent);
+  color: var(--ember-400);
+  border: 1px solid color-mix(in srgb, var(--ember-500) 45%, transparent);
+}
+
+/* pulsing on-air dot */
+@keyframes pulse-dot {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.55; transform: scale(0.85); }
+}
+.onair-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--on-air);
+  animation: pulse-dot 1.2s ease-in-out infinite;
+}
+
+/* inline code + command blocks (install guide, setup wizard) */
+.code {
+  background: var(--background-raised);
+  border: 1px solid var(--border);
+  border-radius: calc(var(--radius-sm) * 0.6);
+  padding: 0.1rem 0.4rem;
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 0.8em;
+  color: var(--ember-400);
+}
+.codeblock {
+  background: var(--background-raised);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 0.75rem 0.9rem;
+  margin-top: 0.6rem;
+  overflow-x: auto;
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 0.8rem;
+  line-height: 1.6;
+  color: var(--foreground);
+  white-space: pre;
+}
+
+table.data {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.88rem;
+}
+table.data th {
+  text-align: left;
+  color: var(--muted);
+  font-weight: 600;
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  padding: 0.6rem 0.75rem;
+  border-bottom: 1px solid var(--border);
+}
+table.data td {
+  padding: 0.7rem 0.75rem;
+  border-bottom: 1px solid var(--border);
+}
+table.data tr:last-child td {
+  border-bottom: none;
+}
+
+/* Shared radio player: isolated skin tokens preserve the surrounding station theme. */
+.radio-player { --player-surface: #11191f; --player-text: #f2f6f5; --player-muted: #a0b0b8; --player-border: #33424c; width: 100%; max-width: 42rem; padding: 1.5rem; border: 1px solid var(--player-border); border-radius: 1.5rem; color: var(--player-text); background: var(--player-surface); box-shadow: 0 20px 60px -35px #0009; color-scheme: dark; }
+.radio-skin-glass { --player-surface: #122e34; --player-border: #527079; background: radial-gradient(ellipse at top right, #29565f, transparent 70%), var(--player-surface); backdrop-filter: blur(16px); }
+.radio-skin-paper { --player-surface: #faf7ef; --player-text: #202c30; --player-muted: #536367; --player-border: #c9cdc5; color-scheme: light; box-shadow: 0 12px 40px -30px #0008; }
+.radio-skin-studio { --player-surface: #181a1c; --player-border: #535557; border-radius: .5rem; background: repeating-linear-gradient(0deg, #ffffff03 0, #ffffff03 1px, transparent 1px, transparent 4px), var(--player-surface); font-family: var(--font-geist-mono), monospace; }
+.radio-compact { max-width: none; padding: 1rem; }
+.radio-topline, .radio-track-row, .radio-controls, .radio-volume-row, .radio-colours, .radio-sleep-status, .radio-section-title { display: flex; align-items: center; gap: .75rem; }
+.radio-topline { justify-content: space-between; flex-wrap: wrap; }
+.radio-label { display: flex; align-items: center; gap: .5rem; font-size: .65rem; font-weight: 800; letter-spacing: .16em; }
+.radio-secondary { color: var(--player-muted); font-size: .75rem; }
+.radio-status-dot { width: .45rem; height: .45rem; background: var(--player-muted); border-radius: 50%; }
+.radio-status-dot.is-online { background: var(--player-accent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--player-accent) 15%, transparent); }
+.radio-track-row { margin: 1.5rem 0; gap: 1.25rem; }
+.radio-record { flex-shrink: 0; width: 5.5rem; height: 5.5rem; display: grid; place-items: center; border-radius: 50%; background: repeating-radial-gradient(circle, #101415 0, #101415 3px, #30383b 4px, #101415 5px); border: 1px solid #55616a; }
+.radio-record-label { display: grid; place-items: center; border-radius: 50%; width: 2.25rem; height: 2.25rem; background: var(--player-accent); color: #102020; font-size: .7rem; font-weight: 900; }
+.radio-record.is-playing { animation: radio-spin 10s linear infinite; }
+@keyframes radio-spin { to { transform: rotate(360deg); } }
+.radio-eyebrow { text-transform: uppercase; font-size: .6rem; letter-spacing: .14em; margin-bottom: .4rem; }
+.radio-track { font-size: clamp(1.1rem, 3vw, 1.65rem); font-weight: 800; line-height: 1.25; overflow-wrap: anywhere; }
+.radio-artist { color: var(--player-muted); font-size: .85rem; margin-top: .4rem; overflow-wrap: anywhere; }
+.radio-play { display: grid; place-items: center; flex-shrink: 0; width: 3.5rem; height: 3.5rem; border-radius: 50%; color: #10191d; background: var(--player-accent); cursor: pointer; transition: transform .15s; }
+.radio-play:hover { transform: scale(1.06); }
+.radio-playback-label { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: .25rem; font-size: .85rem; }
+.radio-icon-button { width: 2.5rem; height: 2.5rem; display: grid; place-items: center; border: 1px solid var(--player-border); border-radius: .75rem; font-size: 1.3rem; cursor: pointer; }
+.radio-small-button { padding: .4rem .55rem; font-size: .7rem; border: 1px solid var(--player-border); border-radius: .5rem; cursor: pointer; }
+.radio-volume-row { margin-top: 1rem; }
+.radio-volume-row input { min-width: 0; flex: 1; accent-color: var(--player-accent); cursor: pointer; }
+.radio-volume-value { min-width: 3rem; text-align: right; }
+.radio-settings { margin-top: 1.25rem; padding-top: 1rem; border-top: 1px solid var(--player-border); }
+.radio-section-title { justify-content: space-between; flex-wrap: wrap; font-size: .65rem; font-weight: 800; letter-spacing: .08em; }
+.radio-skins { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .5rem; margin-top: .75rem; }
+.radio-skin-button { font-size: .7rem; border: 1px solid var(--player-border); padding: .6rem .25rem; border-radius: .5rem; cursor: pointer; }
+.radio-player [aria-pressed="true"] { outline: 2px solid var(--player-accent); outline-offset: 2px; }
+.radio-colours { flex-wrap: wrap; margin: 1rem 0; gap: .6rem; }
+.radio-swatch { width: 1.4rem; height: 1.4rem; border-radius: 50%; border: 1px solid #10191d80; cursor: pointer; }
+.radio-custom-colour { display: flex; align-items: center; gap: .5rem; font-size: .7rem; }
+.radio-custom-colour input { width: 1.8rem; height: 1.6rem; padding: 0; border: none; background: transparent; cursor: pointer; }
+.radio-setting-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
+.radio-setting-fields label { min-width: 0; font-size: .7rem; color: var(--player-muted); }
+.radio-setting-fields select { display: block; width: 100%; margin-top: .4rem; padding: .6rem .4rem; color: var(--player-text); background: var(--player-surface); border: 1px solid var(--player-border); border-radius: .5rem; font-size: .75rem; }
+.radio-settings-note { margin-top: .75rem; line-height: 1.6; }
+.radio-sleep-status { margin-top: 1rem; justify-content: space-between; flex-wrap: wrap; font-size: .75rem; }
+.radio-listener-tools { margin-top: 1rem; padding-top: .75rem; border-top: 1px solid var(--player-border); }
+.radio-listener-tools .btn { color: var(--player-text); border-color: var(--player-border); }
+.radio-error { margin-top: .75rem; padding: .75rem; border: 1px solid #c96767; border-radius: .5rem; color: var(--player-text); font-size: .8rem; }
+@media (max-width: 420px) { .radio-player { padding: 1rem; } .radio-record { width: 4rem; height: 4rem; } .radio-track-row { gap: .75rem; } .radio-setting-fields { grid-template-columns: 1fr; } .radio-controls { gap: .5rem; } }
+
+/* scrollbar */
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: var(--background); }
+::-webkit-scrollbar-thumb { background: var(--scrollbar); border-radius: 999px; }
+::-webkit-scrollbar-thumb:hover { background: var(--scrollbar-hover); }

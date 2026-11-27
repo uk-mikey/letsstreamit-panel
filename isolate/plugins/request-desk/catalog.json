@@ -1,0 +1,81 @@
+{
+  "tagline": "Send requests and tips to the studio, and follow the ones that get played.",
+  "category": "Listeners",
+  "icon": "🎤",
+  "audience": "Talk & request-driven stations",
+  "perStation": true,
+  "hooks": ["contact", "track"],
+  "what": "A listener asks for a song or sends a tip on your public page — and the dashboard is the last place anyone is looking. This plugin puts that contact where the studio already is: a Discord or Slack channel, the studio inbox, or both, formatted with the station's own name. It also remembers what was asked for, so when that title finally airs the log says so (and, if you want, the channel does too). Fill in a webhook URL, an email address, or both — with neither, the plugin is installed but forwards nothing.",
+  "how": [
+    "Every request, tip, signup and chat message the panel records is offered to this plugin; which of those are forwarded is your Notify setting.",
+    "The message is a template you write, rendered with the station's name, the kind of contact and the listener's own words.",
+    "A request is remembered for six hours (the last 50), and when a track with that title plays on the same station the log records it — a best-effort match on the title, so an untagged or re-titled stream simply will not match.",
+    "The station's name is learned from its own broadcasts: a request that arrives before the first track of a fresh install says \"your station\" instead.",
+    "Use Test to send a sample contact through every channel you configured and see what each one answered."
+  ],
+  "endpoints": [
+    { "method": "GET", "path": "status", "what": "Which channels are configured, what has been forwarded, and the last contact seen." },
+    { "method": "GET", "path": "test", "what": "Send one sample contact through the configured webhook and email." }
+  ],
+  "fields": [
+    {
+      "key": "webhookUrl",
+      "label": "Webhook URL",
+      "type": "url",
+      "placeholder": "https://discord.com/api/webhooks/…",
+      "hint": "Where the studio's chat lives. Leave empty to use email only."
+    },
+    {
+      "key": "style",
+      "label": "Payload",
+      "type": "select",
+      "default": "discord",
+      "options": [
+        { "value": "discord", "label": "Discord — {content}" },
+        { "value": "slack", "label": "Slack — {text}" },
+        { "value": "plain", "label": "Plain JSON — text, kind, station" }
+      ],
+      "hint": "How the message is addressed. Discord and Slack ignore the extra fields, so plain works with both."
+    },
+    {
+      "key": "email",
+      "label": "Studio inbox",
+      "type": "email",
+      "placeholder": "studio@example.com",
+      "hint": "Sent through the panel's own SMTP (Admin → Server settings → Email). Leave empty to use the webhook only."
+    },
+    {
+      "key": "notifyOn",
+      "label": "Forward",
+      "type": "select",
+      "default": "all",
+      "options": [
+        { "value": "all", "label": "Everything — requests, tips, signups and chat" },
+        { "value": "request", "label": "Song requests only" },
+        { "value": "tip", "label": "Tips only" }
+      ],
+      "hint": "Signups and chat messages are only forwarded by Everything — they are usually not what a studio channel is for."
+    },
+    {
+      "key": "message",
+      "label": "Message",
+      "type": "textarea",
+      "default": "🎤 {{kind}} on {{station}}: {{summary}}",
+      "hint": "{{kind}}, {{station}}, {{summary}} and {{at}} are filled in per contact."
+    },
+    {
+      "key": "announcePlayed",
+      "label": "Announce when a requested track plays",
+      "type": "boolean",
+      "default": false,
+      "hint": "Posts to the same channels when a remembered request finally airs. The log line is written either way."
+    },
+    {
+      "key": "playedMessage",
+      "label": "Played message",
+      "type": "textarea",
+      "default": "▶️ A requested track is playing on {{station}}: {{title}}",
+      "hint": "Only used when the announcement above is on. {{title}} is the track that aired, not the words the listener typed."
+    }
+  ]
+}

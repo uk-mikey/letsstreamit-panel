@@ -1,0 +1,23 @@
+{
+  "version": "1.0.0",
+  "name": "LetsStreamIt",
+  "description": "Provision LetsStreamIt radio stations from Blesta: create on order, suspend on non-payment, terminate on cancellation.",
+  "authors": [
+    {
+      "name": "LetsStreamIt",
+      "url": "https://onair.letsstreamit.com"
+    }
+  ],
+  "package": {
+    "name_key": "letsstreamit_domain"
+  },
+  "service": {
+    "name_key": "letsstreamit_domain"
+  },
+  "module": {
+    "row": "Panel",
+    "rows": "Panels",
+    "group": "Panel Group",
+    "row_key": "host"
+  }
+}

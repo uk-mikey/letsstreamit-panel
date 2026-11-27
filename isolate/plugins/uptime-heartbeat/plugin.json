@@ -1,0 +1,10 @@
+{
+  "id": "uptime-heartbeat",
+  "name": "Uptime Heartbeat",
+  "version": "1.0.0",
+  "description": "Pings one URL on a schedule so an outside monitor can tell whether this panel is still alive — dead man's switch for a radio panel.",
+  "author": "LetsStreamIt",
+  "panelApi": "1",
+  "permissions": ["log", "state", "fetch", "config"],
+  "entry": "index.mjs"
+}

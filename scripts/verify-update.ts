@@ -1,0 +1,417 @@
+#!/usr/bin/env tsx
+/**
+ * Checks for the update card in Admin → Server settings, and for the changelog
+ * feed the project's site reads.
+ *
+ *   npx tsx scripts/verify-update.ts
+ *
+ * Two halves, two reasons:
+ *
+ *  - `src/lib/changelog.ts` turns "what this panel knows about releases" into the
+ *    document letsstreamit.com/changelog renders, so the merge has to be right
+ *    even when a document is half-written, when the panel is older than the feed,
+ *    and when the feed cannot be read at all.
+ *  - `src/lib/panel-update.ts` starts the installer in the background and leaves
+ *    its result on disk for the panel to read after the restart. What matters is
+ *    not the spawning but the state machine around it: an update that is
+ *    running, one that finished, one that failed, one that was killed — and that
+ *    the command is the installer, never a line out of a feed taken as shell
+ *    text.
+ *
+ * The state machine is driven against a temporary directory and an injected
+ * runner, so no installer runs and nothing under /var/lib is touched.
+ */
+
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { buildChangelogFeed, CHANGELOG_LIMIT, changelogEntries } from "../src/lib/changelog";
+import {
+  DEFAULT_DATA_DIR,
+  DEFAULT_UPDATE_SCRIPT,
+  defaultDataDir,
+  installScriptFrom,
+  startUpdate,
+  updateCommandLine,
+  updateGuard,
+  updateLogPath,
+  updateLogTail,
+  updateRun,
+} from "../src/lib/panel-update";
+import { APP_VERSION } from "../src/lib/version";
+
+let checks = 0;
+let failures = 0;
+
+function check(name: string, ok: boolean, detail?: unknown) {
+  checks += 1;
+  if (ok) console.log(`  PASS  ${name}`);
+  else {
+    failures += 1;
+    console.error(`  FAIL  ${name}${detail === undefined ? "" : ` — ${JSON.stringify(detail)}`}`);
+  }
+}
+
+function section(title: string) {
+  console.log(`\n${title}`);
+}
+
+const read = (file: string) => fs.readFileSync(path.join(process.cwd(), file), "utf8");
+
+// ---------------------------------------------------------------------------
+section("Changelog feed · what the site reads");
+// ---------------------------------------------------------------------------
+
+const bare = buildChangelogFeed({ currentVersion: "1.1.0" });
+check(
+  "a panel that has never read a feed still describes the release it runs",
+  bare.count === 1 && bare.entries[0].version === "1.1.0" && bare.entries[0].notes.length > 0,
+  bare
+);
+check("and the feed is named after the product, not the host", bare.name === "LetsStreamIt", bare.name);
+
+const history = [
+  { version: "1.0.8", notes: "oldest", publishedAt: "2025-11-01T00:00:00Z" },
+  { version: "1.2.0", notes: "middle", publishedAt: "2026-02-01T00:00:00Z" },
+  { version: "1.1.0", notes: "newer", publishedAt: "2026-01-01T00:00:00Z" },
+];
+const sorted = buildChangelogFeed({ currentVersion: "1.0.8", history });
+check(
+  "the history a release document carries is published newest first",
+  sorted.entries.map((entry) => entry.version).join(",") === "1.2.0,1.1.0,1.0.8",
+  sorted.entries.map((entry) => entry.version)
+);
+check(
+  "and the newest release date is the feed's updatedAt",
+  sorted.updatedAt === "2026-02-01T00:00:00.000Z",
+  sorted.updatedAt
+);
+
+const announced = buildChangelogFeed({
+  currentVersion: "1.1.0",
+  latest: {
+    version: "1.2.0",
+    notes: "What 1.2.0 changes.",
+    publishedAt: "2026-02-01T00:00:00Z",
+    url: "https://letsstreamit.com/changelog#1.2.0",
+  },
+  // Only the running release's entry is in the history here, so 1.2.0's notes
+  // can only come from the announcement.
+  history: [history[2]],
+});
+check(
+  "a release the panel has not installed yet is on the feed, above the running one",
+  announced.entries[0].version === "1.2.0" && announced.entries.some((entry) => entry.version === "1.1.0"),
+  announced.entries.map((entry) => entry.version)
+);
+check(
+  "the announcement's notes are used when the document has none",
+  announced.entries[0].notes === "What 1.2.0 changes.",
+  announced.entries[0]
+);
+const duplicated = changelogEntries({
+  currentVersion: "1.1.0",
+  latest: { version: "1.2.0", notes: "manifest wording", publishedAt: null, url: null },
+  history: [history[1]],
+});
+check(
+  "one entry per version — an announcement never duplicates the history",
+  duplicated.filter((entry) => entry.version === "1.2.0").length === 1,
+  duplicated
+);
+check(
+  "but a note the document wrote wins over the announcement",
+  changelogEntries({
+    currentVersion: "1.1.0",
+    latest: { version: "1.2.0", notes: "manifest wording", publishedAt: null, url: null },
+    history: [{ version: "1.2.0", notes: "written by the release" }],
+  })[0].notes === "written by the release"
+);
+
+const messy = changelogEntries({
+  currentVersion: "1.1.0",
+  history: [
+    null,
+    { notes: "no version" },
+    { version: "" },
+    { version: "1.0.9", notes: "kept" },
+    { version: "not a version", notes: "dropped" },
+    { version: "1.0.10", notes: " " },
+  ],
+});
+check(
+  "a half-written history entry is dropped, not published",
+  messy.map((entry) => entry.version).sort().join(",") === "1.0.10,1.0.9,1.1.0",
+  messy.map((entry) => entry.version)
+);
+check(
+  "a historical release with no note is kept blank rather than given an invented one",
+  messy.find((entry) => entry.version === "1.0.10")?.notes === "",
+  messy.find((entry) => entry.version === "1.0.10")
+);
+
+// The running build here is this build, not a literal: the check below asks for
+// APP_VERSION in the feed, and a hard-coded version would only pass while the
+// panel's own version happened to equal it.
+const runningNotes = changelogEntries({
+  currentVersion: APP_VERSION,
+  history: [{ version: APP_VERSION, notes: "" }],
+});
+check(
+  "the running build is always described, even when the history is behind it",
+  runningNotes.some((entry) => entry.version === APP_VERSION && entry.notes.length > 0),
+  runningNotes
+);
+
+const capped = buildChangelogFeed({
+  currentVersion: "9.9.9",
+  history: Array.from({ length: 150 }, (_, index) => ({ version: `1.0.${index}`, notes: `n${index}` })),
+});
+check(`the feed is capped at ${CHANGELOG_LIMIT} releases`, capped.entries.length === CHANGELOG_LIMIT, capped.entries.length);
+
+// ---------------------------------------------------------------------------
+section("Changelog feed · wired to what the site needs");
+// ---------------------------------------------------------------------------
+
+const changelogRoute = read("src/app/api/changelog/route.ts");
+check("the feed is served at its own route", /export async function GET/.test(changelogRoute) && /buildChangelogFeed/.test(changelogRoute));
+check(
+  "and it is readable from another origin (the site is a different host)",
+  /access-control-allow-origin": "\*"/.test(changelogRoute),
+  changelogRoute
+);
+check("and it is cached briefly rather than per-request", /max-age=300/.test(changelogRoute));
+check(
+  "the feed takes its history from the release document, not from a second hand-kept list",
+  /detail\?\.extra\?\.changelog/.test(changelogRoute),
+  changelogRoute
+);
+
+// ---------------------------------------------------------------------------
+section("Update · the command is the installer, never the feed's text");
+// ---------------------------------------------------------------------------
+
+check(
+  "the documented update line yields its installer URL",
+  installScriptFrom("curl -fsSL https://onair.letsstreamit.com/install.sh | sh -s -- update") ===
+    "https://onair.letsstreamit.com/install.sh"
+);
+check(
+  "a self-hoster's own installer is honoured",
+  installScriptFrom("curl -fsSL http://radio.example.com/install.sh | sh -s -- update") ===
+    "http://radio.example.com/install.sh"
+);
+for (const [label, line] of [
+  ["a second command appended", "curl -fsSL https://x.example/install.sh | sh -s -- update; rm -rf /var/lib"],
+  ["the uninstall line", "curl -fsSL https://x.example/install.sh | sh -s -- uninstall"],
+  ["a non-http scheme", "curl -fsSL javascript:alert(1) | sh -s -- update"],
+  ["a shell expansion", "curl -fsSL $(reboot) | sh -s -- update"],
+  ["nothing at all", ""],
+] as const) {
+  check(`refused: ${label}`, installScriptFrom(line) === DEFAULT_UPDATE_SCRIPT, line);
+}
+check(
+  "the command line runs the installer and records its exit status",
+  /curl -fsSL "\$LST_UPDATE_SCRIPT" \| sh -s -- update/.test(updateCommandLine()) &&
+    /printf "%s\\n" "\$\?" > "\$LST_UPDATE_EXIT"/.test(updateCommandLine()),
+  updateCommandLine()
+);
+check(
+  "and neither the URL nor the log path is interpolated into the shell text",
+  !updateCommandLine().includes("http") && !updateCommandLine().includes("/var/lib"),
+  updateCommandLine()
+);
+check(
+  "the updater's files sit in the directory this install really uses",
+  defaultDataDir() === (fs.existsSync(DEFAULT_DATA_DIR) ? DEFAULT_DATA_DIR : path.join(process.cwd(), ".data", "letsstreamit")),
+  defaultDataDir()
+);
+
+// Run the real command against a stub installer, served from a file:// URL so
+// nothing touches the network: the pipe, the log and the exit-status write are
+// the ones production uses, and the status has to be recorded even on failure.
+if (spawnSync("curl", ["--version"]).status === 0) {
+  const shellDir = fs.mkdtempSync(path.join(os.tmpdir(), "lss-update-shell-"));
+  try {
+    const stub = path.join(shellDir, "install.sh");
+    fs.writeFileSync(stub, 'echo "stub installer"\necho "mode: $*"\nexit 3\n');
+    const log = path.join(shellDir, "update.log");
+    const exit = path.join(shellDir, "update.exit");
+    spawnSync("sh", ["-c", updateCommandLine()], {
+      env: { ...process.env, LST_UPDATE_SCRIPT: `file://${stub}`, LST_UPDATE_LOG: log, LST_UPDATE_EXIT: exit },
+    });
+    const output = fs.existsSync(log) ? fs.readFileSync(log, "utf8") : "";
+    check(
+      "run for real, the command pulls the installer and logs what it says",
+      output.includes("stub installer") && output.includes("mode: update"),
+      output
+    );
+    check(
+      "and the installer's own exit status is what gets recorded",
+      fs.existsSync(exit) && fs.readFileSync(exit, "utf8").trim() === "3",
+      fs.existsSync(exit) ? fs.readFileSync(exit, "utf8") : "no exit file"
+    );
+  } finally {
+    fs.rmSync(shellDir, { recursive: true, force: true });
+  }
+} else {
+  console.log("  note  curl is not installed here — the live command check was skipped");
+}
+
+// ---------------------------------------------------------------------------
+section("Update · the state machine, on disk");
+// ---------------------------------------------------------------------------
+
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), "lss-update-"));
+const cleanUp = () => fs.rmSync(dir, { recursive: true, force: true });
+
+try {
+  const idle = updateRun(dir);
+  check(
+    "a panel that never updated reports nothing rather than a failure",
+    !idle.running && idle.exitCode === null && idle.ok === null && idle.fromVersion === APP_VERSION,
+    idle
+  );
+
+  const guard = updateGuard();
+  check(
+    "the guard lets a root panel update, and names the reason when it cannot",
+    guard.allowed === (typeof process.getuid !== "function" || process.getuid() === 0) &&
+      (guard.allowed ? guard.reason === null : typeof guard.reason === "string" && guard.reason.length > 0),
+    guard
+  );
+
+  // A list rather than a variable: the runner runs later, and the compiler is
+  // right that a plain `let` assigned in a callback reads as its initial value.
+  const seen: { command: string; env: NodeJS.ProcessEnv }[] = [];
+  const first = startUpdate({
+    dir,
+    toVersion: "9.9.9",
+    updateCommand: "curl -fsSL https://onair.letsstreamit.com/install.sh | sh -s -- update",
+    // The real runner detaches the installer; this one only claims to have.
+    runner: (command, env) => {
+      seen.push({ command, env });
+      return { pid: process.pid };
+    },
+  });
+  const running = updateRun(dir);
+  check("starting an update reports it started", first.started, first);
+  check(
+    "and the update reads as running while its process is alive",
+    running.running && running.startedAt !== null && running.exitCode === null && running.toVersion === "9.9.9",
+    running
+  );
+  check(
+    "the runner got the installer URL as an environment variable",
+    seen[0]?.env.LST_UPDATE_SCRIPT === "https://onair.letsstreamit.com/install.sh" && !!seen[0]?.env.LST_UPDATE_EXIT,
+    seen[0]?.env
+  );
+  check("and the command it got is the one built here", seen[0]?.command === updateCommandLine(), seen[0]?.command);
+  check(
+    "the log opens with what is being updated, so an empty log is explainable",
+    (updateLogTail(dir, 1)[0] ?? "").startsWith("# ") && (updateLogTail(dir, 1)[0] ?? "").includes(`v${APP_VERSION}`),
+    updateLogTail(dir, 2)
+  );
+
+  const second = startUpdate({ dir, runner: () => ({ pid: process.pid }) });
+  check("a second update while one runs is refused", !second.started && /already running/i.test(second.reason ?? ""), second);
+
+  const brokenDir = fs.mkdtempSync(path.join(os.tmpdir(), "lss-update-broken-"));
+  try {
+    const broken = startUpdate({ dir: brokenDir, runner: () => ({ pid: null }) });
+    check(
+      "a runner that could not start is reported, not left looking like a killed update",
+      !broken.started && /could not be started/.test(broken.reason ?? "") && !updateRun(brokenDir).startedAt,
+      broken
+    );
+  } finally {
+    fs.rmSync(brokenDir, { recursive: true, force: true });
+  }
+
+  // The installer finishes: it writes the exit status itself.
+  fs.writeFileSync(path.join(dir, "update.exit"), "0\n");
+  const done = updateRun(dir);
+  check(
+    "a finished update reports its exit status and reads as success",
+    !done.running && done.exitCode === 0 && done.ok === true && done.finishedAt !== null,
+    done
+  );
+
+  fs.writeFileSync(path.join(dir, "update.exit"), "2\n");
+  const failed = updateRun(dir);
+  check("a non-zero status is a failure, with the code kept", failed.exitCode === 2 && failed.ok === false, failed);
+
+  // A previous run's status must not make the next one look finished at once.
+  const again = startUpdate({ dir, runner: () => ({ pid: process.pid }) });
+  check(
+    "a new update clears the previous exit status instead of inheriting it",
+    again.started && updateRun(dir).running && updateRun(dir).exitCode === null,
+    updateRun(dir)
+  );
+
+  // Killed half-way: no exit status, and the pid is gone.
+  fs.writeFileSync(
+    path.join(dir, "update.json"),
+    JSON.stringify({ startedAt: new Date().toISOString(), fromVersion: "1.1.0", toVersion: null, pid: 2147483000 })
+  );
+  const killed = updateRun(dir);
+  check(
+    "an updater that died without reporting is 'no result', not a failure anyone caused",
+    !killed.running && killed.exitCode === null && killed.ok === null && killed.startedAt !== null,
+    killed
+  );
+  check("the log survives a restart — it is a file, not memory", fs.existsSync(updateLogPath(dir)));
+
+  fs.writeFileSync(
+    path.join(dir, "update.log"),
+    Array.from({ length: 200 }, (_, index) => `line ${index + 1}`).join("\n") + "\n"
+  );
+  const tail = updateLogTail(dir, 60);
+  check("the log the card shows is the tail, in order", tail.length === 60 && tail[59] === "line 200", tail.slice(0, 2));
+  check("and a log that does not exist is an empty list, not an error", updateLogTail(path.join(dir, "nope")).length === 0);
+} finally {
+  cleanUp();
+}
+
+// ---------------------------------------------------------------------------
+section("Update · the card and the route it calls");
+// ---------------------------------------------------------------------------
+
+const route = read("src/app/api/admin/update/route.ts");
+check("the update route is admin-only", /user\.role !== "admin"/.test(route) && /requireUserApi/.test(route));
+check(
+  "it reads back what the release check found, and the on-disk state",
+  /getAutoUpdateReport/.test(route) && /updateRun\(dataDir\)/.test(route) && /updateLogTail/.test(route)
+);
+check(
+  "it starts the installer in the background rather than waiting for the restart",
+  /startUpdate\(\{/.test(route) && !/await .*startUpdate/.test(route)
+);
+check("and refuses to start when nothing newer exists", /already on the newest release/.test(route));
+
+const card = read("src/components/panel-update.tsx");
+check(
+  "the card asks before it updates, and says the stations keep running",
+  /confirm\(/.test(card) && /keep running/.test(card)
+);
+check(
+  "it polls only while an update runs",
+  /report\?\.status\.running/.test(card) && /setInterval/.test(card)
+);
+check(
+  "and it tolerates the panel being away while it restarts",
+  /Waiting for the panel to answer again/.test(card)
+);
+check(
+  "the settings page shows it, before the rest of the server settings",
+  /<PanelUpdate \/>/.test(read("src/app/admin/settings/page.tsx"))
+);
+check(
+  "and the overview's 'available' badge leads to it",
+  /admin\/settings#panel-update/.test(read("src/components/release-check.tsx")) &&
+    /id="panel-update"/.test(card)
+);
+
+console.log(`\n${checks} checks · ${failures === 0 ? "ALL CHECKS PASSED" : `${failures} CHECK(S) FAILED`}`);
+process.exit(failures === 0 ? 0 : 1);

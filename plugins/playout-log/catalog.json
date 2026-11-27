@@ -1,0 +1,51 @@
+{
+  "tagline": "A timestamped play log, exportable as CSV.",
+  "category": "Reporting",
+  "icon": "🧾",
+  "audience": "Stations that file royalty returns",
+  "perStation": false,
+  "hooks": ["track", "tick"],
+  "what": "Writes down what each station actually broadcast — one row per play, with the time it went out — and hands the whole thing back as a CSV file. That is the document a royalty return asks for (SoundExchange, PPL/PRS, ASCAP/BMI-style reporting), and the panel has no other way to produce it: its own play history is per-station and shaped for a screen, not for a spreadsheet. Install it once and it logs every station on the install, so nothing on air is missing from the return because somebody forgot to switch it on for that station.",
+  "how": [
+    "Every track that hits a station's play history is appended to a rolling log, held in the panel's own database — no external service, no spreadsheet to maintain.",
+    "Export it as CSV from the plugin's own endpoint (or straight from this page with Test → Export) and open it in Excel, LibreOffice or Google Sheets.",
+    "Each row carries the station, the time in UTC and in local time (with its offset), the artist, the title and the engine's raw title line.",
+    "Old rows are trimmed to the configured number per station, so the log cannot grow without bound; a station that has not played anything for 30 days is dropped from it entirely.",
+    "Keep 50 rows if you want a glance at yesterday, or 2000 for a quarter of reporting — the CSV is the same file either way."
+  ],
+  "endpoints": [
+    { "method": "GET", "path": "export.csv", "what": "The log as a CSV download — ?station=<id> narrows it to one station, ?limit=<n> caps the rows, ?zone=local|utc overrides the configured zone." },
+    { "method": "GET", "path": "recent", "what": "The last 25 plays per station as JSON, newest first." },
+    { "method": "GET", "path": "status", "what": "How many plays are held per station, and what the next export would contain." },
+    { "method": "GET", "path": "test", "what": "Records one sample play so you can see an export immediately." }
+  ],
+  "fields": [
+    {
+      "key": "keep",
+      "label": "Plays kept per station",
+      "type": "number",
+      "default": 500,
+      "min": 50,
+      "max": 2000,
+      "hint": "The log lives in one document per install, so this is also its size: roughly 100 bytes per play, rewritten each time one is added. 500 is about a fortnight of continuous music; 2000 is a reporting quarter."
+    },
+    {
+      "key": "includeUntagged",
+      "label": "Record plays with no tags",
+      "type": "boolean",
+      "default": true,
+      "hint": "Leave on to log everything broadcast. Turn it off and a stream that reports no artist and no title — a live show, a jingle, silence — leaves no row."
+    },
+    {
+      "key": "defaultZone",
+      "label": "Time zone of the export",
+      "type": "select",
+      "default": "utc",
+      "options": [
+        { "value": "utc", "label": "UTC" },
+        { "value": "local", "label": "This server's local time" }
+      ],
+      "hint": "Every row carries both columns, so this only decides which one is written in the station's own clock. UTC is what a return usually wants."
+    }
+  ]
+}

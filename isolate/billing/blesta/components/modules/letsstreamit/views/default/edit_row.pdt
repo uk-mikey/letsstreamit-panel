@@ -1,0 +1,24 @@
+<div class="row">
+    <div class="col-md-6">
+        <?php
+        $this->Form->label('Panel URL', 'host');
+        $this->Form->fieldText('host', (isset($vars->host) ? $vars->host : null), array(
+            'id' => 'host',
+            'class' => 'form-control'
+        ));
+        ?>
+    </div>
+
+    <div class="col-md-6">
+        <?php
+        // The stored key is never sent to the browser: *** is the placeholder
+        // Blesta's own modules use, and editModuleRow() restores the real one.
+        $this->Form->label('Provisioning key', 'api_key');
+        $this->Form->fieldPassword('api_key', '***', array(
+            'id' => 'api_key',
+            'class' => 'form-control'
+        ));
+        ?>
+        <p class="text-muted small">Leave as *** to keep the key already stored.</p>
+    </div>
+</div>

@@ -1,0 +1,50 @@
+export type StationRow = {
+  id: string;
+  userId: string;
+  name: string;
+  engine: string;
+  kind: string;
+  streamKey: string | null;
+  mount: string;
+  port: number;
+  sourcePassword: string;
+  autodjEnabled: boolean;
+  status: string;
+  maxListeners: number;
+  bitrate: number;
+  /** HD sound: the encode is pinned to 320 kbps / 48 kHz stereo. */
+  hdAudio: boolean;
+  /** This station's own media allocation in MB; null = the server-wide quota. */
+  diskQuotaMb: number | null;
+  crossfade: number;
+  normalize: boolean;
+  noRepeatMinutes: number;
+  subscriberOnly: boolean;
+  ladder: string;
+  recordShows: boolean;
+  lastError: string | null;
+  slug: string | null;
+  tagline: string;
+  accent: string;
+  logoPath: string | null;
+  backgroundPath: string | null;
+  backgroundPreset: string | null;
+  theme: string | null;
+  genre: string;
+  directoryOptIn: boolean;
+  musesEnabled: boolean;
+  musesSkin: string;
+  musesVolume: number;
+  musesAutoplay: boolean;
+  socialFacebook: string | null;
+  socialX: string | null;
+  socialYoutube: string | null;
+  socialInstagram: string | null;
+  socialWebsite: string | null;
+  // SoundCloud & Mixcloud (features 14/15).
+  soundcloudUrl: string | null;
+  mixcloudUrl: string | null;
+  soundcloudToken: string | null;
+  mixcloudToken: string | null;
+  createdAt: Date;
+};

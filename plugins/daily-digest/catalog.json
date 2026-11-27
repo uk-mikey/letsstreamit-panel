@@ -1,0 +1,73 @@
+{
+  "tagline": "One email a day: what played, who got the airtime.",
+  "category": "Reporting",
+  "icon": "📊",
+  "audience": "Owner-operators",
+  "perStation": false,
+  "hooks": ["track", "tick", "contact", "stream"],
+  "what": "A station's day is invisible unless somebody is watching the panel. This collects the plays, the artists that got the most airtime, the listener requests and tips that came in and the times the stream started or stopped, and emails the summary once a day at the hour you choose — the report an owner reads with their first coffee, and the one a show host asks for when they want to know whether a new rotation landed. The digest covers the calendar day that just ended, so the numbers are final rather than a running total.",
+  "how": [
+    "Plays, artists, requests, tips and stream transitions are counted as they happen, per station.",
+    "Once a day, at the UTC hour you choose, the counters of the day that just ended are rendered and mailed to the address you set.",
+    "It fires exactly once: the date it last sent for is remembered, so a minute-by-minute scheduler cannot send the same digest twice.",
+    "If the panel was not running during the hour the digest was due, that day is skipped rather than caught up later — a report about a day nobody was collecting is not worth sending.",
+    "The counters for the most played artists are trimmed to the top 20, so a long-running install cannot grow the stored state without bound.",
+    "Mail goes through the panel's configured SMTP. On an install with no SMTP saved yet the panel writes the message to its own log instead of failing, and Preview shows you the text without sending anything.",
+    "Only what the tracker actually saw is reported: this is the panel's own play history, not a claim about royalties."
+  ],
+  "endpoints": [
+    { "method": "GET", "path": "status", "what": "When it last ran, which day it is waiting for, and what it has counted today." },
+    { "method": "GET", "path": "preview", "what": "The rendered digest and subject for the last 24 hours — never sends." },
+    { "method": "GET", "path": "test", "what": "Builds the same digest and mails it now." }
+  ],
+  "fields": [
+    {
+      "key": "to",
+      "label": "Send to",
+      "type": "email",
+      "required": true,
+      "default": "",
+      "placeholder": "owner@example.com",
+      "hint": "The address the daily report goes to. Nothing is sent until this is filled in."
+    },
+    {
+      "key": "hour",
+      "label": "Hour to send (UTC)",
+      "type": "number",
+      "default": 8,
+      "min": 0,
+      "max": 23,
+      "hint": "0–23 in UTC, so a host in another timezone subtracts their offset. 8 means 08:00 UTC."
+    },
+    {
+      "key": "subject",
+      "label": "Subject",
+      "type": "text",
+      "default": "Daily digest — {{date}}",
+      "hint": "{{date}} is filled in as the day the digest covers, e.g. 2026-10-14."
+    },
+    {
+      "key": "topArtists",
+      "label": "Artists in the most-played list",
+      "type": "number",
+      "default": 5,
+      "min": 0,
+      "max": 20,
+      "hint": "0 leaves the section out and keeps the digest to the per-station totals."
+    },
+    {
+      "key": "includeContacts",
+      "label": "Include requests and tips",
+      "type": "boolean",
+      "default": true,
+      "hint": "Adds how many song requests, tips, signups and chat messages arrived."
+    },
+    {
+      "key": "includeStreams",
+      "label": "Include stream up / down",
+      "type": "boolean",
+      "default": true,
+      "hint": "Adds how many times a station's stream started and stopped — the line that shows a flaky engine."
+    }
+  ]
+}

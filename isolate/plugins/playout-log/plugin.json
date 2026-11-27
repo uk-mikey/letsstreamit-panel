@@ -1,0 +1,10 @@
+{
+  "id": "playout-log",
+  "name": "Playout Log",
+  "version": "1.0.0",
+  "description": "Keeps a timestamped record of every track each station broadcast, and serves it as CSV — the report a royalty return asks for.",
+  "author": "LetsStreamIt",
+  "panelApi": "1",
+  "permissions": ["log", "state", "config"],
+  "entry": "index.mjs"
+}
