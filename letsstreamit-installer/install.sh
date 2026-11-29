@@ -217,7 +217,7 @@ MIRROR_FLOOR="${MIRROR_FLOOR:-installed}"
 # with HTTP 403, so that entry only helps someone downloading the tarball by hand.
 BACKUP_SOURCE_URLS="
 https://onair.letsstreamit.com/source
-https://drive.usercontent.google.com/download?id=1k1iaD80IH2ULnV8iEWjeBaznXunM--cx&export=download&confirm=t
+https://drive.usercontent.google.com/download?id=1aSQWBQB7nJkcGdEhHUKquyyesDjwORZo&export=download&confirm=t
 https://1drv.ms/u/c/a465a359eb6dceb4/IQAlOB0rn-7YRIjQwE8nnFwMAS7Z-5xjDo5MVDNteANl05A
 "
 # The install commands this script prints: primary first, backup after it.

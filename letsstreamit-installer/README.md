@@ -7,7 +7,7 @@ byte-identical copy of `public/install.sh` in the panel source; keep the two in 
 - **Repository:** `uk-mikey/letsstreamit-installer` (default branch `main`)
 - **File:** `install.sh` — 3,320 lines, 160,643 bytes
 - **Release:** 1.1.5
-- **SHA-256:** `c35854e822512715ed64f5af630b84b8659283f78179544c311222727df2886f`
+- **SHA-256:** `8101667e3088e17c4d7e262ae152dcdba863b1b41bbf6b9fcb95097ed6943b7b`
 
 ## Install
 
@@ -49,7 +49,7 @@ The tarball fallback tries these in order when a download from `DEFAULT_SOURCE_U
 | Host | URL | Fetchable by `curl` |
 | --- | --- | --- |
 | GitHub release (tried first) | `https://github.com/uk-mikey/letsstreamit-panel/releases/download/v1.1.5/letsstreamit-full-backup-2026-11-29.tar.gz` | yes — 1,715,848 bytes, `b1cf3ef7…` |
-| Google Drive | `https://drive.usercontent.google.com/download?id=1k1iaD80IH2ULnV8iEWjeBaznXunM--cx&export=download&confirm=t` | yes — 1,715,848 bytes, `b1cf3ef7…` |
+| Google Drive | `https://drive.usercontent.google.com/download?id=1aSQWBQB7nJkcGdEhHUKquyyesDjwORZo&export=download&confirm=t` | yes — 1,715,848 bytes, `b1cf3ef7…` |
 | OneDrive | `https://1drv.ms/u/c/a465a359eb6dceb4/IQAlOB0rn-7YRIjQwE8nnFwMAS7Z-5xjDo5MVDNteANl05A` | no — HTTP 403 "The request is blocked"; browser only |
 
 All three hosts carry the 1.1.5 source this script ships, so the fallback installs the current
