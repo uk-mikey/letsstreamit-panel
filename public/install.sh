@@ -203,23 +203,28 @@ MIRROR_FLOOR="${MIRROR_FLOOR:-installed}"
 # from DEFAULT_SOURCE_URL fails and the operator did not name a SOURCE_URL of
 # their own — an address they typed is theirs to fix, not ours to route around.
 #
-# Each line is a full URL; add a mirror by adding a line. Both archives mirrored
-# here carry the 1.1.5 source this installer ships, so they satisfy the release
-# floor and install with no warning. MIRROR_FLOOR is the knob for the day one of
-# them falls behind: "installed" (default) takes an older archive with one
-# warning, provided it is not older than the panel already on the host, and
-# "release" holds mirrors to the primary host's floor instead.
+# Each line is a full URL; add a mirror by adding a line. All three carry the
+# 1.1.5 source this installer ships, so they satisfy the release floor and
+# install with no warning. Order is by how likely a download is to succeed: the
+# GitHub release asset is a plain CDN file, Google Drive answers anonymously but
+# can hit quota, OneDrive is last because its share links are the flakiest for
+# scripts. MIRROR_FLOOR is the knob for the day one of them falls behind:
+# "installed" (default) takes an older archive with one warning, provided it is
+# not older than the panel already on the host, and "release" holds mirrors to
+# the primary host's floor instead.
 #
 # Google Drive serves the bytes to curl; OneDrive answers a non-browser client
 # with HTTP 403, so that entry only helps someone downloading the tarball by hand.
 BACKUP_SOURCE_URLS="
+https://github.com/uk-mikey/letsstreamit-panel/releases/download/v1.1.5/letsstreamit-full-backup-2026-11-29.tar.gz
 https://drive.usercontent.google.com/download?id=1k1iaD80IH2ULnV8iEWjeBaznXunM--cx&export=download&confirm=t
 https://1drv.ms/u/c/a465a359eb6dceb4/IQAlOB0rn-7YRIjQwE8nnFwMAS7Z-5xjDo5MVDNteANl05A
 "
 # The install commands this script prints: primary first, backup after it.
 INSTALL_URL="https://onair.letsstreamit.com/install.sh"
 # The backup is the GitHub mirror, which carries the script only — the source
-# tarball keeps its own mirror list in BACKUP_SOURCE_URLS below.
+# tarball has its own hosts: the panel release asset, Drive and OneDrive, listed
+# in BACKUP_SOURCE_URLS below.
 BACKUP_INSTALL_URL="https://raw.githubusercontent.com/uk-mikey/letsstreamit-installer/main/install.sh"
 # The release this installer ships: the source tree the primary host serves.
 # check_archive_version refuses any archive older than this from the primary host
