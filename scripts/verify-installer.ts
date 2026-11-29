@@ -177,10 +177,17 @@ check(
     ),
   installer.match(/^.*INSTALL_URL=.*$/gm)
 );
+const defaultSource = /^DEFAULT_SOURCE_URL="([^"]+)"$/m.exec(installer)?.[1] ?? "";
 check(
-  "and the documented source hosts: the release asset, Drive and OneDrive",
+  "the primary source is the GitHub release asset",
+  defaultSource.includes("github.com/uk-mikey/letsstreamit-panel/releases/download/") &&
+    defaultSource.endsWith(".tar.gz"),
+  defaultSource
+);
+check(
+  "and the backups are the panel's own /source, Drive and OneDrive",
   backupUrls.length === 3 &&
-    backupUrls[0].includes("github.com/uk-mikey/letsstreamit-panel/releases/download/") &&
+    backupUrls[0] === "https://onair.letsstreamit.com/source" &&
     backupUrls[1].includes("drive.usercontent.google.com/download") &&
     backupUrls[2].startsWith("https://1drv.ms/"),
   backupUrls

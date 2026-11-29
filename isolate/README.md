@@ -383,12 +383,12 @@ change.
 curl -fsSL https://onair.letsstreamit.com/install.sh | sh -s -- update
 ```
 
-That re-downloads the latest source from `SOURCE_URL` (default
-`https://onair.letsstreamit.com/source`, with the three backups in `BACKUP_SOURCE_URLS` — the
-GitHub release asset `https://github.com/uk-mikey/letsstreamit-panel/releases/download/v1.1.5/letsstreamit-full-backup-2026-11-29.tar.gz`,
-Google Drive `https://drive.usercontent.google.com/download?id=1k1iaD80IH2ULnV8iEWjeBaznXunM--cx&export=download&confirm=t`
+That re-downloads the latest source from `SOURCE_URL` (default the GitHub release asset
+`https://github.com/uk-mikey/letsstreamit-panel/releases/download/v1.1.5/letsstreamit-full-backup-2026-11-29.tar.gz`,
+with three backups in `BACKUP_SOURCE_URLS` — `https://onair.letsstreamit.com/source`, Google
+Drive `https://drive.usercontent.google.com/download?id=1k1iaD80IH2ULnV8iEWjeBaznXunM--cx&export=download&confirm=t`
 and OneDrive `https://1drv.ms/u/c/a465a359eb6dceb4/IQAlOB0rn-7YRIjQwE8nnFwMAS7Z-5xjDo5MVDNteANl05A` —
-tried when the primary host does not answer), re-runs `npm install`, rebuilds and
+tried when it does not answer), re-runs `npm install`, rebuilds and
 restarts the panel. It also re-checks the engines the package
 manager cannot supply (both Shoutcast builds, 1.9.8 included, and Icecast KH), so a
 server installed before one of them was bundled picks it up here — each step says

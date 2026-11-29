@@ -34,10 +34,10 @@
 #   APP_DIR=/srv/letsstreamit   app source location (default: $PWD; a local copy
 #                               at /root/letsstreamit is used as a fallback)
 #   SOURCE_URL=https://…        source tarball to download & unpack into APP_DIR
-#                               (default: https://onair.letsstreamit.com/source —
-#                               the panel serves its own source, no git involved;
-#                               the hosted mirror serves the same tarball and is
-#                               used automatically when the primary one fails)
+#                               (default: the GitHub release asset of this
+#                               release — a plain CDN file, no git involved; the
+#                               panel's own /source, Drive and OneDrive are tried
+#                               automatically when that download fails)
 #   MIRROR_FLOOR=installed      what a backup mirror may carry: "installed"
 #                               (default) takes an archive older than this
 #                               installer's release, with a warning, provided it
@@ -193,7 +193,7 @@ set -eu
 APP_DIR_EXPLICIT="${APP_DIR:-}"
 APP_DIR="${APP_DIR:-$PWD}"
 SOURCE_URL="${SOURCE_URL:-}"
-DEFAULT_SOURCE_URL="https://onair.letsstreamit.com/source"
+DEFAULT_SOURCE_URL="https://github.com/uk-mikey/letsstreamit-panel/releases/download/v1.1.5/letsstreamit-full-backup-2026-11-29.tar.gz"
 # What a backup mirror may serve. "installed" (default) accepts an archive older
 # than SCRIPT_RELEASE — one warning, then the install continues — as long as it
 # is not older than the panel already on this host. "release" refuses anything
@@ -206,7 +206,7 @@ MIRROR_FLOOR="${MIRROR_FLOOR:-installed}"
 # Each line is a full URL; add a mirror by adding a line. All three carry the
 # 1.1.5 source this installer ships, so they satisfy the release floor and
 # install with no warning. Order is by how likely a download is to succeed: the
-# GitHub release asset is a plain CDN file, Google Drive answers anonymously but
+# panel's own /source is the canonical copy, Google Drive answers anonymously but
 # can hit quota, OneDrive is last because its share links are the flakiest for
 # scripts. MIRROR_FLOOR is the knob for the day one of them falls behind:
 # "installed" (default) takes an older archive with one warning, provided it is
@@ -216,15 +216,15 @@ MIRROR_FLOOR="${MIRROR_FLOOR:-installed}"
 # Google Drive serves the bytes to curl; OneDrive answers a non-browser client
 # with HTTP 403, so that entry only helps someone downloading the tarball by hand.
 BACKUP_SOURCE_URLS="
-https://github.com/uk-mikey/letsstreamit-panel/releases/download/v1.1.5/letsstreamit-full-backup-2026-11-29.tar.gz
+https://onair.letsstreamit.com/source
 https://drive.usercontent.google.com/download?id=1k1iaD80IH2ULnV8iEWjeBaznXunM--cx&export=download&confirm=t
 https://1drv.ms/u/c/a465a359eb6dceb4/IQAlOB0rn-7YRIjQwE8nnFwMAS7Z-5xjDo5MVDNteANl05A
 "
 # The install commands this script prints: primary first, backup after it.
 INSTALL_URL="https://onair.letsstreamit.com/install.sh"
 # The backup is the GitHub mirror, which carries the script only — the source
-# tarball has its own hosts: the panel release asset, Drive and OneDrive, listed
-# in BACKUP_SOURCE_URLS below.
+# tarball's primary is the panel release asset (DEFAULT_SOURCE_URL), with the
+# panel's own /source, Drive and OneDrive listed in BACKUP_SOURCE_URLS above.
 BACKUP_INSTALL_URL="https://raw.githubusercontent.com/uk-mikey/letsstreamit-installer/main/install.sh"
 # The release this installer ships: the source tree the primary host serves.
 # check_archive_version refuses any archive older than this from the primary host

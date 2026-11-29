@@ -5,9 +5,9 @@ host in case the LetsStreamIt domains are unavailable. `install.sh` here is a
 byte-identical copy of `public/install.sh` in the panel source; keep the two in sync.
 
 - **Repository:** `uk-mikey/letsstreamit-installer` (default branch `main`)
-- **File:** `install.sh` — 3,320 lines, 160,612 bytes
+- **File:** `install.sh` — 3,320 lines, 160,643 bytes
 - **Release:** 1.1.5
-- **SHA-256:** `ecc15be3b71ba319be9bcfcae2965c9fa713caf678e25b53eb83f8d8f0a7562e`
+- **SHA-256:** `ae9bf2cb8a92b7e0a2322762b07fb73eb06f77de9cb659870df437a321cc098b`
 
 ## Install
 
@@ -28,7 +28,7 @@ curl -fsSL https://raw.githubusercontent.com/uk-mikey/letsstreamit-installer/mai
 ```sh
 curl -fsSL -o install.sh https://raw.githubusercontent.com/uk-mikey/letsstreamit-installer/main/install.sh
 sha256sum install.sh
-# expected: ecc15be3b71ba319be9bcfcae2965c9fa713caf678e25b53eb83f8d8f0a7562e
+# expected: ae9bf2cb8a92b7e0a2322762b07fb73eb06f77de9cb659870df437a321cc098b
 ```
 
 ## Download hosts

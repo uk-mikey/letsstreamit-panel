@@ -402,12 +402,12 @@ change.
 curl -fsSL https://onair.letsstreamit.com/install.sh | sudo sh -s -- update
 ```
 
-That re-downloads the latest source from `SOURCE_URL` (default
-`https://onair.letsstreamit.com/source`, with the three backups in `BACKUP_SOURCE_URLS` — the
-GitHub release asset `https://github.com/uk-mikey/letsstreamit-panel/releases/download/v1.1.5/letsstreamit-full-backup-2026-11-29.tar.gz`,
-Google Drive `https://drive.usercontent.google.com/download?id=1k1iaD80IH2ULnV8iEWjeBaznXunM--cx&export=download&confirm=t`
+That re-downloads the latest source from `SOURCE_URL` (default the GitHub release asset
+`https://github.com/uk-mikey/letsstreamit-panel/releases/download/v1.1.5/letsstreamit-full-backup-2026-11-29.tar.gz`,
+with three backups in `BACKUP_SOURCE_URLS` — `https://onair.letsstreamit.com/source`, Google
+Drive `https://drive.usercontent.google.com/download?id=1k1iaD80IH2ULnV8iEWjeBaznXunM--cx&export=download&confirm=t`
 and OneDrive `https://1drv.ms/u/c/a465a359eb6dceb4/IQAlOB0rn-7YRIjQwE8nnFwMAS7Z-5xjDo5MVDNteANl05A` —
-tried when the primary host does not answer), re-runs `npm install`, rebuilds and
+tried when it does not answer), re-runs `npm install`, rebuilds and
 restarts the panel. An archive older than the release the installer ships is refused on every
 install path — a fresh install has nothing installed to compare against, and the mirror can lag
 the release, so without that floor it would install a stale build. An update additionally refuses
