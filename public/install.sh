@@ -36,7 +36,7 @@
 #   SOURCE_URL=https://…        source tarball to download & unpack into APP_DIR
 #                               (default: https://onair.letsstreamit.com/source —
 #                               the panel serves its own source, no git involved;
-#                               the Freebuff host serves the same tarball and is
+#                               the hosted mirror serves the same tarball and is
 #                               used automatically when the primary one fails)
 #   MIRROR_FLOOR=installed      what a backup mirror may carry: "installed"
 #                               (default) takes an archive older than this

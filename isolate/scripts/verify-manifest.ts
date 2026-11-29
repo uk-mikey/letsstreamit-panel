@@ -192,7 +192,7 @@ async function feedChecks(): Promise<void> {
 
 /**
  * The panel's own check, with the network stubbed: the project's host answers
- * 503 and the FreeBuff copy answers with a newer release. In a function because
+ * 503 and the mirror copy answers with a newer release. In a function because
  * this script is compiled to CJS, where top-level await is not available.
  */
 async function autoUpdateChecks(): Promise<void> {

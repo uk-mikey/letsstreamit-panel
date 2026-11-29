@@ -224,7 +224,7 @@ const OS_ROWS: { os: string; level: string; ok: boolean; note: string }[] = [
     note: "Run the panel inside WSL2 (Ubuntu) — engines are Linux daemons and don't run natively on Windows.",
   },
   {
-    os: "Freebuff Cloud hosting",
+    os: "Managed cloud hosting",
     level: "Managed",
     ok: true,
     note: "Deploy this app with the platform's default Next.js build — no server to maintain.",

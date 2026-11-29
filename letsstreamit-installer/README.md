@@ -7,7 +7,7 @@ byte-identical copy of `public/install.sh` in the panel source; keep the two in 
 - **Repository:** `uk-mikey/letsstreamit-installer` (default branch `main`)
 - **File:** `install.sh` — 3,320 lines, 160,612 bytes
 - **Release:** 1.1.5
-- **SHA-256:** `baf100eede5bde5c19bb53393c9109ef1d43d13b42ed59f894093fc26cf6c760`
+- **SHA-256:** `ecc15be3b71ba319be9bcfcae2965c9fa713caf678e25b53eb83f8d8f0a7562e`
 
 ## Install
 
@@ -28,7 +28,7 @@ curl -fsSL https://raw.githubusercontent.com/uk-mikey/letsstreamit-installer/mai
 ```sh
 curl -fsSL -o install.sh https://raw.githubusercontent.com/uk-mikey/letsstreamit-installer/main/install.sh
 sha256sum install.sh
-# expected: baf100eede5bde5c19bb53393c9109ef1d43d13b42ed59f894093fc26cf6c760
+# expected: ecc15be3b71ba319be9bcfcae2965c9fa713caf678e25b53eb83f8d8f0a7562e
 ```
 
 ## Download hosts

@@ -123,7 +123,7 @@ const nextConfig: NextConfig = {
   // panel already says nothing else about itself to anonymous callers.
   poweredByHeader: false,
 
-  // Allow the Freebuff preview proxy origin to load dev assets (HMR/chunks).
+  // Allow the preview proxy origin to load dev assets (HMR/chunks).
   // Without this, Next blocks cross-origin dev resources and client pages
   // never hydrate (e.g. the sign-in form falls back to a native GET submit).
   // The two loopback spellings are here for the same reason: the verification

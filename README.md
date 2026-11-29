@@ -470,7 +470,7 @@ wins, a manifest that is unreachable changes nothing, and an update whose instal
 version does not match the manifest's says so rather than reporting success. `MANIFEST_URL`
 is read by the installer, not by the panel — it belongs in the update command (or your own
 runbook). The panel's own release check needs no setting: the feed's address is built into
-the build — `onair.letsstreamit.com`, with the FreeBuff-hosted copy read only when the first
+the build — `onair.letsstreamit.com`, with the hosted mirror read only when the first
 one cannot answer — the check runs by itself (cached for six hours, again every six hours
 while the admin console stays open), and what it reports — the running version, and a badge
 in the admin header when a newer release exists — never includes either address.
