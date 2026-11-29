@@ -5,9 +5,9 @@ host in case the LetsStreamIt domains are unavailable. `install.sh` here is a
 byte-identical copy of `public/install.sh` in the panel source; keep the two in sync.
 
 - **Repository:** `uk-mikey/letsstreamit-installer` (default branch `main`)
-- **File:** `install.sh` — 3,272 lines, 157,588 bytes
+- **File:** `install.sh` — 3,274 lines, 157,761 bytes
 - **Release:** 1.1.5
-- **SHA-256:** `e77172a2a615e25e280d92650872a76a926d52da6eec6c609181debcea5425d6`
+- **SHA-256:** `8b82327fa8874fa6b2c821e8b9e90f013fbf3f1543b2c9640eaf26d10df124f6`
 
 ## Install
 
@@ -28,7 +28,7 @@ curl -fsSL https://raw.githubusercontent.com/uk-mikey/letsstreamit-installer/mai
 ```sh
 curl -fsSL -o install.sh https://raw.githubusercontent.com/uk-mikey/letsstreamit-installer/main/install.sh
 sha256sum install.sh
-# expected: e77172a2a615e25e280d92650872a76a926d52da6eec6c609181debcea5425d6
+# expected: 8b82327fa8874fa6b2c821e8b9e90f013fbf3f1543b2c9640eaf26d10df124f6
 ```
 
 ## Download hosts
@@ -48,14 +48,17 @@ The tarball fallback tries these in order when a download from `DEFAULT_SOURCE_U
 
 | Host | URL | Fetchable by `curl` |
 | --- | --- | --- |
-| Google Drive | `https://drive.usercontent.google.com/download?id=1k1iaD80IH2ULnV8iEWjeBaznXunM--cx&export=download&confirm=t` | yes — 3,492,006 bytes, `8b63a9a0…` |
+| GitHub release (tried first) | `https://github.com/uk-mikey/letsstreamit-panel/releases/download/v1.1.5/letsstreamit-full-backup-2026-11-29.tar.gz` | yes — 1,723,926 bytes, `e4b7a83f…` |
+| Google Drive | `https://drive.usercontent.google.com/download?id=1k1iaD80IH2ULnV8iEWjeBaznXunM--cx&export=download&confirm=t` | yes — 1,723,926 bytes, `e4b7a83f…` |
 | OneDrive | `https://1drv.ms/u/c/a465a359eb6dceb4/IQAlOB0rn-7YRIjQwE8nnFwMAS7Z-5xjDo5MVDNteANl05A` | no — HTTP 403 "The request is blocked"; browser only |
-| Google Drive (2026-11-28 snapshot) | `https://drive.usercontent.google.com/download?id=1eJPcTe_MKBAlSQn5oUzYfEP4nqqRXpMa&export=download&confirm=t` | yes — 3,420,754 bytes, `4e3f48d7…` |
 
-Both mirrored archives carry `package.json` version 1.1.1 while this script ships 1.1.5, and
-the fallback still works: a mirror is allowed below the release floor (`MIRROR_FLOOR=installed`,
-the default) — the script prints one warning naming both versions and installs the 1.1.1 source,
-because an older reachable panel beats a failed install while the primary host is paused.
+All three hosts carry the 1.1.5 source this script ships, so the fallback installs the current
+release with no warning. The GitHub release asset is tried first: it is a plain CDN download with
+no quota and no share-link redirects. Google Drive answers anonymously but can hit its daily quota,
+and OneDrive share links are the flakiest for scripts. `MIRROR_FLOOR` is the knob for the day a
+mirror falls behind: `installed` (default) accepts an older archive with one warning naming both
+versions, provided it is not older than the panel already on the host; `release` holds mirrors to
+the strict floor.
 
 The safety property that remains: an archive older than the panel already on the host is still
 refused, so a mirror can never downgrade a machine, and the primary host and any `SOURCE_URL`
