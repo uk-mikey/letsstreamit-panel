@@ -392,6 +392,146 @@ try {
   fs.rmSync(shaDir, { recursive: true, force: true });
 }
 
+section("Installer · the pinned digest is the archive's");
+
+// The manifest's digest only exists when the panel's version feed answers. With no
+// feed, the version string was the whole guard — so `SOURCE_SHA256` pins the release
+// archive's bytes. It sits beside `SCRIPT_RELEASE` so a release bump has to carry the
+// new digest with it instead of leaving a stale hash behind.
+const pinMatch = /^SOURCE_SHA256="\$\{SOURCE_SHA256:-([^}"]*)\}"$/m.exec(installer);
+const pin = pinMatch?.[1] ?? "";
+const releaseAt = installer.indexOf(`SCRIPT_RELEASE="${release}"`);
+const pinAt = pinMatch?.index ?? -1;
+const pinLinesApart =
+  releaseAt === -1 || pinAt === -1
+    ? -1
+    : installer.slice(Math.min(releaseAt, pinAt), Math.max(releaseAt, pinAt)).split("\n").length - 1;
+check(
+  "SOURCE_SHA256 pins a 64-hex digest within a few lines of SCRIPT_RELEASE",
+  /^[0-9a-f]{64}$/.test(pin) && pinLinesApart >= 0 && pinLinesApart <= 20,
+  { pin: pin.slice(0, 12), linesApart: pinLinesApart }
+);
+
+// A pin is only worth anything if it is the digest of the tarball the installer
+// downloads. Checked against that archive when it is beside the repo (the machine that
+// builds the release), and against the digest published in the installer README when
+// the archive is not checked out.
+const releaseLine =
+  installer.split("\n").find((line) => /\/releases\/download\/[^/]+\/.*\.tar\.gz/.test(line)) ?? "";
+const archiveName = /\/releases\/download\/[^/]+\/([^/'"\s]+\.tar\.gz)/.exec(releaseLine)?.[1] ?? "";
+const archivePath = archiveName
+  ? [".backup-staging", "public", "."]
+      .map((dir) => path.join(root, dir, archiveName))
+      .find((candidate) => fs.existsSync(candidate))
+  : undefined;
+const shaOf = (file: string): string =>
+  createHash("sha256").update(fs.readFileSync(file)).digest("hex");
+
+let pinEvidence = "no archive and no README";
+let pinHolds = false;
+if (archivePath) {
+  pinEvidence = `${path.relative(root, archivePath)} -> ${shaOf(archivePath).slice(0, 12)}…`;
+  pinHolds = shaOf(archivePath) === pin;
+} else {
+  const readmePath = path.join(root, "letsstreamit-installer", "README.md");
+  const readme = fs.existsSync(readmePath) ? fs.readFileSync(readmePath, "utf8") : "";
+  const published =
+    /\|\s*GitHub release[^|]*\|[^|]*\|\s*yes[^|]*`([0-9a-f]{8})…`/.exec(readme)?.[1] ?? "";
+  pinEvidence = `letsstreamit-installer/README.md -> ${published}…`;
+  pinHolds = published.length === 8 && pin.startsWith(published);
+}
+check("SOURCE_SHA256 is the released tarball's sha256", pinHolds, {
+  archive: archiveName,
+  evidence: pinEvidence,
+  pin: pin.slice(0, 12),
+});
+
+// Both hosts must pass the byte check, and only after the version and manifest guards
+// have had their say, so a refusal names the first thing that actually failed.
+const shaCalls = downloadSource.split("\n").filter((line) => line.includes("check_archive_sha"));
+check(
+  "check_archive_sha runs on the primary download and on every mirror",
+  shaCalls.length === 2 &&
+    shaCalls.some((line) => /check_archive_sha "\$DEST" "\$SOURCE_URL"/.test(line)) &&
+    shaCalls.some((line) => /check_archive_sha "\$DEST" "\$MIRROR"/.test(line)),
+  shaCalls.map((line) => line.trim())
+);
+check(
+  "and it follows the manifest checksum on the same archive in both branches",
+  /check_archive_checksum "\$DEST" "\$SOURCE_URL"\s*&&\s*\n\s*check_archive_sha "\$DEST" "\$SOURCE_URL"/.test(
+    downloadSource
+  ) &&
+    /check_archive_checksum "\$DEST" "\$MIRROR"\s*&&\s*\n\s*check_archive_sha "\$DEST" "\$MIRROR"/.test(
+      downloadSource
+    )
+);
+
+const pinDir = fs.mkdtempSync(path.join(os.tmpdir(), "lss-pin-"));
+try {
+  const pinScript = path.join(pinDir, "pin.sh");
+  fs.writeFileSync(
+    pinScript,
+    [
+      "set -eu",
+      "info() { printf 'INFO %s\\n' \"$*\"; }",
+      'warn() { printf "WARN %s\\n" "$*" >&2; }',
+      shellFunction("json_string"),
+      shellFunction("file_sha256"),
+      shellFunction("archive_version"),
+      shellFunction("check_archive_sha"),
+      'check_archive_sha "$ARCHIVE" "test-host"',
+      "",
+    ].join("\n")
+  );
+
+  const released = path.join(pinDir, "released.tar.gz");
+  fs.writeFileSync(released, "pretend this is the release\n");
+  const truncated = path.join(pinDir, "truncated.tar.gz");
+  fs.writeFileSync(truncated, "pretend this is the releas\n"); // one byte short
+
+  function pinCase(archive: string, pinValue: string): { status: number; out: string; err: string } {
+    try {
+      const out = execFileSync("sh", [pinScript], {
+        env: {
+          ...process.env,
+          ARCHIVE: archive,
+          SCRIPT_RELEASE: release,
+          SOURCE_SHA256: pinValue,
+          SOURCE_SHA256_GIVEN: "0",
+          SOURCE_GIVEN: "0",
+          DRY_RUN: "0",
+        },
+        stdio: "pipe",
+        encoding: "utf8",
+      });
+      return { status: 0, out, err: "" };
+    } catch (err) {
+      const failure = err as { status?: number; stdout?: string; stderr?: string };
+      return { status: failure.status ?? 1, out: failure.stdout ?? "", err: failure.stderr ?? "" };
+    }
+  }
+
+  const accepted = pinCase(released, shaOf(released));
+  check(
+    "an archive whose bytes match the pin installs",
+    accepted.status === 0 && accepted.out.includes(`source checksum matches the ${release} release`),
+    (accepted.out || accepted.err).trim()
+  );
+
+  const refused = pinCase(truncated, shaOf(released));
+  check(
+    "a truncated archive is refused with both digests and the size printed",
+    refused.status !== 0 &&
+      /refusing the archive from test-host/.test(refused.err) &&
+      refused.err.includes(shaOf(released)) &&
+      refused.err.includes(shaOf(truncated)) &&
+      /nothing was unpacked/.test(refused.err),
+    refused.err.trim()
+  );
+} finally {
+  fs.rmSync(pinDir, { recursive: true, force: true });
+}
+
 /* ---------------------------------------------------------------------------
  * The shell, executed
  * ------------------------------------------------------------------------ */
