@@ -7,7 +7,7 @@ byte-identical copy of `public/install.sh` in the panel source; keep the two in 
 - **Repository:** `uk-mikey/letsstreamit-installer` (default branch `main`)
 - **File:** `install.sh` — 3,320 lines, 160,643 bytes
 - **Release:** 1.1.5
-- **SHA-256:** `ae9bf2cb8a92b7e0a2322762b07fb73eb06f77de9cb659870df437a321cc098b`
+- **SHA-256:** `c35854e822512715ed64f5af630b84b8659283f78179544c311222727df2886f`
 
 ## Install
 
@@ -28,7 +28,7 @@ curl -fsSL https://raw.githubusercontent.com/uk-mikey/letsstreamit-installer/mai
 ```sh
 curl -fsSL -o install.sh https://raw.githubusercontent.com/uk-mikey/letsstreamit-installer/main/install.sh
 sha256sum install.sh
-# expected: ae9bf2cb8a92b7e0a2322762b07fb73eb06f77de9cb659870df437a321cc098b
+# expected: c35854e822512715ed64f5af630b84b8659283f78179544c311222727df2886f
 ```
 
 ## Download hosts
@@ -48,8 +48,8 @@ The tarball fallback tries these in order when a download from `DEFAULT_SOURCE_U
 
 | Host | URL | Fetchable by `curl` |
 | --- | --- | --- |
-| GitHub release (tried first) | `https://github.com/uk-mikey/letsstreamit-panel/releases/download/v1.1.5/letsstreamit-full-backup-2026-11-29.tar.gz` | yes — 1,723,926 bytes, `e4b7a83f…` |
-| Google Drive | `https://drive.usercontent.google.com/download?id=1k1iaD80IH2ULnV8iEWjeBaznXunM--cx&export=download&confirm=t` | yes — 1,723,926 bytes, `e4b7a83f…` |
+| GitHub release (tried first) | `https://github.com/uk-mikey/letsstreamit-panel/releases/download/v1.1.5/letsstreamit-full-backup-2026-11-29.tar.gz` | yes — 1,715,848 bytes, `b1cf3ef7…` |
+| Google Drive | `https://drive.usercontent.google.com/download?id=1k1iaD80IH2ULnV8iEWjeBaznXunM--cx&export=download&confirm=t` | yes — 1,715,848 bytes, `b1cf3ef7…` |
 | OneDrive | `https://1drv.ms/u/c/a465a359eb6dceb4/IQAlOB0rn-7YRIjQwE8nnFwMAS7Z-5xjDo5MVDNteANl05A` | no — HTTP 403 "The request is blocked"; browser only |
 
 All three hosts carry the 1.1.5 source this script ships, so the fallback installs the current
