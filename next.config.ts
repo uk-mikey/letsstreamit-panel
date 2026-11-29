@@ -111,6 +111,13 @@ const FRAMABLE_HEADERS = [
 ];
 
 const nextConfig: NextConfig = {
+  // OpenNext only copies a package in full when it both appears here and
+  // declares a `workerd` export condition. `pg` requires `pg-cloudflare`
+  // under that condition; without this entry the server bundle receives the
+  // traced `dist/empty.js` while esbuild resolves `dist/index.js`, and the
+  // Workers build fails with `Could not resolve "pg-cloudflare"`.
+  serverExternalPackages: ["pg-cloudflare"],
+
   // Don't advertise the framework in every response (`X-Powered-By`). It is a
   // free fingerprint for anyone scanning for a version-specific bug, and the
   // panel already says nothing else about itself to anonymous callers.

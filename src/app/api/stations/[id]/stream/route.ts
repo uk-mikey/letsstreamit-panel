@@ -6,7 +6,10 @@ import { stations } from "@/lib/schema";
 import { recordListenerHit } from "@/lib/history";
 import { activeMembership, stationHasTiers } from "@/lib/memberships";
 import { isIcecast } from "@/lib/streams";
+import { isHlsEngine } from "@/lib/engines";
 import { capture } from "@/lib/analytics";
+import { stationCapacity } from "@/lib/capacity";
+import { verifyStreamToken } from "@/lib/stream-token";
 
 /**
  * Public HTTPS stream proxy — the "SSL back end" listener path.
@@ -34,10 +37,46 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
   const st = rows[0];
   if (!st) return Response.json({ error: "Station not found." }, { status: 404 });
 
+  // Signed tune-in token (members-only streams): a short-lived URL minted by
+  // /api/stations/<id>/stream-token for a member, so a player that cannot send a
+  // session cookie — a native app, a hardware radio, VLC — can still tune in.
+  // The token is scoped to this station, expires on its own, and is only ever
+  // minted after the same membership check the proxy applies below.
+  const token = new URL(req.url).searchParams.get("token");
+  const tokenUser = token ? verifyStreamToken(st.sourcePassword, st.id, token) : null;
+  if (token && !tokenUser) {
+    return Response.json(
+      { error: "This tune-in link is not valid any more. Get a fresh one from the station." },
+      { status: 403 }
+    );
+  }
+
+  // Capacity guard: a station at its listener limit answers with a sentence and
+  // Retry-After instead of an engine failure the player cannot explain. The
+  // owner and admins are exempt, so a full station can still be checked by the
+  // people running it.
+  const capacity = await stationCapacity(st);
+  if (capacity.full) {
+    const user = await getCurrentUser();
+    if (!user || (user.role !== "admin" && user.id !== st.userId)) {
+      return Response.json(
+        { error: "This station is at its listener limit right now. Try again in a moment.", capacity: true },
+        {
+          status: 503,
+          headers: {
+            "Retry-After": String(capacity.retryAfterSeconds),
+            "Access-Control-Allow-Origin": "*",
+          },
+        }
+      );
+    }
+  }
+
   // Subscriber-only gating (F16) with listener memberships (feature 1):
   // signed-in listeners get in; when the station actually sells memberships,
-  // everyone except the owner/admin needs an active one.
-  if (st.subscriberOnly) {
+  // everyone except the owner/admin needs an active one. A valid signed token
+  // stands in for the session here, which is the whole point of minting one.
+  if (st.subscriberOnly && !tokenUser) {
     const user = await getCurrentUser();
     if (!user) {
       return Response.json(
@@ -64,7 +103,14 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
 
   const requested = new URL(req.url).searchParams.get("bitrate");
   const allowed = (st.ladder || "").split(",").map(Number).filter((n) => Number.isInteger(n) && n >= 32 && n < st.bitrate);
-  if (requested !== null && (!isIcecast(st.engine) || !/^\d+$/.test(requested) || !allowed.includes(Number(requested)))) return Response.json({ error: "This bitrate is not configured." }, { status: 400 });
+  if (
+    requested !== null &&
+    (!isIcecast(st.engine) ||
+      isHlsEngine(st.engine) ||
+      !/^\d+$/.test(requested) ||
+      !allowed.includes(Number(requested)))
+  )
+    return Response.json({ error: "This bitrate is not configured." }, { status: 400 });
   const mount = `${st.mount}${requested ? `_${Number(requested)}` : ""}`;
   const candidates =
     isIcecast(st.engine)

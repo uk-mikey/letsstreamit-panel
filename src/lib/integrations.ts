@@ -347,7 +347,7 @@ export const INTEGRATIONS: IntegrationDef[] = [
     requiredKeys: [],
     docsUrl: "https://musicbrainz.org/doc/MusicBrainz_API",
     configured: () => true,
-    panelManaged: { href: "/admin/settings", label: "Server settings → Music data & lyrics" },
+    panelManaged: { href: "/admin/settings#metadata", label: "Server settings → Music data & lyrics" },
   },
   {
     id: "lyrics",
@@ -362,7 +362,7 @@ export const INTEGRATIONS: IntegrationDef[] = [
     requiredKeys: [],
     docsUrl: "https://lrclib.net/docs",
     configured: () => true,
-    panelManaged: { href: "/admin/settings", label: "Server settings → Music data & lyrics" },
+    panelManaged: { href: "/admin/settings#metadata", label: "Server settings → Music data & lyrics" },
   },
   {
     id: "recognition",
@@ -384,7 +384,7 @@ export const INTEGRATIONS: IntegrationDef[] = [
     ],
     requiredKeys: [],
     docsUrl: "https://www.soundhound.com/voice-ai-products/developer/",
-    panelManaged: { href: "/admin/settings", label: "Server settings → Music data & lyrics" },
+    panelManaged: { href: "/admin/settings#metadata", label: "Server settings → Music data & lyrics" },
     // The saved keys live in the settings table, so this environment-only check
     // is only the fallback: the admin payload reports the provider the station
     // pages will actually use, including a key saved in Server settings.

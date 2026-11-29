@@ -14,6 +14,9 @@ export const runtime = "nodejs";
 const ENTRIES = [
   "src",
   "public",
+  // `prebuild` runs scripts/build-source-archive.ts, so the installer's tarball
+  // must carry it (and the rest of the project's tooling) to build on a host.
+  "scripts",
   "drizzle",
   "package.json",
   "package-lock.json",
@@ -40,6 +43,10 @@ const EXCLUDES = new Set([
   ".vly-run",
   "panel.log",
   "panel.pid",
+  // The build-time copy of this archive (public/source.tar.gz) is written by
+  // scripts/build-source-archive.ts through this same route; it must not end
+  // up inside itself.
+  "source.tar.gz",
 ]);
 
 // ---------------------------------------------------------------------------
@@ -162,13 +169,13 @@ function buildTarball(root: string): Buffer {
  * install without git: `curl -fsSL https://<panel>/source | tar -xz`.
  * The one-line installer downloads this into APP_DIR by default.
  */
-export async function GET() {
+export async function GET(req: Request) {
   const root = process.cwd();
   if (!existsSync(join(root, "package.json"))) {
-    return Response.json(
-      { error: "App source is not available on this deployment." },
-      { status: 500 }
-    );
+    // A Worker bundle has no project tree to archive. `prebuild` writes the
+    // same tarball to public/source.tar.gz, so send the caller there —
+    // install.sh downloads with `curl -fsSL`, which follows the redirect.
+    return Response.redirect(new URL("/source.tar.gz", req.url), 307);
   }
 
   try {

@@ -13,9 +13,10 @@
  *     the station range);
  *   - **nothing is listening yet** (the video ingest only starts with a station).
  *
- * Six checks answer for the install: the panel's own port, the extra port the
- * panel can serve itself (80 — see src/lib/panel-ports.ts), the station port
- * range, FTP (control + passive), and the live-video ingest.
+ * Several checks answer for the install: the panel's own port, the extra port
+ * the panel can serve itself (80 — see src/lib/panel-ports.ts), the station port
+ * range, FTP (control + passive), and the live-video ingests (MediaMTX, SRS,
+ * Red5 Free, Red5 Pro and NGINX RTMP), each on its own RTMP port.
  *
  * Pure on purpose — no `node:net`, no `child_process`, no clock — so the wording,
  * the parsing of `ufw status` / `firewall-cmd` and the verdict for each
@@ -203,7 +204,7 @@ export type PortCheckFacts =
       /** True when the passive range was longer than the reading went. */
       passiveCapped: boolean;
     }
-  | { kind: "video"; port: number; listening: boolean };
+  | { kind: "video"; port: number; label?: string; listening: boolean };
 
 /**
  * How many ports of a passive range are checked before the reading stops. A
@@ -272,7 +273,7 @@ export type PortCheckInput = {
   panel: Array<{ port: number; internal: boolean; listening: boolean; certificate?: boolean; failure?: string }>;
   stations: { min: number; max: number; probed: number; busy: number[]; capped: boolean };
   ftp: { enabled: boolean; port: number; passiveMin: number; passiveMax: number; listening: boolean } | null;
-  video: { port: number; listening: boolean } | null;
+  video: Array<{ port: number; label: string; listening: boolean }>;
   firewall: FirewallState;
 };
 
@@ -451,24 +452,25 @@ function derive(
     }
 
     case "video": {
-      const { port, listening } = row.facts;
+      const { port, label, listening } = row.facts;
+      const what = label || "The live-video ingest";
       if (blockedByFirewall) {
         return {
           state: "blocked",
-          detail: `The live-video ingest port ${port} is not allowed through the host firewall, so DJs could not publish from OBS.`,
+          detail: `${what} port ${port} is not allowed through the host firewall, so DJs could not publish from OBS.`,
           fix: row.firewallFix,
         };
       }
       if (!listening) {
         return {
           state: "closed",
-          detail: `Nothing is listening on ${port} yet — the ingest starts when a video station goes live, and OBS publishes to this port.`,
+          detail: `Nothing is listening on ${port} yet — ${what.toLowerCase()} starts when a video station that uses it goes live.`,
           fix: "",
         };
       }
       return {
         state: "open",
-        detail: `The live-video ingest is listening on ${port} (RTMP from OBS).`,
+        detail: `${what} is listening on ${port} (RTMP from OBS).`,
         fix: "",
       };
     }
@@ -554,9 +556,18 @@ function ftpRow(input: PortCheckInput): PortCheckRow | null {
   );
 }
 
-function videoRow(input: PortCheckInput): PortCheckRow | null {
-  if (!input.video) return null;
-  return row(input, "video", "Live video", String(input.video.port), [], { kind: "video", ...input.video }, input.video.port);
+function videoRows(input: PortCheckInput): PortCheckRow[] {
+  return input.video.map((one) =>
+    row(
+      input,
+      `video-${one.port}`,
+      one.label || "Live video",
+      String(one.port),
+      [],
+      { kind: "video", ...one },
+      one.port
+    )
+  );
 }
 
 /**
@@ -573,8 +584,7 @@ export function buildPortChecks(input: PortCheckInput): PortCheckRow[] {
   ];
   const ftp = ftpRow(input);
   if (ftp) rows.push(ftp);
-  const video = videoRow(input);
-  if (video) rows.push(video);
+  rows.push(...videoRows(input));
   return rows;
 }
 

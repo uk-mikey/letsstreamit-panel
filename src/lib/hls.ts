@@ -34,6 +34,57 @@ export function proxyUrlFor(stationId: string, file: string): string {
   return `/api/stations/${stationId}/video?file=${encodeURIComponent(file)}`;
 }
 
+/** The panel-side URL of one audio-HLS file. */
+export function audioProxyUrlFor(stationId: string, file: string): string {
+  return `/api/stations/${stationId}/hls?file=${encodeURIComponent(file)}`;
+}
+
+/**
+ * Point an audio HLS playlist's relative URIs back at the panel route. HLS
+ * players resolve a bare `segment_00000.ts` against the manifest URL, which
+ * would drop the `?file=` query; rewriting every URI is what keeps segments
+ * behind the same-origin proxy.
+ */
+export function rewriteAudioPlaylist(body: string, stationId: string, dir = ""): string {
+  const resolve = (raw: string): string => {
+    const trimmed = raw.trim();
+    if (!trimmed || trimmed.startsWith("data:") || trimmed.startsWith("#")) return raw;
+    let pathPart = trimmed;
+    let query = "";
+    try {
+      const url = new URL(trimmed, "http://panel.invalid/");
+      pathPart = url.pathname;
+      query = url.search;
+    } catch {
+      /* relative file names are the normal case */
+    }
+    const base = dir ? `${dir.replace(/\/+$/, "")}/` : "";
+    const joined = `${base}${pathPart.replace(/^\/+/, "")}`;
+    // The packager writes one flat directory, but normalising here keeps a
+    // hand-built manifest with subdirectories from escaping the station's HLS
+    // directory once the route resolves it.
+    const parts: string[] = [];
+    for (const part of joined.split("/")) {
+      if (!part || part === ".") continue;
+      if (part === "..") parts.pop();
+      else parts.push(part);
+    }
+    return audioProxyUrlFor(stationId, parts.join("/") + query);
+  };
+
+  return body
+    .split("\n")
+    .map((line) => {
+      const trimmed = line.trim();
+      if (!trimmed) return line;
+      if (!trimmed.startsWith("#")) return resolve(trimmed);
+      return line.replace(/URI="([^"]+)"/g, (_match, uri: string) => {
+        return `URI="${resolve(uri)}"`;
+      });
+    })
+    .join("\n");
+}
+
 /** Turn one manifest URI into a panel URL, preserving any query string. */
 export function resolvePlaylistUri(uri: string, opts: RewriteOptions): string {
   const { stationId, stationPath } = opts;
@@ -95,7 +146,9 @@ export function parseFileRequest(file: string): ParsedFileRequest | null {
   const segments = pathPart.split("/").filter(Boolean);
   if (segments.length === 0 || segments.length > 3) return null;
   for (const s of segments) {
-    if (!FILE_RE.test(s)) return null;
+    // ".." passes FILE_RE; rejecting it here keeps a crafted request from
+    // walking out of the station's HLS directory before the route resolves it.
+    if (s === "." || s === ".." || !FILE_RE.test(s)) return null;
   }
   return { path: segments.join("/"), query };
 }

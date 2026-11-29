@@ -116,7 +116,7 @@ export async function DjSite({
   const bareHost = await publicHost(host);
   const tune = await tuneInFor(station, { origin, bareHost, probeTls: false });
   const now = await getNowPlaying(station);
-  const video = station.kind === "video" ? await videoStatus(station.streamKey) : null;
+  const video = station.kind === "video" ? await videoStatus(station.streamKey, station.engine) : null;
   const user = await getCurrentUser();
   const mixes =
     onHome && doc.site.showDownloads
@@ -270,6 +270,7 @@ export async function DjSite({
                     initialTitle={now.title}
                     initialListeners={now.listeners}
                     initialOnline={now.online}
+                    hls={station.kind === "audio" && station.engine === "hls"}
                   />
                 )}
 

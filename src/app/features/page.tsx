@@ -26,8 +26,8 @@ const GROUPS: { id: string; title: string; lead: string; feats: Feat[] }[] = [
     lead: "Real streaming engines, started and supervised from one console — no shell scripts, no cron.",
     feats: [
       {
-        title: "Three engines, one dashboard",
-        body: "Icecast2, Shoutcast DNAS and a Liquidsoap AutoDJ run side by side. Start, stop and health-check every engine per station, with source credentials and port allocation handled for you.",
+        title: "Six audio engines, one dashboard",
+        body: "Icecast 2, Icecast KH, RSAS, HLS and both Shoutcast DNAS generations run beside a Liquidsoap AutoDJ. Start, stop and health-check every engine per station, with source credentials and port allocation handled for you.",
       },
       {
         title: "AutoDJ that heals itself",
@@ -46,11 +46,16 @@ const GROUPS: { id: string; title: string; lead: string; feats: Feat[] }[] = [
   {
     id: "engines",
     title: "Engines",
-    lead: "What actually sends the audio — real streaming servers and a programmable AutoDJ, supervised and portable.",
+    lead: "What actually sends the audio or video — real streaming servers and a programmable AutoDJ, supervised and portable.",
     feats: [
       {
-        title: "Icecast2 & Shoutcast DNAS",
-        body: "Real streaming servers with their own ports, source passwords and mount points, configured per station and supervised by the panel's reconciler — not a wrapper around someone else's cloud. Opening IP:port in a browser shows the engine's own public status page with now-playing, listeners, peak and bitrate.",
+        title: "Icecast 2, Icecast KH, RSAS, HLS & Shoutcast DNAS",
+        body: "Real streaming servers with their own ports, source passwords and mount points, configured per station and supervised by the panel's reconciler — not a wrapper around someone else's cloud. HLS adds an Icecast origin packaged into Apple HLS segments by ffmpeg and played through the panel's HTTPS proxy. Opening IP:port in a browser shows the engine's own public status page with now-playing, listeners, peak and bitrate.",
+      },
+      {
+        title: "Live video, from OBS to HLS",
+        isNew: true,
+        body: "MediaMTX, SRS, Red5 Free and NGINX RTMP run side by side, each on its own RTMP port, with optional licensed Red5 Pro. Red5 Free is RTMP-only, so the panel bridges it to HLS with ffmpeg. Pick the ingest per video station; OBS publishes with the station's stream key and the panel serves HLS through its own HTTPS origin.",
       },
       {
         title: "Liquidsoap AutoDJ",
@@ -157,7 +162,7 @@ const GROUPS: { id: string; title: string; lead: string; feats: Feat[] }[] = [
       },
       {
         title: "Built-in FTP server",
-        body: "No external daemon: connect with your panel email and password over explicit FTPS, drop files into a station folder, and they start rotating. Off by default, bound to loopback until you open it, with per-address login throttling and configurable passive ports for NAT.",
+        body: "No external daemon: connect with your panel email and password over explicit FTPS, drop files into a station folder, and they start rotating. Off by default; when enabled it binds all interfaces, with per-address login throttling and configurable passive ports for NAT.",
       },
       {
         title: "Playlists for shows",
@@ -345,9 +350,12 @@ const STACK = [
   "PostgreSQL + Drizzle",
   "Node.js 20+",
   "Icecast2",
+  "Icecast KH",
+  "Rocket Streaming Audio Server",
+  "HLS audio (Icecast + ffmpeg)",
   "Shoutcast DNAS",
   "Liquidsoap",
-  "MediaMTX + ffmpeg",
+  "MediaMTX + SRS + Red5 Free + NGINX RTMP + ffmpeg (Red5 Pro optional, licensed)",
   "Let's Encrypt · ZeroSSL · Google Trust Services",
   "Plugin system",
 ];
@@ -457,6 +465,7 @@ export default async function FeaturesPage() {
           <div className="mt-6 flex flex-wrap items-center gap-2">
             <span className="badge badge-ember">New</span>
             {[
+              { label: "Live video", href: "#engines" },
               { label: "Song recognition", href: "#brand" },
               { label: "Plugins system", href: "/plugins" },
               { label: "DJ website", href: "#site" },

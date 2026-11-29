@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { healthEvents } from "@/lib/schema";
 import { listenerBreakdown } from "@/lib/history";
 import { earlyExitSentence, tuneOutReport } from "@/lib/tune-out";
+import { formatBytes, formatListenerHours, usageRows, usageTotals } from "@/lib/usage";
 
 export const dynamic = "force-dynamic";
 
@@ -21,7 +22,7 @@ const KIND_BADGE: Record<string, string> = {
 export default async function AnalyticsPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const { st } = await requireStation(id);
-  const [breakdown, health, tuneOut] = await Promise.all([
+  const [breakdown, health, tuneOut, usage] = await Promise.all([
     listenerBreakdown(st.id, 30),
     db()
       .select()
@@ -30,11 +31,46 @@ export default async function AnalyticsPage({ params }: { params: Promise<{ id: 
       .orderBy(desc(healthEvents.ts))
       .limit(50),
     tuneOutReport(st.id, 30),
+    usageRows(st.id, 30),
   ]);
+  const transfer = usageTotals(usage);
   const max = (rows: { hits: number }[]) => Math.max(1, ...rows.map((r) => r.hits));
 
   return (
     <div className="space-y-6">
+      <div className="card p-6">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 className="font-bold">Capacity &amp; transfer</h2>
+            <p className="mt-1 text-sm text-muted">
+              Last 30 days, integrated from the listener sample the scheduler takes every minute.
+            </p>
+          </div>
+          <a className="btn btn-ghost" href={`/api/stations/${st.id}/usage?format=csv`}>
+            Export CSV
+          </a>
+        </div>
+        <div className="mt-4 grid grid-cols-3 gap-2 text-center">
+          <div className="rounded-lg bg-raised p-3">
+            <div className="text-lg font-bold">{formatListenerHours(transfer.listenerSeconds)}</div>
+            <div className="text-[11px] uppercase tracking-wide text-muted">listener-hours</div>
+          </div>
+          <div className="rounded-lg bg-raised p-3">
+            <div className="text-lg font-bold">{formatBytes(transfer.bytes)}</div>
+            <div className="text-[11px] uppercase tracking-wide text-muted">est. transfer</div>
+          </div>
+          <div className="rounded-lg bg-raised p-3">
+            <div className="text-lg font-bold">{transfer.peak}</div>
+            <div className="text-[11px] uppercase tracking-wide text-muted">peak listeners</div>
+          </div>
+        </div>
+        <p className="mt-3 text-xs leading-relaxed text-muted">
+          Transfer is an estimate: listener-seconds × this station&apos;s bitrate, in decimal GB.
+          A video station counts its listening time but claims no transfer, because its ingest
+          does not report a bitrate for one.
+        </p>
+      </div>
+
       <div className="grid gap-6 lg:grid-cols-2">
         <div className="card p-6">
           <h2 className="font-bold">Listeners by country</h2>

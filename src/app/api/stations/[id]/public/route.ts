@@ -1,11 +1,13 @@
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { stations } from "@/lib/schema";
-import { sslPortFor } from "@/lib/streams";
+import { isIcecast, sslPortFor } from "@/lib/streams";
+import { isHlsEngine } from "@/lib/engines";
 import { getNowPlaying } from "@/lib/nowplaying";
 import { publicHost } from "@/lib/settings";
 import { tuneInFor } from "@/lib/tune-in";
 import { videoStatus } from "@/lib/video";
+import { stationCapacity } from "@/lib/capacity";
 
 /**
  * Public, unauthenticated station info for landing pages and embeds.
@@ -20,13 +22,20 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
   if (!st) return Response.json({ error: "Station not found." }, { status: 404 });
 
   const now = await getNowPlaying(st);
-  const video = st.kind === "video" ? await videoStatus(st.streamKey) : null;
+  // Listener-limit state for the player, from the same cached probe the stream
+  // proxy enforces with — so the message a listener sees and the refusal they
+  // met are the same fact.
+  const capacity = await stationCapacity(st);
+  const video = st.kind === "video" ? await videoStatus(st.streamKey, st.engine) : null;
 
   const requestHost = req.headers.get("x-forwarded-host") || req.headers.get("host") || "localhost";
   const proto = req.headers.get("x-forwarded-proto") || "http";
   const bareHost = await publicHost(requestHost);
-  const directUrl =
-    st.engine === "icecast"
+  const hlsAudio = st.kind === "audio" && isHlsEngine(st.engine);
+  const audioHlsUrl = `${proto}://${requestHost}/api/stations/${st.id}/hls?file=index.m3u8`;
+  const directUrl = hlsAudio
+    ? audioHlsUrl
+    : isIcecast(st.engine)
       ? `http://${bareHost}:${st.port}${st.mount}`
       : `http://${bareHost}:${st.port}/`;
 
@@ -39,7 +48,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
   });
   // TLS listener is active when certs exist and the derived port answers.
   const candidate = sslPortFor(st);
-  const tlsPort: number | null = tuneIn.tlsUrl ? candidate : null;
+  const tlsPort: number | null = tuneIn.tlsUrl && !hlsAudio ? candidate : null;
 
   return Response.json({
     id: st.id,
@@ -52,10 +61,12 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
     status: st.status,
     autodjEnabled: st.autodjEnabled,
     maxListeners: st.maxListeners,
-    lowBitrates: st.engine === "icecast" ? [...new Set((st.ladder || "").split(",").map(Number).filter((n) => Number.isInteger(n) && n >= 32 && n < st.bitrate))].sort((a,b) => a-b) : [],
+    capacity,
+    lowBitrates: isIcecast(st.engine) && !hlsAudio ? [...new Set((st.ladder || "").split(",").map(Number).filter((n) => Number.isInteger(n) && n >= 32 && n < st.bitrate))].sort((a,b) => a-b) : [],
     hasLogo: !!st.logoPath,
     hasBackground: !!st.backgroundPath,
-    streamUrl: `/api/stations/${st.id}/stream`,
+    streamUrl: hlsAudio ? `/api/stations/${st.id}/hls?file=index.m3u8` : `/api/stations/${st.id}/stream`,
+    hlsUrl: hlsAudio ? `/api/stations/${st.id}/hls?file=index.m3u8` : null,
     video: video
       ? {
           live: video.live,

@@ -11,6 +11,7 @@ import { syncStationMedia } from "@/lib/search";
 import { refreshRotationFor } from "@/lib/rotation";
 import { normalizeAudio, transloaditConfigured } from "@/lib/transloadit";
 import { parseTrackMeta, syncStationMediaWithDisk } from "@/lib/media-sync";
+import { levelTrack, levellingAvailable } from "@/lib/loudness";
 import {
   AUDIO_EXTENSIONS,
   AUDIO_EXTENSION_SET,
@@ -124,6 +125,16 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
         if (normDest !== dest) fs.rmSync(dest, { force: true });
         dest = normDest;
       }
+    }
+
+    // AutoDJ loudness levelling: with the station's `normalize` flag on, a
+    // levelled copy is made and the library points at it, so the queue does not
+    // jump between a −9 LUFS master and a −16 LUFS one. A failure keeps the
+    // original upload — levelling must never cost someone their file.
+    if (st.normalize && body.length <= 80 * 1024 * 1024 && levellingAvailable()) {
+      const levelled = await levelTrack(dest, st.bitrate);
+      if (levelled.ok && levelled.path) dest = levelled.path;
+      else if (levelled.error) console.warn(`[media] loudness levelling skipped for ${safeBase}: ${levelled.error}`);
     }
 
     // metadata (best effort)

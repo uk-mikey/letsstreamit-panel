@@ -9,10 +9,11 @@
 import { desc, eq } from "drizzle-orm";
 import { db } from "./db";
 import { listenerStats, stations } from "./schema";
-import { publicHost } from "./settings";
+import { getSettings } from "./settings";
 import { heartbeatStatus } from "./heartbeat";
 import { summarize, uptimeConfigured, listMonitors, type MonitorTarget } from "./uptime";
 import { flagCount } from "./fingerprint";
+import { serverIp } from "./server-address";
 
 export type StationStatus = {
   id: string;
@@ -32,6 +33,10 @@ export type StatusSnapshot = {
   at: string;
   panel: {
     url: string;
+    /** This server's public address (see `serverIp`), for links that must not ride DNS. */
+    ip: string;
+    /** Public port of the panel origin (443/80 when the URL omits it). */
+    port: string;
     version: string;
     database: "up" | "down";
     databaseLatencyMs: number | null;
@@ -58,6 +63,16 @@ export type StatusSnapshot = {
 export { panelOrigin } from "./panel-origin";
 import { panelOrigin } from "./panel-origin";
 
+/** The port a browser reaches `origin` on, including the scheme default. */
+function originPort(origin: string): string {
+  try {
+    const url = new URL(origin);
+    return url.port || (url.protocol === "https:" ? "443" : "80");
+  } catch {
+    return "";
+  }
+}
+
 /** Cheap liveness probe for the panel itself (used by /api/health). */
 export async function databaseUp(): Promise<{ ok: boolean; latencyMs: number | null }> {
   const started = Date.now();
@@ -76,8 +91,15 @@ export async function databaseUp(): Promise<{ ok: boolean; latencyMs: number | n
  */
 export async function monitorTargets(requestHost?: string | null): Promise<MonitorTarget[]> {
   const origin = panelOrigin(requestHost);
-  const rows = await db().select().from(stations);
-  const bareHost = await publicHost(requestHost ?? null);
+  // An unreachable database still has a panel to watch; station monitors are
+  // simply unknown until it answers.
+  let rows: (typeof stations.$inferSelect)[] = [];
+  try {
+    rows = await db().select().from(stations);
+  } catch {
+    // Panel health only.
+  }
+  const bareHost = await serverIp(requestHost);
   return [
     { name: "LetsStreamIt · panel", url: `${origin}/api/health` },
     ...rows.map((st) => ({
@@ -93,21 +115,40 @@ export async function monitorTargets(requestHost?: string | null): Promise<Monit
  */
 export async function statusSnapshot(requestHost?: string | null): Promise<StatusSnapshot> {
   const origin = panelOrigin(requestHost);
-  const [dbState, stationRows] = await Promise.all([databaseUp(), db().select().from(stations)]);
+  // The status page exists to report an outage, so an unreachable database must
+  // degrade to "database down, stations unknown" instead of throwing. Run the
+  // probes together; a dead host should cost one timeout, not three.
+  const [probe, loaded, ip] = await Promise.all([
+    databaseUp(),
+    (async () => {
+      try {
+        return { rows: await db().select().from(stations), failed: false };
+      } catch {
+        return { rows: [] as (typeof stations.$inferSelect)[], failed: true };
+      }
+    })(),
+    serverIp(requestHost),
+  ]);
+  const dbState = loaded.failed ? { ok: false, latencyMs: probe.latencyMs } : probe;
+  const stationRows = loaded.rows;
 
   // Newest listener count per station (one bounded query, like the directory).
+  // A failed count leaves that station at "—" rather than failing the page.
   const counts = new Map<string, number>();
   for (const st of stationRows) {
-    const last = await db()
-      .select({ listeners: listenerStats.listeners })
-      .from(listenerStats)
-      .where(eq(listenerStats.stationId, st.id))
-      .orderBy(desc(listenerStats.ts))
-      .limit(1);
-    if (last[0]) counts.set(st.id, last[0].listeners);
+    try {
+      const last = await db()
+        .select({ listeners: listenerStats.listeners })
+        .from(listenerStats)
+        .where(eq(listenerStats.stationId, st.id))
+        .orderBy(desc(listenerStats.ts))
+        .limit(1);
+      if (last[0]) counts.set(st.id, last[0].listeners);
+    } catch {
+      // Unknown listener count for this station.
+    }
   }
 
-  const bareHost = await publicHost(requestHost ?? null);
   const list: StationStatus[] = stationRows.map((st) => ({
     id: st.id,
     name: st.name,
@@ -118,7 +159,9 @@ export async function statusSnapshot(requestHost?: string | null): Promise<Statu
     status: st.status,
     onAir: st.status === "running",
     listeners: counts.has(st.id) ? (counts.get(st.id) as number) : null,
-    statusPageUrl: `http://${bareHost}:${st.port}/`,
+    // Engine pages are reached directly on their port, so this link uses the
+    // server's address rather than a domain that may be proxied away.
+    statusPageUrl: `http://${ip}:${st.port}/`,
   }));
 
   let uptime: StatusSnapshot["uptime"] = {
@@ -151,6 +194,8 @@ export async function statusSnapshot(requestHost?: string | null): Promise<Statu
     at: new Date().toISOString(),
     panel: {
       url: origin,
+      ip,
+      port: originPort(origin),
       version: process.env.npm_package_version || "1.0.0",
       database: dbState.ok ? "up" : "down",
       databaseLatencyMs: dbState.latencyMs,
@@ -158,6 +203,6 @@ export async function statusSnapshot(requestHost?: string | null): Promise<Statu
     },
     stations: list,
     uptime,
-    abuseFlags24h: await flagCount(24).catch(() => 0),
+    abuseFlags24h: dbState.ok ? await flagCount(24).catch(() => 0) : 0,
   };
 }

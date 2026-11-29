@@ -162,7 +162,7 @@ export type ProvisioningPackage = {
   autodj: boolean;
   /** HD sound: pins the AutoDJ encode to 320 kbps / 48 kHz stereo. */
   hdAudio: boolean;
-  /** Engine id a station on this plan is built on (video always gets MediaMTX). */
+  /** Engine id a station on this plan is built on. A video order pins MediaMTX, SRS, Red5 Free, Red5 Pro or NGINX RTMP. */
   engine: string;
   /** Mount an Icecast station on this plan listens on. DNAS ignores it. */
   mount: string;
@@ -500,10 +500,10 @@ export function parseProvisioningRequest(raw: unknown): ParsedRequest {
     package: packageCode(body.package ?? body.packageIdentifier),
     // The engines a billing panel may pin: "icecast" (the distribution's build),
     // "icecast-kh" (the Karl Heyes fork), "shoutcast" (DNAS 2) or "shoutcast1"
-    // (the legacy 1.9.8). A video order is always the MediaMTX ingest whatever
-    // the package names, which is what engineFromValue settles — the same
-    // function the panel's own create form, the transfer bundles and the station
-    // API use, so one order can never mean two engines.
+    // (the legacy 1.9.8). A video order names its ingest (MediaMTX, SRS, Red5 Free, Red5 Pro or NGINX RTMP); an
+    // unpinned one falls back to MediaMTX, which is what engineFromValue
+    // settles — the same function the panel's own create form, the transfer
+    // bundles and the station API use, so one order can never mean two engines.
     engine: engineFromValue(body.engine, body.kind === "video" ? "video" : "audio"),
     enginePinned: typeof body.engine === "string" && body.engine.trim() !== "",
     kind: body.kind === "video" ? "video" : "audio",

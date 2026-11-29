@@ -138,7 +138,7 @@ export function SongIdCard({
           Add a SoundHound key + endpoint, a Shazam (RapidAPI) key or an AudD token and every station
           page gains an “Identify this track” button that listens to the stream instead of trusting
           its metadata.{" "}
-          <a href="/admin/settings" className="underline hover:text-ember">
+          <a href="/admin/settings#metadata" className="underline hover:text-ember">
             Admin → Server settings
           </a>
         </p>

@@ -351,8 +351,8 @@ export function ProvisioningSettings() {
               A plan sets the listener slots, the AutoDJ bitrate, HD sound, the audio engine and mount
               point the station is built on, AutoDJ on/off, the AutoDJ disk space it may fill, and how
               many streams (stations) the account may run. Leave the disk field empty to follow the
-              panel&apos;s server-wide media quota. A video order is always served by MediaMTX, whatever
-              the plan names.
+              panel&apos;s server-wide media quota.             A video order is served by the station's video engine
+            (MediaMTX, SRS, Red5 Free, Red5 Pro or NGINX RTMP); the plan's audio engine does not apply.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">

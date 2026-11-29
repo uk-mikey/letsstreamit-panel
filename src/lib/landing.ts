@@ -52,14 +52,19 @@ export const LANDING_DEFAULTS: LandingContent = {
     "A live look at the on-air desk — what's spinning, who's listening, and how the night is trending.",
   enginesTitle: "The decks, handled for you",
   enginesLead:
-    "Every streaming engine is installed, configured and supervised on this server — you just pick one per station.",
+    "Audio engines and five live-video ingests — MediaMTX, SRS, Red5 Free, Red5 Pro and NGINX RTMP — are configured and supervised on this server. Pick one per station; Red5 Free is open source and bridged to HLS with ffmpeg, while Red5 Pro is optional and needs a licensed archive.",
   engines: [
-    { name: "Icecast 2", desc: "Battle-tested mount-point streaming with full stats." },
-    { name: "Icecast KH", desc: "Karl Heyes' Icecast fork — extra mounts and tougher burst handling, same status pages." },
-    { name: "Shoutcast DNAS", desc: "Classic SHOUTcast v2 servers, one click per station." },
-    { name: "Liquidsoap", desc: "AutoDJ that keeps your station live 24/7." },
-    { name: "MediaMTX (live video)", desc: "OBS publishes over RTMP; the panel serves the HLS stream to viewers." },
-    { name: "AutoDJ Scheduling", desc: "Randomized playlists straight from your media library." },
+    { name: "Icecast 2", desc: "The default engine: mount-point streaming with source passwords, live listener stats and a public status page." },
+    { name: "Icecast KH", desc: "Karl Heyes' fork — extra mounts per connection and tougher burst handling, with Icecast 2's config and status pages." },
+    { name: "RSAS", desc: "Rocket Streaming Audio Server — Icecast-compatible mounts, status pages and stats on a lean, modern build." },
+    { name: "HLS audio", desc: "An Icecast origin packaged into Apple HLS segments by ffmpeg, played through the panel's HTTPS proxy — native in Safari, hls.js elsewhere." },
+    { name: "Shoutcast DNAS (v2 & 1.9.8)", desc: "SHOUTcast v2 and the legacy 1.9.8 — their own ports and source passwords, one click per station." },
+    { name: "Liquidsoap", desc: "AutoDJ with crossfades, loudness normalisation, dayparted rotation rules and no-repeat windows." },
+    { name: "MediaMTX (live video)", desc: "OBS publishes over RTMP; MediaMTX writes the HLS and reports viewers, and the panel serves playback over HTTPS." },
+    { name: "SRS (live video)", desc: "Simple Realtime Server — RTMP ingest checked against each station's stream key, with HLS playback through the panel." },
+    { name: "Red5 Pro (live video, optional)", desc: "Licensed Java ingest on its own RTMP port with round-trip publish validation and HLS playback — bring your Red5 Pro archive." },
+    { name: "NGINX RTMP (live video)", desc: "nginx with the RTMP module — the panel writes the config, checks each publish and serves the HLS nginx writes." },
+    { name: "AutoDJ Scheduling", desc: "Randomized, dayparted playlists straight from your media library — no scheduling server to babysit." },
   ],
   featuresTitle: "Everything you need to stay on air",
   featuresLead:
@@ -106,6 +111,52 @@ export const LANDING_DEFAULTS: LandingContent = {
   background: DEFAULT_BACKGROUND,
 };
 
+/**
+ * Shipped engine cards are content: an install that saved the landing page
+ * keeps its stored list forever, so a panel updated to a release that adds an
+ * ingest would still show the list saved years ago. ENGINES_REV marks a saved
+ * copy as current — every save stamps it, and a blob without it (or from an
+ * older revision) is brought up to the shipped list and wording. One save from
+ * Admin → Landing page makes the list the admin's again, so a card removed on
+ * purpose is not restored on every page load.
+ */
+const ENGINES_REV = 2;
+
+/**
+ * The list cap: the shipped cards plus the twelve custom cards an older
+ * 12-card install could have saved. The migration has to fit both, or an
+ * upgrade would silently drop the admin's own cards; the editor receives this
+ * value so its Add button stops at the same place.
+ */
+export const MAX_ENGINES = LANDING_DEFAULTS.engines.length + 12;
+
+/**
+ * Compare engine names without their parenthetical suffix, so a saved card an
+ * admin renamed to "MediaMTX" still matches the shipped "MediaMTX (live video)"
+ * and is not added twice.
+ */
+function engineKey(name: string): string {
+  return name
+    .toLowerCase()
+    .replace(/\([^)]*\)/g, "")
+    .replace(/[^a-z0-9]+/g, "");
+}
+
+/**
+ * The engine list as this panel ships it, for content saved by an older
+ * revision: shipped cards get the current wording (so an updated install shows
+ * the new ingests and their features), and cards the admin added themselves
+ * stay after them. The next save stamps ENGINES_REV, after which the list is
+ * the admin's and is never merged again.
+ */
+export function withShippedEngines(
+  saved: { name: string; desc: string }[]
+): { name: string; desc: string }[] {
+  const shipped = new Set(LANDING_DEFAULTS.engines.map((e) => engineKey(e.name)));
+  const custom = saved.filter((e) => !shipped.has(engineKey(e.name)));
+  return [...LANDING_DEFAULTS.engines, ...custom].slice(0, MAX_ENGINES);
+}
+
 function clean(value: unknown, fallback: string, max = 400): string {
   if (typeof value !== "string") return fallback;
   const v = value.trim();
@@ -146,9 +197,12 @@ export function sanitizeLanding(input: unknown): LandingContent {
     enginesTitle: clean(raw.enginesTitle, d.enginesTitle, 80),
     enginesLead: clean(raw.enginesLead, d.enginesLead, 300),
     engines:
+      // The cap covers the shipped list plus the custom cards an older install
+      // could have saved, so saving from the editor must not drop the last ones.
+      // Admin → Landing page receives the same cap for its Add button.
       Array.isArray(raw.engines) && raw.engines.length > 0
         ? raw.engines
-            .slice(0, 8)
+            .slice(0, MAX_ENGINES)
             .map((e) => {
               const rec = (e ?? {}) as Record<string, unknown>;
               return {
@@ -176,7 +230,12 @@ export async function getLanding(): Promise<LandingContent> {
   try {
     const raw = await getSetting("landing_content");
     if (!raw) return LANDING_DEFAULTS;
-    return sanitizeLanding(JSON.parse(raw));
+    const stored = JSON.parse(raw) as { enginesRev?: unknown };
+    const content = sanitizeLanding(stored);
+    // Content saved before this revision (or by a panel that shipped fewer
+    // ingests) is brought up to date once, without a write on render.
+    if (Number(stored.enginesRev) >= ENGINES_REV) return content;
+    return { ...content, engines: withShippedEngines(content.engines) };
   } catch {
     return LANDING_DEFAULTS;
   }
@@ -184,6 +243,8 @@ export async function getLanding(): Promise<LandingContent> {
 
 export async function saveLanding(input: unknown): Promise<LandingContent> {
   const content = sanitizeLanding(input);
-  await setSetting("landing_content", JSON.stringify(content));
+  // Stamp the revision so the shipped cards are not merged back after an admin
+  // deliberately removes one and saves.
+  await setSetting("landing_content", JSON.stringify({ ...content, enginesRev: ENGINES_REV }));
   return content;
 }

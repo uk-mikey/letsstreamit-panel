@@ -6,6 +6,7 @@ import { mediaDir } from "@/lib/streams";
 import { MAX_UPLOAD_BYTES, mediaBudget } from "@/lib/media-guard";
 import { MediaLibrary } from "@/components/media-library";
 import { LibraryQc } from "@/components/library-qc";
+import { LibraryImport } from "@/components/library-import";
 import { qcAvailable, qcSummary } from "@/lib/library-qc";
 
 export const dynamic = "force-dynamic";
@@ -54,6 +55,9 @@ export default async function StationMediaPage({
           />
         </div>
       </div>
+      {/* Bulk import for a library that is already on disk (FTP copy or an M3U
+          exported from another panel), with duplicates skipped. */}
+      <LibraryImport stationId={st.id} />
     </div>
   );
 }

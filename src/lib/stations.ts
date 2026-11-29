@@ -75,8 +75,8 @@ export async function createStation(
   const kind = input.kind === "video" ? "video" : "audio";
   // Which server serves this station. A radio station gets the engine it asked
   // for — Icecast 2, Icecast KH, DNAS 2 or the legacy 1.9.8 (anything unknown
-  // falls back to Icecast 2) — while a video station is always MediaMTX, because
-  // that is the only thing the panel ingests video with. See src/lib/engines.ts
+  // falls back to Icecast 2) — while a video station gets MediaMTX, SRS, Red5 Free, Red5
+  // Pro or NGINX RTMP, the ingests the panel runs. See src/lib/engines.ts
   // (`engineFromValue`), which the transfer bundles and the billing API share, so
   // an engine id can never mean two different things.
   const engine = engineFromValue(input.engine, kind);
@@ -142,8 +142,9 @@ export async function createStation(
   // Prepare directories up front so the first upload never races the engine.
   mediaDir(row.id);
   stationDir(row.id);
-  // Video stations need an ingest path before the first broadcast.
-  if (kind === "video") await ensureIngest();
+  // Video stations need their chosen ingest path (and, for MediaMTX, its
+  // generated config) before the first broadcast.
+  if (kind === "video") await ensureIngest(engine);
   return { station: row };
 }
 

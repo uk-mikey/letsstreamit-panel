@@ -197,9 +197,13 @@ export function SetupPortCheck({
             ) : null}
           </div>
           <p className="mt-1 text-xs leading-relaxed text-muted">
-            Every port this install needs, checked on this machine and — for the panel&apos;s own ports
+            Every port this card covers, checked on this machine and — for the panel&apos;s own ports
             — from this browser. Your provider&apos;s security group is invisible from the server, which
             is why the browser half is here too.
+          </p>
+          <p className="mt-1 text-xs leading-relaxed text-muted">
+            Live video: this card probes every configured RTMP ingest port — MediaMTX,
+            SRS, Red5 Pro, Red5 Free and NGINX RTMP.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">

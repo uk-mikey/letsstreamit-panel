@@ -10,13 +10,16 @@ import {
   rotationRules,
   songRequests,
   spotPlays,
-  spots,
   trackHistory,
   voiceTracks,
 } from "./schema";
 import { mediaDir, nowPlayingStateFile, stationDir } from "./streams";
 import { engineCommand } from "./radio-tools";
 import { harmonicOrder } from "./harmonic";
+import { claimSpot, nextDueSpot } from "./spot-campaigns";
+import { serialiseByStation } from "./station-lock";
+import { livePolicyOf, spotGate } from "./spot-policy";
+import { archiveForNow } from "./archive-hour";
 import {
   consumeQueue,
   effectiveRuleMode,
@@ -114,7 +117,7 @@ function saveM3u(st: { id: string }, entries: string[]): void {
  * play. Empty when nothing is on air (a live DJ on the harbor, no engine run
  * yet), which is why callers treat it as optional.
  */
-function playingFile(st: { id: string }): string {
+export function playingFile(st: { id: string }): string {
   try {
     const raw = fs.readFileSync(nowPlayingStateFile(st.id), "utf8").trim();
     return raw.includes("/") ? raw : "";
@@ -136,12 +139,27 @@ function minuteNow(d = new Date()): number {
 type RuleInput = RotationRule & { mode: RotationMode; harmonicFlow: boolean };
 
 /**
- * Build the next rotation window and append it to the station's M3U.
- * Idempotent per tick: called by the scheduler, the AutoDJ start and an upload.
+ * Build the next rotation window and write it to the station's M3U.
+ *
+ * Runs one at a time per station (`serialiseByStation`): the queue is built in
+ * memory and saved in one write, so two overlapping runs — a scheduler tick and
+ * a playlist rebuild — would race on the file, and the later save could drop a
+ * spot the earlier run had already queued and counted.
+ *
+ * Idempotent per tick: called by the scheduler, the AutoDJ start, an upload and
+ * a playlist save/rescan.
  */
 export async function refreshRotation(
   st: { id: string },
   options: { rebuild?: boolean } = {}
+): Promise<void> {
+  return serialiseByStation(st.id, () => refreshRotationNow(st, options));
+}
+
+/** The build itself, run behind `refreshRotation`'s per-station queue. */
+async function refreshRotationNow(
+  st: { id: string },
+  options: { rebuild?: boolean }
 ): Promise<void> {
   const media = await db().select().from(mediaFiles).where(eq(mediaFiles.stationId, st.id));
   if (media.length === 0) return;
@@ -351,24 +369,64 @@ export async function refreshRotation(
     }
   }
 
-  // Sponsor/jingle spot (F15): due by interval.
-  const spotRows = await db().select().from(spots).where(eq(spots.stationId, st.id));
-  const dueSpot = spotRows.find((s) => {
-    if (!s.enabled) return false;
-    if (!s.lastPlayedAt) return true;
-    return Date.now() - s.lastPlayedAt.getTime() >= (s.intervalMinutes || 30) * 60_000;
-  });
+  // Sponsor/jingle spot (F15): due by interval, then by its campaign.
+  // `nextDueSpot` owns the whole decision now — interval, flight dates, daypart
+  // and the per-day/per-week caps a sponsorship is actually sold on
+  // (src/lib/spot-campaigns.ts). A spot with no campaign behaves exactly as it
+  // did before campaigns existed.
+  //
+  // A spot can only be *heard* while the AutoDJ owns the output. `playing` is the
+  // file the engine's own track callback reports; it is empty during a live DJ
+  // show (the callback writes an empty path when the harbour source is selected)
+  // and while no engine is running. The spot gate is what keeps accounting
+  // honest: the old code wrote a proof-of-play row the moment it appended the
+  // file, so a three-hour show was billed for an airing every interval, and
+  // `lastPlayedAt` moved forward far enough to suppress the airing that really
+  // did happen after the show.
+  //
+  // Every write goes through `claimSpot`, never a plain read-modify-write: two
+  // rotations can be running at once (the periodic tick and a rebuild from the
+  // Playlists tab), and both would otherwise see the same spot as due, queue it
+  // and count it. The claim is a single conditional UPDATE, so exactly one of
+  // them wins and only the winner appends the file or writes a play row. It
+  // commits before the append, so a failed write costs that one airing rather
+  // than letting a second copy into the queue.
+  //
+  // One instant for the due test and the claim, so the predicate the scheduler
+  // applied and the one the UPDATE re-checks are literally the same.
+  const dueAt = new Date();
+  const dueSpot = await nextDueSpot(st.id, dueAt);
   if (dueSpot) {
-    const rows = await db().select().from(mediaFiles).where(eq(mediaFiles.id, dueSpot.mediaId));
-    if (rows[0]) {
-      append(mediaAbs(rows[0]));
-      await db()
-        .update(spots)
-        .set({ plays: (dueSpot.plays || 0) + 1, lastPlayedAt: new Date() })
-        .where(eq(spots.id, dueSpot.id));
-      // Sponsor reporting (feature 11): one row per actual airing.
-      await db().insert(spotPlays).values({ spotId: dueSpot.id, stationId: st.id });
+    const claimDue = (count: boolean) =>
+      claimSpot({
+        stationId: st.id,
+        spotId: dueSpot.spot.id,
+        intervalMinutes: dueSpot.spot.intervalMinutes,
+        count,
+        now: dueAt,
+      });
+    // `playingFile` already returns a trimmed path, or "" when nothing is on air.
+    const gate = spotGate(playing !== "", livePolicyOf(dueSpot.spot.livePolicy));
+    if (gate === "skip") {
+      // The owner chose to give this interval to the show. Winning the claim
+      // spends the interval atomically; nothing aired, so `plays` stays put.
+      await claimDue(false);
+    } else if (gate === "air") {
+      const rows = await db().select().from(mediaFiles).where(eq(mediaFiles.id, dueSpot.spot.mediaId));
+      if (rows[0]) {
+        // Claim before queueing: the winner counts the play as it takes the spot
+        // (one statement, so the counter cannot be based on a stale read).
+        const won = await claimDue(true);
+        if (won) {
+          append(mediaAbs(rows[0]));
+          // Sponsor reporting (feature 11): one row per actual airing, and the same
+          // rows the campaign caps count.
+          await db().insert(spotPlays).values({ spotId: dueSpot.spot.id, stationId: st.id });
+        }
+      }
     }
+    // "hold" (wait/break): no queue entry, no play, no interval change — the
+    // next tick reconsiders it, and it airs normally if the show ends.
   }
 
   // Approved song requests (F11) jump to the head of what's left — most-voted
@@ -418,6 +476,16 @@ export async function refreshRotation(
       const row = byId.get(id);
       if (row) append(mediaAbs(row));
     }
+  }
+
+  // Archive hour: a schedule slot backed by a recording goes to the head of the
+  // queue once per occurrence (src/lib/archive-hour.ts). It is added after the
+  // spot/voice/request inserts so the episode starts the block rather than
+  // landing behind a jingle that was already due.
+  const archive = await archiveForNow(st.id);
+  if (archive && playing !== archive.filePath && queue[0] !== archive.filePath) {
+    queue.unshift(archive.filePath);
+    queued.add(archive.filePath);
   }
 
   saveM3u(st, queue);

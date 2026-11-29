@@ -19,7 +19,28 @@ export const dynamic = "force-dynamic";
  * visitor sees what the panel does today before the long feature tour. Each
  * card jumps to the matching section of /features.
  */
-const SPOTLIGHT: { title: string; body: string; icon: ReactNode }[] = [
+const SPOTLIGHT: { title: string; body: string; icon: ReactNode; href?: string }[] = [
+  {
+    title: "Live video · MediaMTX / SRS / Red5 Free / NGINX RTMP / Red5 Pro",
+    href: "/features#engines",
+    body: "Publish from OBS over RTMP to whichever ingest you pick per station. The panel checks each stream key and serves the HLS through its own HTTPS origin, so viewers never need another port. Red5 Free is open source (RTMP bridged to HLS with ffmpeg); Red5 Pro is optional with a licensed archive.",
+    icon: (
+      <svg
+        width="20"
+        height="20"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden
+      >
+        <rect x="3" y="6" width="13" height="12" rx="2" />
+        <path d="m16 10 5-3v10l-5-3z" />
+      </svg>
+    ),
+  },
   {
     title: "Song recognition · SoundHound / Shazam / AudD",
     body: "The panel samples a few seconds of a station's own stream and fingerprints it, so a stream with no — or wrong — ICY metadata still names the track, with album art and streaming links.",
@@ -225,7 +246,7 @@ export default async function LandingPage() {
   const onAir = station?.status === "running";
   // The engine's own name, from the module that knows all of them: the two DNAS
   // generations are different servers, Icecast KH is not Icecast 2, and a
-  // live-video station is served by MediaMTX.
+  // live-video station is served by MediaMTX, SRS, Red5 Free, Red5 Pro or NGINX RTMP.
   const engineName = station ? engineLabel(station.engine) : "";
   const menuItems = [
     ...(station ? [{ href: "/#onair", label: "On air" }] : []),
@@ -373,6 +394,14 @@ export default async function LandingPage() {
             </p>
             <div className="mt-6 flex flex-wrap gap-2">
               <Link
+                href="/#engines"
+                className="inline-flex items-center gap-2 rounded-full border border-ember/40 bg-ember/10 px-4 py-2 text-sm font-semibold text-ember transition hover:border-ember hover:bg-ember/15"
+              >
+                <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-ember" />
+                New: live video — MediaMTX, SRS, Red5 Free, NGINX RTMP or Red5 Pro
+                <span aria-hidden>→</span>
+              </Link>
+              <Link
                 href="/features#brand"
                 className="inline-flex items-center gap-2 rounded-full border border-ember/40 bg-ember/10 px-4 py-2 text-sm font-semibold text-ember transition hover:border-ember hover:bg-ember/15"
               >
@@ -452,7 +481,9 @@ export default async function LandingPage() {
           <p className="mt-2 max-w-2xl text-muted">
             Coordinate your crew in the private studio, build a timezone-aware weekly lineup,
             approve presenter cover and bookmark the best replay moments — alongside your
-            DJ website and listener mixes, on your own server. And now the panel can
+            DJ website and listener mixes, on your own server. Live video runs on the same
+            server too: OBS publishes to MediaMTX, SRS, Red5 Free, Red5 Pro or NGINX RTMP, and the panel
+            serves the HLS through its own HTTPS origin. And now the panel can
             name the song itself: a few seconds of the stream are fingerprinted with SoundHound,
             Shazam or AudD, so an untagged source still shows what is playing. When the next idea
             arrives, it can become a plugin.
@@ -461,7 +492,7 @@ export default async function LandingPage() {
             {SPOTLIGHT.map((s) => (
               <Link
                 key={s.title}
-                href="/features"
+                href={s.href ?? "/features"}
                 className="card group flex flex-col p-5 transition hover:-translate-y-0.5 hover:border-ember/60"
               >
                 <span className="grid h-10 w-10 place-items-center rounded-xl border border-ember/40 bg-ember/10 text-ember">

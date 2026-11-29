@@ -1,3 +1,4 @@
+import net from "node:net";
 import { NextRequest } from "next/server";
 import { isResponse, requireUserApi } from "@/lib/auth";
 import { getPortRange, getSetting, setSetting } from "@/lib/settings";
@@ -13,8 +14,8 @@ import {
   freeDiskBytes,
   mediaQuotaBytes,
 } from "@/lib/media-guard";
-import { ftpStatus, restartFtp } from "@/lib/ftp";
-import { videoEngineReport } from "@/lib/video";
+import { ftpAddress, ftpStatus, restartFtp } from "@/lib/ftp";
+import { videoEngineReports } from "@/lib/video";
 import { cloudflareConfigured, cloudflareZone } from "@/lib/cloudflare";
 import { mailTransport } from "@/lib/mailer";
 import { lastfmConfigured, validLastfmKey } from "@/lib/lastfm";
@@ -53,6 +54,10 @@ export async function GET() {
   return Response.json({
     portMin: range.min,
     portMax: range.max,
+    // The address the panel advertises on its engine ports (status-page and FTP
+    // links). Empty means "detect it from this box's interfaces"; behind NAT the
+    // operator sets it here so the public address is what clients see.
+    publicIp: await getSetting("public_ip"),
     engines: engineAvailabilities(),
     // The same checks, named and with the binary each one probed — what the
     // Environment list shows. `engines` stays for callers that only want the
@@ -60,7 +65,7 @@ export async function GET() {
     // rather than listed in ENGINE_INFO because its binary path lives in
     // src/lib/video.ts — an operator reading this screen should still see that
     // live video needs it, next to the engines a station can be started on.
-    engineReport: [...engineReport(), videoEngineReport()],
+    engineReport: [...engineReport(), ...videoEngineReports()],
     // Whether mail actually goes out — the SMTP host may come from the
     // environment or from Admin → Email (src/lib/mailer.ts).
     smtpConfigured: (await mailTransport()).mode === "smtp",
@@ -79,6 +84,7 @@ export async function GET() {
       passiveMax: Number(await getSetting("ftp_passive_max")) || 21110,
       running: ftp.running,
       bind: ftp.host,
+      address: await ftpAddress(),
       tlsRequired: ftp.tlsRequired,
     },
     cloudflare: {
@@ -133,6 +139,7 @@ export async function PATCH(req: NextRequest) {
     portMax?: number;
     /** `3000` | `80+3000` — see src/lib/panel-ports.ts. */
     panelPorts?: string;
+    publicIp?: string;
     mediaQuotaMb?: number;
     ftpEnabled?: boolean;
     ftpPort?: number;
@@ -165,6 +172,26 @@ export async function PATCH(req: NextRequest) {
     return Response.json({ error: "Port max must be 1024-65535." }, { status: 400 });
   if (min !== null && max !== null && min > max)
     return Response.json({ error: "Port min must be <= port max." }, { status: 400 });
+
+  // The public address used for links that must not ride DNS (the status page)
+  // and for the FTP host. Only an IP literal is usable there — a hostname in
+  // this key would put the domain back into those links — and an empty value is
+  // the explicit "detect it" choice, not an error.
+  let savedPublicIp: string | null = null;
+  if (body.publicIp !== undefined) {
+    if (typeof body.publicIp !== "string") {
+      return Response.json({ error: "Public IP must be a string." }, { status: 400 });
+    }
+    const ip = body.publicIp.trim();
+    if (ip !== "" && net.isIP(ip) === 0) {
+      return Response.json(
+        { error: "Public IP must be an IPv4 or IPv6 address, or empty to detect it automatically." },
+        { status: 400 }
+      );
+    }
+    await setSetting("public_ip", ip);
+    savedPublicIp = ip;
+  }
 
   if (min !== null) await setSetting("port_min", String(min));
   if (max !== null) await setSetting("port_max", String(max));
@@ -344,6 +371,9 @@ export async function PATCH(req: NextRequest) {
     ...(firewall ? { firewall } : {}),
     ftpRunning: ftp.running,
     ftpBind: ftp.host,
+    // The FTP host follows public_ip, so a save that changed it must report the
+    // newly resolved address rather than leave the card showing the old one.
+    ...(savedPublicIp !== null ? { publicIp: savedPublicIp, ftpAddress: await ftpAddress() } : {}),
     ...(savedQuotaMb !== null ? { mediaQuotaMb: savedQuotaMb } : {}),
     lastfm: { configured: await lastfmConfigured() },
     recognition: {

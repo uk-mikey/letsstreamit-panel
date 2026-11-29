@@ -523,9 +523,10 @@ async function createService(input: CreateInput, origin: string): Promise<Provis
   const stationInput: NewStationInput = {
     userId: client.userId,
     name: input.stationName,
-    // createStation settles the rest: a video order always lands on MediaMTX,
-    // DNAS has no mount of its own, and HD pins the encode to its own bitrate.
-    engine: plan.engine,
+    // createStation settles the rest: a pinned engine keeps the video ingest
+    // the order named (or the audio server), an unpinned video order falls back
+    // to MediaMTX, DNAS has no mount of its own, and HD pins the encode.
+    engine: input.enginePinned ? input.engine : plan.engine,
     kind: input.kind,
     mount: plan.mount,
     hdAudio: plan.hdAudio,

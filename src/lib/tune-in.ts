@@ -8,7 +8,7 @@
  * same way, so a link never disagrees with the panel's own player.
  */
 import { ensureTlsCerts, isIcecast, probePort, sslPortFor } from "./streams";
-import { engineLabel } from "./engines";
+import { engineLabel, isHlsEngine } from "./engines";
 
 /** The station columns a tune-in link needs (a superset of these also works). */
 export type TuneInStation = {
@@ -79,37 +79,54 @@ export function embedCodeFor(origin: string, st: { id: string; name: string }): 
 export async function tuneInFor(st: TuneInStation, ctx: TuneInContext): Promise<TuneIn> {
   const { origin, bareHost } = ctx;
   const video = st.kind === "video";
+  const hlsAudio = !video && isHlsEngine(st.engine);
   const onAir = st.status === "running";
   const page = `/s/${st.slug || st.id}`;
   const streamUrl = `${origin}/api/stations/${st.id}/stream`;
-  // Icecast 2 and Icecast KH both serve the station at its own mount; the DNAS
-  // generations answer at the root of the port.
+  // Icecast 2, Icecast KH, RSAS and HLS serve the station at its own mount; the
+  // DNAS generations answer at the root of the port.
   const directPath = isIcecast(st.engine) ? st.mount : "/";
   const directUrl = `http://${bareHost}:${st.port}${directPath}`;
   const statusPageUrl = `http://${bareHost}:${st.port}/`;
   const apiUrl = `${origin}/api/stations/${st.id}/tune-in`;
   const playlistUrl = `${apiUrl}?format=m3u`;
   const embedUrl = `${origin}/embed/${st.id}`;
-  const hlsUrl = `${origin}/api/stations/${st.id}/video?file=index.m3u8`;
+  const videoHlsUrl = `${origin}/api/stations/${st.id}/video?file=index.m3u8`;
+  const audioHlsUrl = `${origin}/api/stations/${st.id}/hls?file=index.m3u8`;
 
   // The direct TLS listener only exists once a certificate is installed, and
   // links are only offered when the port actually answers.
   let tlsUrl: string | null = null;
   const tlsPort = sslPortFor(st);
-  if (ctx.probeTls && !video && tlsPort <= 65535 && ensureTlsCerts() && onAir) {
+  if (ctx.probeTls && !video && !hlsAudio && tlsPort <= 65535 && ensureTlsCerts() && onAir) {
     if (await probePort(tlsPort)) tlsUrl = `https://${bareHost}:${tlsPort}${directPath}`;
   }
 
-  const links = [
-    { label: video ? "HLS video stream" : "HTTPS stream", url: video ? hlsUrl : streamUrl },
-    ...(tlsUrl ? [{ label: "Direct TLS stream", url: tlsUrl }] : []),
-    // The engine's own name, never its id — nobody recognises "icecast-kh" as
-    // a server they can tune in to, but "Icecast KH" they do.
-    { label: `Direct ${engineLabel(st.engine)} stream`, url: directUrl },
-    { label: "Status page", url: statusPageUrl },
-    ...(video ? [] : [{ label: "Playlist (.m3u)", url: playlistUrl }]),
-    { label: "Station page", url: `${origin}${page}` },
-  ];
+  // A video station's only public media URL is the HLS proxy. Its station port
+  // is the panel's own allocation, not an RTMP/HLS listener, so offering a
+  // "Direct MediaMTX/SRS/Red5/NGINX stream" link there would be a dead URL for
+  // any video engine.
+  const links = video
+    ? [
+        { label: "HLS video stream", url: videoHlsUrl },
+        { label: "Station page", url: `${origin}${page}` },
+      ]
+    : hlsAudio
+      ? [
+          { label: "HLS audio stream", url: audioHlsUrl },
+          { label: "Playlist (.m3u)", url: playlistUrl },
+          { label: "Station page", url: `${origin}${page}` },
+        ]
+      : [
+          { label: "HTTPS stream", url: streamUrl },
+          ...(tlsUrl ? [{ label: "Direct TLS stream", url: tlsUrl }] : []),
+          // The engine's own name, never its id — nobody recognises "icecast-kh" as
+          // a server they can tune in to, but "Icecast KH" they do.
+          { label: `Direct ${engineLabel(st.engine)} stream`, url: directUrl },
+          { label: "Status page", url: statusPageUrl },
+          { label: "Playlist (.m3u)", url: playlistUrl },
+          { label: "Station page", url: `${origin}${page}` },
+        ];
 
   return {
     station: {
@@ -123,13 +140,13 @@ export async function tuneInFor(st: TuneInStation, ctx: TuneInContext): Promise<
       maxListeners: st.maxListeners,
       status: st.status,
       onAir,
-      format: video ? "hls" : "mp3",
+      format: video || hlsAudio ? "hls" : "mp3",
     },
     onAir,
     page,
-    streamUrl: video ? hlsUrl : streamUrl,
-    directUrl,
-    statusPageUrl,
+    streamUrl: video ? videoHlsUrl : hlsAudio ? audioHlsUrl : streamUrl,
+    directUrl: hlsAudio ? audioHlsUrl : directUrl,
+    statusPageUrl: hlsAudio ? `${origin}${page}` : statusPageUrl,
     tlsUrl,
     playlistUrl,
     embedUrl,
@@ -143,18 +160,26 @@ export async function tuneInFor(st: TuneInStation, ctx: TuneInContext): Promise<
  * The same links relative to the panel — for lists and cards that only need the
  * paths (and no probe/settings lookup).
  */
-export function tuneInRelative(st: { id: string; slug: string | null; kind: string }): {
+export function tuneInRelative(st: {
+  id: string;
+  slug: string | null;
+  kind: string;
+  engine?: string | null;
+}): {
   page: string;
   streamUrl: string;
   playlistUrl: string;
   apiUrl: string;
 } {
   const video = st.kind === "video";
+  const hlsAudio = !video && isHlsEngine(st.engine);
   return {
     page: `/s/${st.slug || st.id}`,
     streamUrl: video
       ? `/api/stations/${st.id}/video?file=index.m3u8`
-      : `/api/stations/${st.id}/stream`,
+      : hlsAudio
+        ? `/api/stations/${st.id}/hls?file=index.m3u8`
+        : `/api/stations/${st.id}/stream`,
     playlistUrl: `/api/stations/${st.id}/tune-in?format=m3u`,
     apiUrl: `/api/stations/${st.id}/tune-in`,
   };

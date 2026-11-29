@@ -23,6 +23,7 @@ import { digestAudience, digestPreview, digestSettings } from "@/lib/digest";
 import { mailTransport } from "@/lib/mailer";
 import { SponsorLinks } from "@/components/sponsor-links";
 import { DigestCard } from "@/components/digest-card";
+import { ChatModeration } from "@/components/chat-moderation";
 
 export const dynamic = "force-dynamic";
 
@@ -272,6 +273,10 @@ export default async function FansPage({ params }: { params: Promise<{ id: strin
       </div>
 
       {/* Requests (with listener voting) */}
+      {/* The shoutbox queue and its switches. Owner-only: a DJ who runs a show
+          on the station reads the box on the public page, not its approvals. */}
+      {isOwner ? <ChatModeration stationId={st.id} /> : null}
+
       <div className="card p-6">
         <h2 className="font-bold">Song requests</h2>
         <p className="mt-1 text-sm text-muted">

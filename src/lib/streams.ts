@@ -1,4 +1,4 @@
-import { spawn, execFileSync, type ChildProcess } from "node:child_process";
+import { execFileSync, type ChildProcess } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { createServer, connect, type Socket } from "node:net";
 import fs from "node:fs";
@@ -8,12 +8,18 @@ import { db } from "./db";
 import { stations } from "./schema";
 import {
   ENGINE_INFO,
+  engineLabel,
+  isHlsEngine,
   isIcecastFamily,
   isShoutcastFamily,
   isVideoEngine,
   type EngineReport,
+  type EngineStatus,
+  type EngineTrouble,
 } from "./engines";
 import { HD_BITRATE, HD_SAMPLE_RATE } from "./station-limits";
+import { spawnCapped, type EngineKind } from "./engine-limits";
+import { hlsLadderFor, hlsMasterPlaylist } from "./hls-ladder";
 import { relayPassword } from "./relays";
 import { icecastAdminRoot, icecastWebRoot } from "./engine-web";
 import type { StationRow } from "./types";
@@ -29,9 +35,11 @@ function writableBase(): string {
     fs.rmSync(path.join(preferred, ".probe"), { recursive: true, force: true });
     return preferred;
   } catch {
-    const fallback = path.join(process.cwd(), ".data", "letsstreamit");
-    fs.mkdirSync(fallback, { recursive: true });
-    return fallback;
+    // A read-only runtime (a Worker, a locked-down container) cannot create
+    // either directory. Importing this module must still succeed for the
+    // pages that only read metadata; the functions that need a directory
+    // create it themselves and surface the error at the point of use.
+    return path.join(process.cwd(), ".data", "letsstreamit");
   }
 }
 
@@ -51,6 +59,20 @@ export function stationDir(stationId: string): string {
   return dir;
 }
 
+/** The manifest filename every HLS player asks for. */
+export const HLS_AUDIO_ENTRY = "index.m3u8";
+
+/**
+ * Where the HLS packager writes one station's manifest and segments. Kept under
+ * the station's runtime directory, beside the engine config and logs, so
+ * deleting a station removes its HLS output with everything else.
+ */
+export function hlsAudioDir(stationId: string): string {
+  const dir = path.join(stationDir(stationId), "hls");
+  fs.mkdirSync(dir, { recursive: true });
+  return dir;
+}
+
 /**
  * Where the AutoDJ records the file it is playing right now. Liquidsoap writes
  * it (`nowPlayingTracker` below) and `src/lib/nowplaying.ts` reads it as the
@@ -62,8 +84,13 @@ export function nowPlayingStateFile(stationId: string): string {
   return path.join(stationDir(stationId), "nowplaying.txt");
 }
 
-fs.mkdirSync(MEDIA_ROOT, { recursive: true });
-fs.mkdirSync(RUNTIME_ROOT, { recursive: true });
+try {
+  fs.mkdirSync(MEDIA_ROOT, { recursive: true });
+  fs.mkdirSync(RUNTIME_ROOT, { recursive: true });
+} catch {
+  // Read-only runtime: leave the paths defined and let the engine functions
+  // that actually write to them fail with their own errors.
+}
 
 // ---------------------------------------------------------------------------
 // Engine binaries
@@ -77,36 +104,159 @@ export const BIN: Record<string, string> = {
   // Icecast KH — Karl Heyes' fork, built from source into its own prefix so it
   // can sit next to the distribution's Icecast 2 (see install.sh).
   "icecast-kh": process.env.ICECAST_KH_BIN || "/opt/icecast-kh/bin/icecast",
+  // Rocket Streaming Audio Server (RSAS) — the official x86_64 Linux build is
+  // unpacked into /opt/rsas by install.sh.
+  rsas: process.env.RSAS_BIN || "/opt/rsas/rsas",
+  // HLS does not have a server binary of its own: an Icecast origin carries the
+  // source, and ffmpeg packages that origin into Apple HLS segments.
+  ffmpeg: process.env.FFMPEG_BIN || "/usr/bin/ffmpeg",
   liquidsoap: process.env.LIQUIDSOAP_BIN || "/usr/bin/liquidsoap",
   shoutcast: process.env.SHOUTCAST_BIN || "/opt/shoutcast/sc_serv",
   // Shoutcast DNAS 1.9.8 (2007, 32-bit x86 ELF) — the legacy engine.
   shoutcast1: process.env.SHOUTCAST1_BIN || "/opt/shoutcast1/sc_serv",
 };
 
+/** One probe's answer: why the binary will not run, and the loader when that is why. */
+export type EngineProbe = { trouble: EngineTrouble | null; interpreter?: string };
+
 /**
- * Why an engine binary would not run, or null when it will.
+ * The interpreter of a 32-bit little-endian ELF, or null for everything else.
  *
- * Existing is not the same as runnable: a copy, an archive extraction or an
- * upload can leave the file without its executable bit, and `install.sh` builds
- * Icecast KH from source into a prefix that a file sync may reproduce. A binary
- * in that state is "missing" to `spawn`, so it is missing here too — with the
- * distinction kept, because the fix for it is `chmod +x`, not reinstalling.
+ * Only the legacy 32-bit Shoutcast needs this check: every 64-bit engine the
+ * panel installs has its loader on any host that can run the panel. Returning
+ * null for 64-bit, static, script, malformed or unreadable files deliberately
+ * leaves the decision to `spawn`; a parser limitation must never mark an
+ * installed engine unavailable.
  */
-function engineTrouble(bin: string): "missing" | "not-executable" | null {
-  if (!bin) return "missing";
-  if (!fs.existsSync(bin)) return "missing";
+function elfInterpreter(bin: string): string | null {
+  let fd: number | undefined;
   try {
-    fs.accessSync(bin, fs.constants.X_OK);
+    fd = fs.openSync(bin, "r");
+    const head = Buffer.alloc(52);
+    if (fs.readSync(fd, head, 0, head.length, 0) !== head.length) return null;
+    if (head[0] !== 0x7f || head[1] !== 0x45 || head[2] !== 0x4c || head[3] !== 0x46) {
+      return null;
+    }
+    if (head[4] !== 1 || head[5] !== 1) return null; // ELF32, little-endian
+    const phoff = head.readUInt32LE(28);
+    const phentsize = head.readUInt16LE(42);
+    const phnum = head.readUInt16LE(44);
+    // A real binary has a handful of program headers; past a page it is a
+    // malformed file, and `spawn` is a better judge of that than this parser.
+    if (phoff < 52 || phentsize < 32 || phnum === 0 || phnum > 128) return null;
+    const table = Buffer.alloc(phnum * phentsize);
+    if (fs.readSync(fd, table, 0, table.length, phoff) !== table.length) return null;
+    for (let at = 0; at < table.length; at += phentsize) {
+      if (table.readUInt32LE(at) !== 3) continue; // PT_INTERP
+      const offset = table.readUInt32LE(at + 4);
+      const size = table.readUInt32LE(at + 16);
+      if (offset === 0 || size === 0 || size > 4096) return null;
+      const raw = Buffer.alloc(size);
+      if (fs.readSync(fd, raw, 0, size, offset) !== size) return null;
+      const end = raw.indexOf(0);
+      const value = raw.toString("utf8", 0, end === -1 ? raw.length : end);
+      return value.startsWith("/") ? value : null;
+    }
     return null;
   } catch {
-    return "not-executable";
+    return null;
+  } finally {
+    // Only a descriptor this function opened reaches here, and closing it cannot
+    // fail; the guard covers the path where `openSync` itself threw.
+    if (fd !== undefined) fs.closeSync(fd);
   }
+}
+
+/**
+ * Probe an engine binary once. Existing is not the same as runnable: a copy,
+ * an archive extraction or an upload can drop the executable bit, and a 32-bit
+ * ELF can be executable while its loader is absent. The probe distinguishes
+ * both from "not installed" because the fixes differ; it never throws, so a
+ * restricted filesystem still lets the dashboard render.
+ *
+ * Exported so scripts/verify-engine-probe.ts can drive it with synthetic ELFs
+ * instead of requiring an engine to be installed on the test host.
+ */
+export function probeEngine(bin: string): EngineProbe {
+  if (!bin) return { trouble: "missing" };
+  // `existsSync` answers false for anything it cannot see, so a restricted
+  // filesystem reads as missing instead of throwing out of a page render.
+  if (!fs.existsSync(bin)) return { trouble: "missing" };
+  try {
+    fs.accessSync(bin, fs.constants.X_OK);
+  } catch {
+    return { trouble: "not-executable" };
+  }
+  // The kernel checks execute permission on the interpreter too, so a loader
+  // that is present but not executable fails the same way a missing one does.
+  const interpreter = elfInterpreter(bin) ?? undefined;
+  if (interpreter) {
+    try {
+      fs.accessSync(interpreter, fs.constants.X_OK);
+    } catch {
+      return { trouble: "missing-loader", interpreter };
+    }
+  }
+  return { trouble: null, interpreter };
+}
+
+/** Why an engine binary would not run, or null when it will. */
+function engineTrouble(bin: string): EngineTrouble | null {
+  return probeEngine(bin).trouble;
+}
+
+/**
+ * The two binaries HLS needs, in the order an operator should repair them.
+ * HLS is an output format rather than a standalone server: the Icecast origin
+ * accepts the source and Liquidsoap publishes to it, while ffmpeg reads that
+ * mount and writes the segments. Reporting only one of the two as "the HLS
+ * binary" would make a missing packager look like a broken origin.
+ */
+function hlsProbe(): EngineProbe {
+  const origin = probeEngine(BIN.icecast);
+  if (origin.trouble) return origin;
+  return probeEngine(BIN.ffmpeg);
+}
+
+function hlsBinaryLabel(): string {
+  return `${BIN.icecast} + ${BIN.ffmpeg}`;
+}
+
+/** The binary (or, for HLS, the two binaries) each engine runs. */
+export function enginePaths(): Record<string, string> {
+  return Object.fromEntries(
+    ENGINE_INFO.map((info) => [info.id, info.id === "hls" ? hlsBinaryLabel() : BIN[info.id]])
+  );
 }
 
 export function engineAvailabilities(): Record<string, boolean> {
   return Object.fromEntries(
-    ENGINE_INFO.map((info) => [info.id, engineTrouble(BIN[info.id]) === null])
+    ENGINE_INFO.map((info) => [
+      info.id,
+      info.id === "hls" ? hlsProbe().trouble === null : engineTrouble(BIN[info.id]) === null,
+    ])
   );
+}
+
+/**
+ * The engine facts the New station form shows before a station exists: each
+ * audio engine, whether its binary can start, and the reason when it cannot.
+ * Unlike `engineReport()` this does no version probe, so loading the form does
+ * not execute the AutoDJ just to draw one dropdown.
+ */
+export function engineStatuses(): EngineStatus[] {
+  return ENGINE_INFO.map((info) => {
+    const binary = info.id === "hls" ? hlsBinaryLabel() : BIN[info.id];
+    const probe = info.id === "hls" ? hlsProbe() : probeEngine(binary);
+    return {
+      id: info.id,
+      label: info.label,
+      present: probe.trouble === null,
+      trouble: probe.trouble,
+      binary,
+      interpreter: probe.interpreter,
+    };
+  });
 }
 
 /**
@@ -118,16 +268,56 @@ export function engineAvailabilities(): Record<string, boolean> {
  * that is there without its executable bit needs `chmod +x` and nothing more.
  */
 export function icecastKhMissingSentence(binary: string): string {
-  if (engineTrouble(binary) === "not-executable") {
+  const probe = probeEngine(binary);
+  if (probe.trouble === "not-executable") {
     return (
       `Icecast KH is installed at ${binary} but cannot be run: the file is there without its executable bit ` +
       `(a copy, an archive or an upload drops it). Fix it with \`chmod +x ${binary}\` — nothing needs reinstalling.`
+    );
+  }
+  if (probe.trouble === "missing-loader") {
+    const loader = probe.interpreter || "/lib/ld-linux.so.2";
+    return (
+      `Icecast KH is installed at ${binary} but cannot run: its runtime loader ${loader} is missing. ` +
+      `Install the matching C library (libc6-i386 on Debian/Ubuntu for a 32-bit build) or rebuild the fork ` +
+      `on this host, then restart the panel. ICECAST_KH_BIN can point at another build.`
     );
   }
   return (
     `Icecast KH is not installed on this server — this station's engine needs ${binary}, which install.sh ` +
     `builds from the Karl Heyes fork. Re-run the installer to add it (it keeps the build's own output at ` +
     `/opt/icecast-kh/install.log, which is where a failed build says why), or point ICECAST_KH_BIN at your own build.`
+  );
+}
+
+/**
+ * Why the legacy 1.9.8 engine cannot start, in the operator's terms.
+ *
+ * The important distinction is the third case: the binary is present and
+ * executable, but it is an i386 ELF whose `/lib/ld-linux.so.2` is absent on a
+ * 64-bit host. Saying "not installed" there sends an operator to reinstall a
+ * file that is already on disk; the fix is the 32-bit runtime that install.sh
+ * installs as `libc6-i386`, `glibc.i686` or `glibc-32bit`.
+ */
+export function shoutcast1TroubleSentence(binary: string): string {
+  const probe = probeEngine(binary);
+  if (probe.trouble === "not-executable") {
+    return (
+      `Shoutcast DNAS 1.9.8 is installed at ${binary} but cannot be run: the file is there without its executable bit. ` +
+      `Fix it with \`chmod +x ${binary}\` — nothing needs reinstalling.`
+    );
+  }
+  if (probe.trouble === "missing-loader") {
+    const loader = probe.interpreter || "/lib/ld-linux.so.2";
+    return (
+      `Shoutcast DNAS 1.9.8 is installed at ${binary} but cannot run: its 32-bit loader ${loader} is missing. ` +
+      `Install 32-bit glibc — libc6-i386 on Debian/Ubuntu, glibc.i686 on RHEL/Fedora, glibc-32bit on openSUSE — ` +
+      `then restart the panel, or point SHOUTCAST1_BIN at a binary that runs.`
+    );
+  }
+  return (
+    `Shoutcast DNAS 1.9.8 is not installed on this server — this station's engine needs ${binary}, a 32-bit binary ` +
+    `that also requires 32-bit libc (libc6-i386 or glibc.i686). Re-run the installer to add it.`
   );
 }
 
@@ -276,14 +466,18 @@ export function liquidsoapInfo(): LiquidsoapInfo {
 export function engineReport(): EngineReport[] {
   const autoDj = liquidsoapInfo();
   return ENGINE_INFO.map((info) => {
-    const binary = BIN[info.id];
+    const binary = info.id === "hls" ? hlsBinaryLabel() : BIN[info.id];
+    const probe = info.id === "hls" ? hlsProbe() : probeEngine(binary);
     return {
       id: info.id,
       label: info.label,
-      present: engineTrouble(binary) === null,
-      trouble: engineTrouble(binary),
+      present: probe.trouble === null,
+      trouble: probe.trouble,
       binary,
       needs: info.needs,
+      // The interpreter is what turns "the file exists" into "the kernel can
+      // start it" for a 32-bit binary on a 64-bit host.
+      interpreter: probe.interpreter,
       // Only the AutoDJ has a version worth reading: it is the one engine whose
       // release decides whether the panel's rotation file is safe to watch.
       ...(info.id === "liquidsoap" ? { version: autoDj.version, note: autoDj.note } : {}),
@@ -298,9 +492,10 @@ export function engineReport(): EngineReport[] {
  *  - `isShoutcast` — DNAS v2 and the legacy 1.9.8: no mount name, one stream at
  *    `/`, a built-in status page, and the same Icecast-source protocol
  *    Liquidsoap publishes through.
- *  - `isIcecast` — Icecast 2 and Icecast KH. One XML config, one status JSON,
- *    one source protocol and one HTTPS listener; only the binary differs.
- *  - `isVideoEngine` — the MediaMTX ingest a live-video station is served by.
+ *  - `isIcecast` — Icecast 2, Icecast KH and RSAS. One source protocol, one
+ *    status JSON and one mount model; only the binary (and, for RSAS, the
+ *    generated config vocabulary) differs.
+ *  - `isVideoEngine` — the MediaMTX, SRS, Red5 Free, Red5 Pro or NGINX RTMP ingest a live-video station is served by.
  *
  * The definitions are pure and live in src/lib/engines.ts, so a client component
  * can ask the same question without pulling in `fs`.
@@ -342,6 +537,8 @@ function chownRecursive(target: string, user: string, group: string): void {
 type Runtime = {
   server?: ChildProcess;
   autodj?: ChildProcess;
+  /** The ffmpeg supervisor for an HLS station; undefined for every other engine. */
+  hls?: ChildProcess;
   restarts: number;
   lastRestartAt: number;
 };
@@ -444,12 +641,13 @@ export function configSafe(value: string | null | undefined, max = 200): string 
 /**
  * The port a station's direct HTTPS listener answers on.
  *
- * Icecast 2 gets a second listen-socket there (`<ssl>1</ssl>`). Icecast KH has
- * no such socket: it looks at the first bytes of every connection and upgrades
- * the ones that begin with a TLS handshake (`connection_peek` in its
- * connection.c), so once `<paths><ssl-certificate>` is set its *station* port
- * answers https as well as http. A second socket on KH only earns
- * `unknown node "ssl" parsing "listen-socket"` in its log.
+ * Icecast 2 and RSAS get a second listen-socket there (`<ssl>1</ssl>` for
+ * Icecast, `<tls>1</tls>` for RSAS). Icecast KH has no such socket: it looks at
+ * the first bytes of every connection and upgrades the ones that begin with a
+ * TLS handshake (`connection_peek` in its connection.c), so once
+ * `<paths><ssl-certificate>` is set its *station* port answers https as well as
+ * http. A second socket on KH only earns `unknown node "ssl" parsing
+ * "listen-socket"` in its log.
  */
 export function sslPortFor(st: { port: number; engine?: string | null }): number {
   return st.engine === "icecast-kh" ? st.port : st.port + 10000;
@@ -563,16 +761,75 @@ export function probePort(port: number, host = "127.0.0.1", timeoutMs = 500): Pr
 }
 
 /**
- * Where one station's Icecast-family config is written. Icecast 2 and KH read the
- * same XML, but each engine gets its own file: a station switched between the two
+ * Where one station's Icecast-family config is written. Icecast 2, KH and RSAS
+ * read XML, but each engine gets its own file: a station switched between them
  * (or a stale file from an earlier engine) can then never be started against a
- * config written for the other binary.
+ * config written for another binary.
  */
 export function icecastConfigPath(stationId: string, engine: string): string {
   return path.join(stationDir(stationId), isIcecastFamily(engine) && engine !== "icecast" ? `${engine}.xml` : "icecast.xml");
 }
 
+/**
+ * RSAS's web assets live beside the binary under the prefix install.sh uses.
+ * Its status page is rendered from `<webroot>/../templates`, so the installer
+ * puts `templates` next to `webroot`; RSAS_WEBROOT is the escape hatch for a
+ * hand-installed build somewhere else.
+ */
+function rsasWebRoot(): string {
+  return process.env.RSAS_WEBROOT || path.join(process.env.RSAS_HOME || "/opt/rsas", "webroot");
+}
+
+/**
+ * RSAS speaks Icecast's source protocol and serves the same mounts, but its XML
+ * is not Icecast's: logging is written under `<paths><logdir>`, TLS uses
+ * `<tls>1</tls>` on the listen-socket plus separate certificate/private-key
+ * paths, and Icecast-only nodes such as `<http-headers>`, `<security>` and
+ * `<fileserve>` are deliberately absent. The Icecast status-page emulation is
+ * what gives the panel `/status-json.xsl` for now-playing and listener counts.
+ */
+function rsasConfig(st: StationRow, sslPort?: number): string {
+  const dir = stationDir(st.id);
+  const certs = ensureTlsCerts();
+  const tls = certs && sslPort ? certs : null;
+  const sslSocket =
+    tls && sslPort ? `<listen-socket><port>${sslPort}</port><tls>1</tls></listen-socket>` : "";
+  const sslPaths = tls
+    ? `<ssl-certificate>${tls.pem}</ssl-certificate>
+        <ssl-private-key>${tls.pem}</ssl-private-key>`
+    : "";
+  return `<icecast>
+    <location>LetsStreamIt</location>
+    <admin>admin@localhost</admin>
+    <limits>
+        <!-- listen slots: the station's max-listener cap, +10 headroom so the
+             panel's status polls still connect when the station is full -->
+        <clients>${Math.min(Math.max(st.maxListeners, 1) + 10, 10010)}</clients>
+    </limits>
+    <hostname>localhost</hostname>
+    <listen-socket><port>${st.port}</port></listen-socket>
+    ${sslSocket}
+    <paths>
+        <logdir>${path.join(dir, "logs")}</logdir>
+        <webroot>${rsasWebRoot()}</webroot>
+        ${sslPaths}
+    </paths>
+    <!-- Icecast-compatible status pages, including /status-json.xsl. -->
+    <emulation><icecast-status-page>1</icecast-status-page></emulation>
+    <mount>
+        <mount-name>${st.mount}</mount-name>
+        <username>source</username>
+        <password>${st.sourcePassword}</password>
+        <max-listeners>${Math.max(st.maxListeners, 1)}</max-listeners>
+    </mount>
+</icecast>
+`;
+}
+
 function icecastConfig(st: StationRow, sslPort?: number): string {
+  // RSAS shares the family's mounts and status endpoints but not Icecast's
+  // config vocabulary; its file is built above without the Icecast-only nodes.
+  if (st.engine === "rsas") return rsasConfig(st, sslPort);
   const dir = stationDir(st.id);
   const owner = resolveIcecastOwner();
   const security = owner
@@ -701,7 +958,7 @@ function shoutcast1Config(st: StationRow): string {
  * the flag is the operator's answer, and a stale `bitrate` from before they
  * turned HD on must not quietly downgrade the stream.
  */
-function stationBitrate(st: StationRow): number {
+export function stationBitrate(st: StationRow): number {
   if (st.hdAudio) return HD_BITRATE;
   const b = Math.floor(st.bitrate);
   return b >= 32 && b <= 320 ? b : 128;
@@ -984,19 +1241,174 @@ function openLog(file: string): number {
   return fs.openSync(file, "a");
 }
 
-function spawnDetached(bin: string, args: string[], cwd: string, logFile: string): ChildProcess {
+function spawnDetached(
+  bin: string,
+  args: string[],
+  cwd: string,
+  logFile: string,
+  cap: { key: string; kind: EngineKind }
+): ChildProcess {
   const fd = openLog(logFile);
-  const child = spawn(bin, args, {
-    cwd,
-    detached: true,
-    stdio: ["ignore", fd, fd],
-    env: process.env,
+  let child: ChildProcess;
+  try {
+    child = spawnCapped(
+      bin,
+      args,
+      {
+        cwd,
+        detached: true,
+        stdio: ["ignore", fd, fd],
+        env: process.env,
+      },
+      {
+        ...cap,
+        // A host without cgroup delegation runs the engine uncapped; the engine's
+        // own log is where the operator already looks when something is odd.
+        onNote: (note) => {
+          try {
+            fs.appendFileSync(logFile, `${note}\n`);
+          } catch {
+            /* best effort; a missing note must never fail a start */
+          }
+        },
+      }
+    );
+  } finally {
+    // The child owns its duplicate of the descriptor; the parent's copy is not
+    // needed and would leak once per engine start.
+    fs.closeSync(fd);
+  }
+  // `spawn` reports a missing loader or a vanished binary asynchronously. An
+  // unhandled 'error' event would take the whole panel down from inside a
+  // request, so it is logged where `startEngine` reads it and nothing escapes.
+  child.once("error", (err) => {
+    try {
+      fs.appendFileSync(logFile, `[panel] failed to start ${bin}: ${err.message}\n`);
+    } catch {
+      /* the engine's log is best-effort; this handler must never throw */
+    }
   });
   child.unref();
   return child;
 }
 
-function pidFile(stationId: string, kind: "server" | "autodj"): string {
+/** Quote one argument for the `/bin/sh` supervisor that restarts ffmpeg. */
+function shellQuote(value: string): string {
+  return `'${value.replace(/'/g, `'\\''`)}'`;
+}
+
+/**
+ * Start the ffmpeg process (under a tiny supervisor) that turns the station's
+ * private Icecast mount into Apple HLS: MPEG-TS segments carrying AAC-LC, a
+ * six-segment sliding window and no `#EXT-X-ENDLIST`, because this is live.
+ *
+ * The supervisor is deliberate. ffmpeg exits when the origin has no source
+ * yet — the normal state between "station started" and "DJ connected" — and a
+ * bare child would leave the station claiming to be on air with no manifest
+ * until the next reconcile. The loop retries once a second without touching the
+ * Icecast origin, so connecting a DJ makes HLS appear without restarting the
+ * stream (and without dropping the source).
+ */
+function startHlsPackager(st: StationRow): StartResult {
+  if (engineTrouble(BIN.ffmpeg) !== null) {
+    return {
+      ok: false,
+      error: `HLS needs ffmpeg to package its segments, but ${BIN.ffmpeg} cannot run on this server.`,
+    };
+  }
+  if (engineTrouble(BIN.icecast) !== null) {
+    return {
+      ok: false,
+      error: `HLS uses Icecast as its origin, but ${BIN.icecast} cannot run on this server.`,
+    };
+  }
+
+  const dir = stationDir(st.id);
+  const out = hlsAudioDir(st.id);
+  // A new run must never inherit a playlist whose segments the previous run has
+  // already deleted. The supervisor is stopped first so it cannot recreate a
+  // file underneath this cleanup.
+  killPidFile(st.id, "hls");
+  try {
+    for (const name of fs.readdirSync(out)) {
+      fs.rmSync(path.join(out, name), { recursive: true, force: true });
+    }
+  } catch {
+    /* best effort — ffmpeg overwrites the manifest and its segments */
+  }
+
+  const mount = mountIssues(st.mount) ? "/stream" : st.mount;
+  const bitrate = stationBitrate(st);
+  const renditions = hlsLadderFor(bitrate, stationLadder(st));
+  const sampleRate = st.hdAudio ? HD_SAMPLE_RATE : 44100;
+  // One directory per rendition plus the multivariant playlist at the top. The
+  // master is written before ffmpeg starts, so a player that connects while the
+  // first segment is still being cut gets a playlist that names where to look
+  // rather than a 404.
+  for (const rendition of renditions) {
+    fs.mkdirSync(path.join(out, String(rendition)), { recursive: true });
+  }
+  fs.writeFileSync(path.join(out, HLS_AUDIO_ENTRY), hlsMasterPlaylist(renditions));
+  const args = [
+    "-hide_banner",
+    "-loglevel",
+    "warning",
+    "-nostdin",
+    "-y",
+    // Reconnect before the supervisor has to: a dropped source should resume
+    // into the same segmenter rather than start a new one every time.
+    "-reconnect",
+    "1",
+    "-reconnect_streamed",
+    "1",
+    "-reconnect_at_eof",
+    "1",
+    "-reconnect_delay_max",
+    "5",
+    "-rw_timeout",
+    "10000000",
+    "-i",
+    `http://127.0.0.1:${st.port}${mount}`,
+    "-vn",
+    // One encode and one segmenter per rendition: the inputs are identical, so
+    // ffmpeg reads the source once and each output cuts its own playlist.
+    ...renditions.flatMap((rendition) => [
+      "-map",
+      "0:a:0",
+      "-c:a",
+      "aac",
+      "-b:a",
+      `${rendition}k`,
+      "-ar",
+      String(sampleRate),
+      "-ac",
+      "2",
+      "-f",
+      "hls",
+      "-hls_time",
+      "6",
+      "-hls_list_size",
+      "6",
+      "-hls_flags",
+      "delete_segments+omit_endlist",
+      "-hls_segment_filename",
+      path.join(out, String(rendition), "segment_%05d.ts"),
+      path.join(out, String(rendition), HLS_AUDIO_ENTRY),
+    ]),
+  ];
+  const command = `while :; do ${shellQuote(BIN.ffmpeg)} ${args
+    .map(shellQuote)
+    .join(" ")}; sleep 1; done`;
+  const child = spawnDetached("/bin/sh", ["-c", command], dir, path.join(dir, "logs", "hls.log"), {
+    key: st.id,
+    kind: "hls",
+  });
+  rt(st.id).hls = child;
+  writePidFile(st.id, "hls", child.pid);
+  return { ok: true };
+}
+
+function pidFile(stationId: string, kind: "server" | "autodj" | "hls"): string {
   return path.join(stationDir(stationId), `${kind}.pid`);
 }
 
@@ -1029,7 +1441,7 @@ function readPid(file: string): number | undefined {
   }
 }
 
-function killPidFile(stationId: string, kind: "server" | "autodj"): void {
+function killPidFile(stationId: string, kind: "server" | "autodj" | "hls"): void {
   const pid = readPid(pidFile(stationId, kind));
   if (pid && alive(pid)) {
     try {
@@ -1049,13 +1461,18 @@ function killPidFile(stationId: string, kind: "server" | "autodj"): void {
   }
 }
 
-function writePidFile(stationId: string, kind: "server" | "autodj", pid: number): void {
+function writePidFile(stationId: string, kind: "server" | "autodj" | "hls", pid: number | undefined): void {
+  // A child that never started has no pid; writing "undefined" would make a
+  // later status check try to signal it.
+  if (!pid) return;
   fs.writeFileSync(pidFile(stationId, kind), String(pid));
 }
 
 export type StationStatus = {
   engineRunning: boolean;
   autodjRunning: boolean;
+  /** The HLS packager is alive; false (and unused) for every other engine. */
+  hlsRunning: boolean;
   serverPid?: number;
   autodjPid?: number;
   listening: boolean;
@@ -1066,14 +1483,14 @@ async function isListening(port: number): Promise<boolean> {
 }
 
 export async function stationStatus(st: StationRow): Promise<StationStatus> {
-  // A live-video station has no process of its own: every video station is
-  // served by the one shared MediaMTX ingest, so "running" is that ingest being
-  // up and this station's publish path being part of its config. Reporting the
+  // A live-video station has no process of its own: it is served by one shared
+  // ingest per engine (MediaMTX, SRS, Red5 Free, Red5 Pro or NGINX RTMP), so "running" is that ingest being up.
+  // SRS, Red5 and nginx additionally check the station's key on publish. Reporting the
   // per-station pid files here would say every video station is down.
   if (st.kind === "video" || isVideoEngine(st.engine)) {
     const { ingestRunning } = await import("./video");
-    const up = ingestRunning();
-    return { engineRunning: up, autodjRunning: false, listening: up };
+    const up = ingestRunning(st.engine);
+    return { engineRunning: up, autodjRunning: false, hlsRunning: false, listening: up };
   }
 
   const entry = rt(st.id);
@@ -1081,9 +1498,11 @@ export async function stationStatus(st: StationRow): Promise<StationStatus> {
   const autodjPid = alive(entry.autodj?.pid)
     ? entry.autodj!.pid
     : readPid(pidFile(st.id, "autodj"));
+  const hlsPid = alive(entry.hls?.pid) ? entry.hls!.pid : readPid(pidFile(st.id, "hls"));
   return {
     engineRunning: !!serverPid && alive(serverPid),
     autodjRunning: !!autodjPid && alive(autodjPid),
+    hlsRunning: !!hlsPid && alive(hlsPid),
     serverPid: serverPid && alive(serverPid) ? serverPid : undefined,
     autodjPid: autodjPid && alive(autodjPid) ? autodjPid : undefined,
     listening: await isListening(st.port),
@@ -1099,7 +1518,7 @@ export async function startEngine(st: StationRow): Promise<StartResult> {
   // port nothing ever publishes to, and call it on air.
   if (st.kind === "video" || isVideoEngine(st.engine)) {
     const { ensureIngest } = await import("./video");
-    const ingest = await ensureIngest();
+    const ingest = await ensureIngest(st.engine);
     if (!ingest.ok) {
       await db()
         .update(stations)
@@ -1112,46 +1531,73 @@ export async function startEngine(st: StationRow): Promise<StartResult> {
     return { ok: true };
   }
 
-  const avail = engineAvailabilities();
-  if (st.engine === "icecast" && !avail.icecast)
-    return { ok: false, error: "Icecast binary not installed on this server." };
-  if (st.engine === "icecast-kh" && !avail["icecast-kh"])
-    return {
-      ok: false,
-      // Actionable, like the legacy DNAS refusal below: this is the one Icecast
-      // the distribution does not ship, so the message names the binary and
-      // what puts it there. It names the path that was actually probed —
-      // ICECAST_KH_BIN included — because a message about a path nobody
-      // configured, next to a binary that is sitting right there, reads as a
-      // bug in the panel rather than as an installed engine.
-      error: icecastKhMissingSentence(BIN["icecast-kh"]),
-    };
-  if (st.engine === "shoutcast" && !avail.shoutcast)
-    return { ok: false, error: "Shoutcast DNAS binary not installed on this server." };
-  if (st.engine === "shoutcast1" && !avail.shoutcast1)
-    return {
-      ok: false,
-      error:
-        // Actionable on purpose: this is the one engine the panel does not
-        // install from the distribution's packages, so the refusal says where
-        // the binary belongs and what adds it. Re-running install.sh installs
-        // it now (see the Shoutcast DNAS 1.9.8 section in public/install.sh).
-        "Shoutcast DNAS 1.9.8 is not installed on this server — this station's engine needs " +
-        "/opt/shoutcast1/sc_serv, a 32-bit binary that also requires 32-bit libc " +
-        "(libc6-i386 or glibc.i686). Re-run the installer to add it.",
-    };
+  // HLS has no binary of its own: it runs a private Icecast origin and the
+  // ffmpeg packager below. Probing `hls` directly would find no path at all and
+  // report an installed engine as missing.
+  const engineBin = isHlsEngine(st.engine) ? BIN.icecast : BIN[st.engine];
+  if (isHlsEngine(st.engine)) {
+    const packager = probeEngine(BIN.ffmpeg);
+    if (packager.trouble) {
+      return {
+        ok: false,
+        error:
+          `HLS needs ffmpeg to package its segments, but ${BIN.ffmpeg} is not usable on this server. ` +
+          `Install ffmpeg (install.sh does) or point FFMPEG_BIN at a working build.`,
+      };
+    }
+    // A previous packager must not keep writing into the directory this run is
+    // about to clear.
+    killPidFile(st.id, "hls");
+  }
+  const probe = probeEngine(engineBin);
+  if (probe.trouble) {
+    // The two engines with a non-obvious fix get their own sentence. The
+    // distribution engines name the path that was probed, and a file that is
+    // present without its executable bit (a copy or an archive extraction
+    // drops it), or whose 32-bit loader is absent, is not an uninstalled one:
+    // the fixes are a chmod or a 32-bit runtime, not the installer's download.
+    if (st.engine === "icecast-kh") {
+      return { ok: false, error: icecastKhMissingSentence(engineBin) };
+    }
+    if (st.engine === "shoutcast1") {
+      return { ok: false, error: shoutcast1TroubleSentence(engineBin) };
+    }
+    if (probe.trouble === "not-executable") {
+      return {
+        ok: false,
+        error:
+          `${engineLabel(st.engine)} is installed at ${engineBin} but cannot be run: the file is there ` +
+          `without its executable bit. Fix it with \`chmod +x ${engineBin}\` — nothing needs reinstalling.`,
+      };
+    }
+    if (probe.trouble === "missing-loader") {
+      // A 32-bit build on a host with no 32-bit glibc: the file and its
+      // executable bit are fine, and the kernel stops at the interpreter.
+      const loader = probe.interpreter || "/lib/ld-linux.so.2";
+      const override = st.engine === "shoutcast" ? "SHOUTCAST_BIN" : "ICECAST_BIN";
+      return {
+        ok: false,
+        error:
+          `${engineLabel(st.engine)} is installed at ${engineBin} but cannot run: its 32-bit loader ${loader} is missing. ` +
+          `Install 32-bit glibc — libc6-i386 on Debian/Ubuntu, glibc.i686 on RHEL/Fedora, glibc-32bit on openSUSE — ` +
+          `then restart the panel, or point ${override} at a build that runs.`,
+      };
+    }
+    return { ok: false, error: `${engineLabel(st.engine)} binary not installed on this server.` };
+  }
 
   const dir = stationDir(st.id);
   mediaDir(st.id);
 
   if (isIcecast(st.engine)) {
-    // Icecast 2 gets its own HTTPS socket when certs are available and the
-    // derived TLS port is free; otherwise it runs plain HTTP only. Icecast KH
-    // needs no socket to reserve — it serves https on the station port itself
-    // once the config names a certificate (see sslPortFor).
+    // Icecast 2 and RSAS get their own HTTPS socket when certs are available
+    // and the derived TLS port is free; otherwise they run plain HTTP only.
+    // Icecast KH needs no socket to reserve — it serves https on the station
+    // port itself once the config names a certificate (see sslPortFor).
     let sslPort: number | undefined;
     const candidate = sslPortFor(st);
     if (
+      !isHlsEngine(st.engine) &&
       st.engine !== "icecast-kh" &&
       ensureTlsCerts() &&
       candidate <= 65535 &&
@@ -1161,31 +1607,55 @@ export async function startEngine(st: StationRow): Promise<StartResult> {
     }
     const cfg = icecastConfigPath(st.id, st.engine);
     fs.writeFileSync(cfg, icecastConfig(st, sslPort), "utf8");
-    const child = spawnDetached(BIN[st.engine], ["-c", cfg], dir, path.join(dir, "logs", "stdout.log"));
+    const child = spawnDetached(engineBin, ["-c", cfg], dir, path.join(dir, "logs", "stdout.log"), {
+      key: st.id,
+      kind: "icecast",
+    });
     rt(st.id).server = child;
-    writePidFile(st.id, "server", child.pid!);
+    writePidFile(st.id, "server", child.pid);
   } else if (st.engine === "shoutcast1") {
     const cfg = path.join(dir, "sc_serv.ini");
     fs.mkdirSync(path.join(dir, "control"), { recursive: true });
     fs.writeFileSync(cfg, shoutcast1Config(st), "utf8");
     // v1 resolves relative log paths against the binary's directory, so it runs
     // with the station dir as cwd and every path in the ini is absolute.
-    const child = spawnDetached(BIN.shoutcast1, [cfg], dir, path.join(dir, "logs", "stdout.log"));
+    const child = spawnDetached(BIN.shoutcast1, [cfg], dir, path.join(dir, "logs", "stdout.log"), {
+      key: st.id,
+      kind: "icecast",
+    });
     rt(st.id).server = child;
-    writePidFile(st.id, "server", child.pid!);
+    writePidFile(st.id, "server", child.pid);
   } else {
     const cfg = path.join(dir, "sc_serv.conf");
     fs.mkdirSync(path.join(dir, "control"), { recursive: true });
     fs.writeFileSync(cfg, shoutcastConfig(st), "utf8");
-    const child = spawnDetached(BIN.shoutcast, [cfg], dir, path.join(dir, "logs", "stdout.log"));
+    const child = spawnDetached(BIN.shoutcast, [cfg], dir, path.join(dir, "logs", "stdout.log"), {
+      key: st.id,
+      kind: "icecast",
+    });
     rt(st.id).server = child;
-    writePidFile(st.id, "server", child.pid!);
+    writePidFile(st.id, "server", child.pid);
   }
 
   // wait for the port to come up (max ~6s)
   for (let i = 0; i < 30; i++) {
     await new Promise((r) => setTimeout(r, 200));
     if (await isListening(st.port)) {
+      // HLS starts after the origin, never before it: ffmpeg's first request
+      // would 502 and its supervisor would spend a second retrying for no
+      // reason. The manifest itself appears only once a source publishes, which
+      // is the normal offline-to-live transition.
+      if (isHlsEngine(st.engine)) {
+        const packager = startHlsPackager(st);
+        if (!packager.ok) {
+          await db()
+            .update(stations)
+            .set({ status: "error", lastError: packager.error })
+            .where(eq(stations.id, st.id));
+          killPidFile(st.id, "server");
+          return { ok: false, error: packager.error };
+        }
+      }
       await db().update(stations).set({ status: "running", lastError: null }).where(eq(stations.id, st.id));
       return { ok: true };
     }
@@ -1204,11 +1674,21 @@ export async function startEngine(st: StationRow): Promise<StartResult> {
 export async function stopEngine(stationId: string): Promise<void> {
   killPidFile(stationId, "server");
   killPidFile(stationId, "autodj");
+  killPidFile(stationId, "hls");
   const entry = registry().get(stationId);
   if (entry) {
     entry.server = undefined;
     entry.autodj = undefined;
+    entry.hls = undefined;
     entry.restarts = 0;
+  }
+  // A stopped HLS station must not leave a manifest behind that a player could
+  // fetch as if it were still live. Other engines have no such directory, so
+  // removing it is harmless for them.
+  try {
+    fs.rmSync(path.join(stationDir(stationId), "hls"), { recursive: true, force: true });
+  } catch {
+    /* best effort */
   }
   try {
     await db().update(stations).set({ status: "stopped", lastError: null }).where(eq(stations.id, stationId));
@@ -1218,8 +1698,8 @@ export async function stopEngine(stationId: string): Promise<void> {
 }
 
 export async function startAutodj(st: StationRow): Promise<StartResult> {
-  const avail = engineAvailabilities();
-  if (!avail.liquidsoap) return { ok: false, error: "Liquidsoap is not installed on this server." };
+  if (engineTrouble(BIN.liquidsoap) !== null)
+    return { ok: false, error: "Liquidsoap is not installed on this server." };
   const dir = stationDir(st.id);
   // Each run starts with no track: the state file only ever describes the
   // AutoDJ that is running now, never one that has already stopped.
@@ -1238,9 +1718,12 @@ export async function startAutodj(st: StationRow): Promise<StartResult> {
   } catch {
     /* first run: the file is created by the spawn below */
   }
-  const child = spawnDetached(BIN.liquidsoap, [script], dir, logFile);
+  const child = spawnDetached(BIN.liquidsoap, [script], dir, logFile, {
+    key: st.id,
+    kind: "liquidsoap",
+  });
   rt(st.id).autodj = child;
-  writePidFile(st.id, "autodj", child.pid!);
+  writePidFile(st.id, "autodj", child.pid);
 
   // Wait until the AutoDJ is *proved* up before saying so.
   //
@@ -1460,6 +1943,13 @@ export async function reconcile(): Promise<void> {
 
       if (wantsRunning && st.autodjEnabled && !status.autodjRunning) {
         await startAutodj(st);
+      }
+
+      // The HLS packager is independent of the origin: restart only it when its
+      // supervisor disappears, never the Icecast server that may have a live
+      // source connected.
+      if (wantsRunning && isHlsEngine(st.engine) && !status.hlsRunning) {
+        startHlsPackager(st);
       }
 
       if (!wantsRunning && status.engineRunning) {

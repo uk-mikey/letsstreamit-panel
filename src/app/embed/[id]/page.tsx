@@ -32,7 +32,7 @@ export default async function EmbedPage({ params }: { params: Promise<{ id: stri
   const st = await getStation(id);
   if (!st) notFound();
   const now = await getNowPlaying(st);
-  const video = st.kind === "video" ? await videoStatus(st.streamKey) : null;
+  const video = st.kind === "video" ? await videoStatus(st.streamKey, st.engine) : null;
   const theme = stationTheme(st.theme, st.accent);
   const accent = theme.ramps.accent;
   const initial = (st.name.trim()[0] || "S").toUpperCase();
@@ -98,6 +98,7 @@ export default async function EmbedPage({ params }: { params: Promise<{ id: stri
               initialTitle={now.title}
               initialListeners={now.listeners}
               initialOnline={now.online}
+              hls={st.kind === "audio" && st.engine === "hls"}
               compact
             />
           )}

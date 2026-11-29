@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { requireStation } from "@/lib/stations";
 import { StationHealth } from "@/components/station-health";
+import { EngineCapsCard } from "@/components/engine-caps-card";
 import { auditLabel, listStationAudit } from "@/lib/audit";
 import { stationUptime } from "@/lib/station-status";
 
@@ -21,6 +22,10 @@ export default async function HealthPage({ params }: { params: Promise<{ id: str
   return (
     <div className="space-y-6">
       <StationHealth stationId={st.id} />
+
+      {/* The caps, as the kernel sees them — the same report `npm run check:caps`
+          prints, so "is this station actually capped?" has one answer. */}
+      <EngineCapsCard station={{ id: st.id, streamKey: st.streamKey ?? null }} />
 
       <div className="card p-6">
         <div className="flex flex-wrap items-end justify-between gap-3">

@@ -2,7 +2,7 @@ import { asc, desc, eq } from "drizzle-orm";
 import { isResponse, requireUserApi } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { listenerStats, stations, users } from "@/lib/schema";
-import { engineAvailabilities, engineReport, stationStatus, BASE_DIR, BIN } from "@/lib/streams";
+import { engineAvailabilities, enginePaths, engineReport, stationStatus, BASE_DIR } from "@/lib/streams";
 import { serverInfo } from "@/lib/server-info";
 import { ingestRunning, videoAvailabilities, videoStatus, BIN as VIDEO_BIN } from "@/lib/video";
 import { getPortRange, getSetting } from "@/lib/settings";
@@ -60,7 +60,7 @@ export async function GET() {
       Promise.all(
         allStations
           .filter((st) => st.kind === "video")
-          .map(async (st) => ({ id: st.id, status: await videoStatus(st.streamKey) }))
+          .map(async (st) => ({ id: st.id, status: await videoStatus(st.streamKey, st.engine) }))
       ),
     ]);
     // One convention for both kinds: `live` and `viewers` are always present and
@@ -101,7 +101,7 @@ export async function GET() {
       // figure the overview warns about is the one an upload would hit.
       server: serverInfo(BASE_DIR),
       engines: engineAvailabilities(),
-      enginePaths: BIN,
+      enginePaths: enginePaths(),
       // Why an engine is not usable, not just that it is not: a binary that is
       // present without its executable bit is a different problem (and a
       // different fix) from one that was never installed, and the Overview card
@@ -109,7 +109,22 @@ export async function GET() {
       engineTrouble: Object.fromEntries(engineReport().map((one) => [one.id, one.trouble ?? null])),
       video: {
         ...videoAvailabilities(),
-        ingestRunning: ingestRunning(),
+        // All ingests can run side by side on their own RTMP ports. The
+        // aggregate stays for callers that only ask "is video up at all";
+        // the per-engine map is what the Environment card labels.
+        ingestRunning:
+          ingestRunning("mediamtx") ||
+          ingestRunning("srs") ||
+          ingestRunning("red5") ||
+          ingestRunning("red5free") ||
+          ingestRunning("nginx"),
+        ingestRunningByEngine: {
+          mediamtx: ingestRunning("mediamtx"),
+          srs: ingestRunning("srs"),
+          red5: ingestRunning("red5"),
+          red5free: ingestRunning("red5free"),
+          nginx: ingestRunning("nginx"),
+        },
         paths: VIDEO_BIN,
         // Totals for the dashboard's Streaming engines card: how many stations
         // are on the ingest at all, how many are broadcasting right now, and

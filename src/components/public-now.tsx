@@ -92,10 +92,25 @@ export function RequestForm({ stationId }: { stationId: string }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ track, requestedBy: who, note }),
       });
-      const d = (await r.json()) as { error?: string };
+      const d = (await r.json()) as {
+        error?: string;
+        queue?: { waiting?: number; etaMinutes?: number | null };
+      };
       if (!r.ok) setMsg({ kind: "err", text: d.error || "Could not send your request." });
       else {
-        setMsg({ kind: "ok", text: "Request sent — the DJ will see it in the dashboard." });
+        // The queue-numbered answer is the honest one: it is an estimate from
+        // the station's own average track length, and approval still comes first.
+        const waiting = d.queue?.waiting ?? 0;
+        const eta = d.queue?.etaMinutes ?? null;
+        setMsg({
+          kind: "ok",
+          text:
+            waiting > 0
+              ? `Request sent — ${waiting} approved request${waiting === 1 ? "" : "s"} ahead${
+                  eta ? `, about ${eta} min once approved` : ""
+                }.`
+              : "Request sent — nothing else is waiting, so it should come up soon after approval.",
+        });
         setTrack("");
         setNote("");
       }

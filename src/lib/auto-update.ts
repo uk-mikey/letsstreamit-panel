@@ -13,7 +13,11 @@ import { checkForUpdates, type UpdateCheck } from "./version";
  * behind a provider incident should not silence the update notice everywhere.
  */
 const UPDATE_FEED_URL = "https://onair.letsstreamit.com/api/version";
-const UPDATE_FEED_FALLBACK_URL = "https://onair.letsstreamit.com/api/version";
+// The backup feed is the same `{version, notes, url}` document, published beside
+// the installer and the source tarball on Google Drive; the FreeBuff host is a
+// deleted deployment, so the mirror is the one that answers.
+const UPDATE_FEED_FALLBACK_URL =
+  "https://drive.usercontent.google.com/download?id=1Idb67ezFbWLSiQTWF-9tTvuELt8hJ-Pt&export=download&confirm=t";
 
 /** How long a finished check is reused before another one is made. */
 const CHECK_TTL_MS = 6 * 60 * 60 * 1000;

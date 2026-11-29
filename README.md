@@ -1,8 +1,10 @@
 # LetsStreamIt
 
-Self-hosted internet-radio control panel. Run **Icecast2**, **Icecast KH**, **Shoutcast
-DNAS**, a **Liquidsoap AutoDJ** and **MediaMTX** for live video from one dark dashboard —
-with public station landing pages, embeddable players, FTP uploads and HTTPS everywhere.
+Self-hosted internet-radio control panel. Run **Icecast2**, **Icecast KH**, **Rocket
+Streaming Audio Server (RSAS)**, **HLS audio**, **Shoutcast DNAS**, a **Liquidsoap AutoDJ**, and
+**MediaMTX**, **SRS**, **Red5 Free** or **NGINX RTMP** for live video (plus optional **Red5 Pro** with a
+licensed archive) from one dark dashboard — with public station landing pages, embeddable
+players, FTP uploads and HTTPS everywhere.
 
 Stack: Next.js 16 (App Router) · TypeScript · Tailwind v4 · Drizzle ORM · PostgreSQL · Node.js 20+ (npm).
 
@@ -154,10 +156,11 @@ and multi-station screens should not be confused with these broader enhancements
   service already holds it (nginx on 80, another radio panel on the station range), or
   nothing is listening yet. The **setup wizard** shows a **Port check** card beside the ports
   question — and **Admin → Server settings** shows the same card afterwards — with a row for
-  every port this install needs: the panel's own port (and ports 80 and 443 when the panel is
+  each port it checks: the panel's own port (and ports 80 and 443 when the panel is
   serving there — 443's row is labelled **Panel (https)** and names the certificate from
   Admin → SSL rather than reading like a plain-HTTP port), the station range, FTP's control
-  port plus its passive range, and the live-video ingest. Each row carries what was found,
+  port plus its passive range, and every live-video ingest (MediaMTX 1935, SRS 1936,
+  Red5 Pro 1937, NGINX RTMP 1938 and Red5 Free 1939). Each row carries what was found,
   where that came from, and what to do about it.
   The reading is made three ways, because no one of them can answer alone:
   `src/lib/port-probe.ts` connects to each port on loopback, sweeps the station range for
@@ -184,7 +187,7 @@ and multi-station screens should not be confused with these broader enhancements
   (`src/instrumentation.ts`) so a station range changed after the install, or a ufw someone
   tightened, gets its rules back. Both add the panel's own ports (80/443 when the ports
   choice asks for them), the station range, FTP's control port plus passive range and the
-  RTMP ingest — the list the port check measures — with the syntax each firewall wants
+  video-ingest ports, with the syntax each firewall wants
   (`allow 8000:8999/tcp` against `--permanent --add-port=8000-8999/tcp`, then `--reload`).
   Only a ufw or firewalld that is already running is touched (starting a firewall to open
   holes in it is a bigger decision than this), a rule that already exists is a no-op in
@@ -237,10 +240,11 @@ the compiler's own error, Icecast 2 still works; hosts whose libxml2 is 2.12 or 
 whose gcc is 14, get one signature patched in `src/cfgfile.c`/`cfgfile.h` first, since the
 upstream source predates libxml2's `const xmlError` error callback and otherwise stops in
 `cfgfile.c` with "passing argument 2 of 'xmlSetStructuredErrorFunc' from incompatible
-pointer type"), Liquidsoap, Shoutcast DNAS 2 **and the legacy 1.9.8** (a 32-bit 2007 build,
+pointer type"), **RSAS** (Rocket Broadcaster's official x86_64 Linux build, unpacked into
+`/opt/rsas/rsas` with its status templates), **HLS audio** (an Icecast origin plus the ffmpeg segment packager), Liquidsoap, Shoutcast DNAS 2 **and the legacy 1.9.8** (a 32-bit 2007 build,
 fetched from a mirror of the old Nullsoft tools since that download host is gone; it
 lands at `/opt/shoutcast1/sc_serv` next to `libc6-i386`/`glibc.i686`, which the 32-bit
-binary needs — the panel's own `BIN.shoutcast1`), MediaMTX (live video), ffmpeg, nginx
+binary needs — the panel's own `BIN.shoutcast1`), MediaMTX, SRS, Red5 Free and NGINX RTMP (live video), ffmpeg, nginx
 and Node.js 20+,
 provisions the database, **gets the app
 source without git** (the directory itself, a local copy at `/root/letsstreamit`, or a
@@ -253,13 +257,30 @@ download from `/source`; a non-empty directory without the app, such as `/root`,
 curl -fsSL https://onair.letsstreamit.com/install.sh | sh
 ```
 
-The same installer and source tarball are served from a second host. If the primary domain
-does not answer (DNS, a provider-level block, a certificate hiccup), use this instead — and
-`install.sh` itself falls back to it when a source download from the primary host fails:
+Red5 Free is installed automatically from the official open-source Red5 Server
+2.0.53 release into `/opt/red5`; it is RTMP-only, so the panel runs an ffmpeg
+bridge per station to serve HLS. Red5 Pro is optional and requires a licensed
+archive: the one-liner only unpacks it when `RED5_ARCHIVE_URL` points at a
+distribution you downloaded from red5.net. Without that variable it is skipped
+with a note in the installer summary. Both installs also run on `update`, so a
+panel installed before either engine existed can repair it without a reinstall.
+
+The same installer is also published on GitHub. If the primary domain does not answer
+(DNS, a provider-level block, a certificate hiccup), use this instead:
 
 ```bash
-curl -fsSL https://onair.letsstreamit.com/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/uk-mikey/letsstreamit-installer/main/install.sh | sh
 ```
+
+The source tarball has its own second host, and `install.sh` falls back to it on its own
+when a source download from the primary host fails.
+
+The installer counts servers. After a successful install or update it posts this
+server's domain, panel version and public IP to
+`https://trustworthy-chameleon-50.convex.site/install/report`, the hosted install
+ledger behind **Admin → Overview** on `letsstreamit.com`. One id per app directory
+means an update refreshes that server instead of counting another install; no
+station, user, listener or media data is sent, and `INSTALL_REPORT=0` opts out.
 
 Node.js and npm are installed system-wide (distro package, NodeSource, or the official
 tarball), so `node` and `npm` work in every shell afterwards.
@@ -318,17 +339,20 @@ keeps answering either way.
 **The installer opens the ports this install needs.** On a host running **ufw** or
 **firewalld**, the one-liner allows the panel's own ports, the station range
 (`STATION_PORT_MIN`/`STATION_PORT_MAX`, 8000–8999 by default), FTP's control port and its
-passive range (`FTP_PORT`, `FTP_PASSIVE_MIN`/`FTP_PASSIVE_MAX`) and the RTMP ingest
-(`VIDEO_RTMP_PORT`) — the same list the setup wizard's **Port check** measures, written in
+passive range (`FTP_PORT`, `FTP_PASSIVE_MIN`/`FTP_PASSIVE_MAX`) and every RTMP ingest
+(`VIDEO_RTMP_PORT` for MediaMTX, `SRS_RTMP_PORT` for SRS, `RED5_RTMP_PORT` for Red5 Pro
+when you have installed a licensed archive, `RED5_FREE_RTMP_PORT` for Red5 Free,
+`NGINX_RTMP_PORT` for NGINX RTMP), written in
 the syntax each firewall wants (`ufw allow 8000:8999/tcp` against
-`firewall-cmd --permanent --add-port=8000-8999/tcp`). The station range needs to be open
+`firewall-cmd --permanent --add-port=8000-8999/tcp`). The setup wizard's **Port check**
+probes every RTMP ingest port (1935, 1936, 1937, 1938 and 1939). The station range needs to be open
 because DJs publish to a station's own port and the tune-in links hand listeners the
 engine's port. It is best-effort and says so: a provider's security group is outside the
 script's reach, so a host with neither firewall installed (or neither active) is told to
 allow those ports at the provider, and the summary ends with a `Firewall` line naming
 exactly what was allowed. `OPEN_FTP=0` leaves FTP's ports to the panel (its listener is off
-until it is switched on in Admin → Server settings, and it binds loopback until `FTP_BIND`
-is set), `OPEN_FIREWALL=0` leaves the rules entirely to whoever manages them (Ansible,
+until it is switched on in Admin → Server settings, and it binds all interfaces when
+enabled — set `FTP_BIND=127.0.0.1` to keep it local), `OPEN_FIREWALL=0` leaves the rules entirely to whoever manages them (Ansible,
 Terraform, cloud-init) and only prints the list, and a typo in a range or port value is
 refused with a warning rather than handed to the firewall. Both halves are checked by
 running the installer's own shell functions against stubbed `ufw`/`firewall-cmd` —
@@ -375,16 +399,31 @@ change.
 **Update an existing install:**
 
 ```bash
-curl -fsSL https://onair.letsstreamit.com/install.sh | sh -s -- update
+curl -fsSL https://onair.letsstreamit.com/install.sh | sudo sh -s -- update
 ```
 
 That re-downloads the latest source from `SOURCE_URL` (default
 `https://onair.letsstreamit.com/source`, with `https://onair.letsstreamit.com/source` as the
 backup it tries when the primary host does not answer), re-runs `npm install`, rebuilds and
-restarts the panel. It also re-checks the engines the package
-manager cannot supply (both Shoutcast builds, 1.9.8 included, and Icecast KH), so a
-server installed before one of them was bundled picks it up here — each step says
-“already installed” and does nothing when its binary is present.
+restarts the panel. An archive older than the release the installer ships is refused on every
+install path — a fresh install has nothing installed to compare against, and the mirror can lag
+the release, so without that floor it would install a stale build. An update additionally refuses
+anything older than the version already installed, since unpacking it over a newer tree would
+silently downgrade the panel. The
+update then keeps the current source and rebuilds that instead. It also re-checks the engines the package
+manager cannot supply (both Shoutcast builds, 1.9.8 included, Icecast KH, RSAS, SRS and Red5
+Free), so a server installed before one of them was bundled picks it up here — each step says
+“already installed” and does nothing when its binary is present. Run it as root: an unprivileged
+update is refused before it can leave the new engines half-installed.
+
+If `onair.letsstreamit.com` does not answer, the GitHub mirror carries the same script:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/uk-mikey/letsstreamit-installer/main/install.sh | sudo sh -s -- update
+```
+
+It runs the same `update` mode — only the script's address changes. The source download still
+comes from `SOURCE_URL` and the backup host that `install.sh` keeps for it.
 
 **Update with one click:** **Admin → Server settings → Panel update** runs that same
 installer for you. The card shows the release this server is on, the one the release feed
@@ -409,8 +448,9 @@ and deletes the data directory, the bundled Shoutcast binary, the generated ngin
 config, the certificate it published into `/etc/nginx/ssl/letsstreamit` and the app folder (system packages, including nginx, are left installed). Without `UNINSTALL=yes` the script only prints
 the plan; add `DRY_RUN=1` to preview every action without running it.
 
-The script is served from this app at `/install.sh` (source: `public/install.sh`).
-It is idempotent — re-running skips anything already installed and never overwrites
+The script is served from this app at `/install.sh` (source: `public/install.sh`), and the same
+updater at `/update.sh` (source: `public/update.sh`) — `curl -fsSL https://<host>/update.sh | sh`
+is the update line above under a shorter name. It is idempotent — re-running skips anything already installed and never overwrites
 an existing `DATABASE_URL`.
 
 **Host your own release feed (the hosted manifest).** Every panel serves a manifest of
@@ -487,6 +527,7 @@ The document, the installer's reader and the live endpoints are checked together
 npx tsx scripts/verify-manifest.ts          # 67 checks (pure + live) → ALL CHECKS PASSED
 npx tsx scripts/verify-manifest.ts --pure   # the document and install.sh's reader alone
 npx tsx scripts/verify-update.ts            # 48 checks → ALL CHECKS PASSED
+npx tsx scripts/verify-installer.ts         # 8 checks → ALL CHECKS PASSED
 ```
 
 `verify-update.ts` drives the updater's state machine against a temporary directory with an
@@ -564,9 +605,9 @@ same checker as JSON: `{ available, hasAdmin, admins, users }`.
 | Song recognition (SoundHound / Shazam / AudD) | `/api/stations/[id]/shazam` — “Identify this track” on **every** station page: the server samples ~12s of the station's own stream and fingerprints it, so an untagged or mis-tagged stream still names the song (keys: Admin → Server settings → Song recognition, or `SOUNDHOUND_API_KEY` + `SOUNDHOUND_API_URL` / `SHAZAM_API_KEY` / `AUDD_API_TOKEN`; results cached 60s per station, one provider call per station every 15s) |
 | Media library | upload, search, rename, download, delete — disk-synced |
 | Playlists & the AutoDJ queue | `/dashboard/stations/[id]/playlists` — organize tracks into shows, give a playlist its own **Play order** (In order, Shuffle, Random, or *Rotation decides*) and press **Rescan** to re-read the media folder and rebuild the AutoDJ queue from what that playlist holds now. What the queue means to the engine, and the repeat it used to cause, is in [Playlists & the AutoDJ queue](#playlists--the-autodj-queue) |
-| Live video | station type “Live video” — DJs publish RTMP with OBS, the panel ingests with **MediaMTX** and serves **HLS** through its own HTTPS origin (no extra viewer port), with live viewer counts, a stream key per station and a one-click ffmpeg test signal |
+| Live video | station type “Live video” — DJs publish RTMP with OBS to **MediaMTX**, **SRS**, **Red5 Free**, **NGINX RTMP** or optional **Red5 Pro** with a licensed archive (chosen per station), and the panel serves **HLS** through its own HTTPS origin (no extra viewer port), with live viewer counts, a stream key per station and a one-click ffmpeg test signal |
 | Bot protection | optional **Cloudflare Turnstile** on sign-in and sign-up — off unless you set the keys (see [Bot protection](#bot-protection)) |
-| FTP uploads | explicit **FTPS** (`AUTH TLS`) on `2121` with your panel email + password — off by default, loopback-bound until you set `FTP_BIND`, with per-address login throttling |
+| FTP uploads | explicit **FTPS** (`AUTH TLS`) on `2121` with your panel email as the username + your password — off by default, all interfaces when enabled, with per-address login throttling |
 | Listener stats | 60s scheduler → `listener_stats` → chart on station page |
 | Optional integrations | 16 third-party services the panel can use — managed Postgres, uptime monitoring + a public `/status` page, a scheduler heartbeat, video replays (Mux), instant search (Meilisearch), a support inbox (Chatwoot), product analytics (PostHog), newsletters (beehiiv/Buttondown), AI voice providers, an AI call-in line, merch (Shopify/Medusa), artist enrichment (Exa), offsite archive (B2/Wasabi/R2) + upload normalisation (Transloadit), abuse protection (Fingerprint), SoundCloud/Mixcloud (players + publishing) and SoundHound/Shazam/AudD song recognition. Every one degrades to built-in behaviour without keys; **Admin → Integrations** shows what is live and runs their maintenance actions |
 | Tune-in links & API | every station has one public tune-in document — `GET /api/stations/<id-or-slug>/tune-in` (JSON), `?format=m3u` for VLC/Winamp/iTunes, and `GET /api/tune-in` for every station the caller may see (plus `?format=m3u` for the whole lineup). Tune-in links are rendered on `/s/<slug>`, `/stations`, the dashboard cards, the station page and the admin table |
@@ -574,11 +615,11 @@ same checker as JSON: `{ available, hasAdmin, admins, users }`.
 | Licence keys | **Admin → Licence** (`/admin/license`) — a host issues keys (label, plan, seats, expiry), revokes or restores them, deletes them, and redeems one *for* a customer who cannot get in themselves; the **Accounts** table lists every customer with whether the gate would let it in, in the same sentence the customer is shown. A customer redeems theirs on `/activate`. Until an account has one it cannot use the panel at all (every `/dashboard` page redirects, every station operation answers 402); admins are never gated, listeners never are, and a station already on air keeps broadcasting. See [Licence keys](#licence-keys) |
 | Public API & keys | `/dashboard/api` — the account's own API console: the URL to call (custom or the panel's own), keys shown once with scopes, and every call the API answers — each one tryable from the browser with your key, next to a ready-made snippet. Read it with `Authorization: Bearer lsi_…` or `?api_key=`; see [The public API](#the-public-api) |
 | Mobile push (listener app) | `/api/v1/push/*`, the **Mobile push** section of `/dashboard/api` and the **Push** tab of every station's own dashboard (`/dashboard/stations/<id>/push`, its devices, its sends, its announcements) — the listener app registers each install with the push token its library returned, subscribes it to the notifications it wants (station went live, show reminder, your request is playing, announcements), and the panel pushes to exactly those devices. `GET /api/v1/push/events` is open so the app can draw its settings screen; everything else needs a session or a key, and sending needs the **`push`** scope. Without credentials every send is still recorded with its targets instead of delivered; see [Mobile push](#mobile-push) |
-| Public engine status page | `http://<host>:<port>/` in a browser loads the streaming server's own status page — both Icecast builds get a generated live page (now playing, listeners, peak, bitrate, format, tune-in link, refreshed every 5s by reading the server's `/status-json.xsl`), Shoutcast DNAS serves its built-in page. No extra port, no panel session needed |
-| AutoDJ controls | Start / Stop / Restart AutoDJ on every station card, station page and Admin → Stations (`POST /api/stations/<id>/autodj` with `{action}`). **New station asks first what you are building** — an *Audio station* or a *Live video station* — and then shows that product's own fields: a radio gets the streaming server it runs on, a video station gets the one ingest it always uses (MediaMTX, stated rather than offered). For a radio the **Audio engine** is Icecast 2, **Icecast KH** (Karl Heyes' fork — a different binary, `/opt/icecast-kh/bin/icecast`, with Icecast 2's config and status pages), Shoutcast DNAS 2, or the legacy **Shoutcast DNAS 1.9.8 (Classic)**, which needs its own binary at `/opt/shoutcast1/sc_serv` (32-bit libc) — plus **listen slots**, **AutoDJ bitrate** (32–320 kbps, fed to Liquidsoap), **HD sound** (pins the encode to 320 kbps / 48 kHz stereo — it sits next to Mount point and overrides the bitrate while it is on), a **Disk allocation** for that station's media library (1 GB – 50 GB, or *Server default*) and whether **AutoDJ is armed** (yes/no). Disk allocation and HD are both editable later on the station's **Settings** tab |
+| Public engine status page | `http://<host>:<port>/` in a browser loads the streaming server's own status page — the Icecast-family builds (Icecast 2, Icecast KH and RSAS) get a generated live page (now playing, listeners, peak, bitrate, format, tune-in link, refreshed every 5s by reading the server's `/status-json.xsl`), Shoutcast DNAS serves its built-in page. No extra port, no panel session needed |
+| AutoDJ controls | Start / Stop / Restart AutoDJ on every station card, station page and Admin → Stations (`POST /api/stations/<id>/autodj` with `{action}`). **New station asks first what you are building** — an *Audio station* or a *Live video station* — and then shows that product's own fields: a radio gets the streaming server it runs on, a video station gets its **Video engine** choice — **MediaMTX**, **SRS**, **Red5 Free**, **NGINX RTMP** or optional **Red5 Pro** with a licensed archive — stored in the same `stations.engine` column as a radio's server. For a radio the **Audio engine** is Icecast 2, **Icecast KH** (Karl Heyes' fork — a different binary, `/opt/icecast-kh/bin/icecast`, with Icecast 2's config and status pages), **Rocket Streaming Audio Server (RSAS)** (Rocket Broadcaster's Icecast-compatible build at `/opt/rsas/rsas`), **HLS (HTTP Live Streaming)** (an Icecast origin packaged into six-second AAC segments by ffmpeg and served through the panel's HTTPS proxy), Shoutcast DNAS 2, or the legacy **Shoutcast DNAS 1.9.8 (Classic)**, which needs its own binary at `/opt/shoutcast1/sc_serv` (32-bit libc) — plus **listen slots**, **AutoDJ bitrate** (32–320 kbps, fed to Liquidsoap), **HD sound** (pins the encode to 320 kbps / 48 kHz stereo — it sits next to Mount point and overrides the bitrate while it is on), a **Disk allocation** for that station's media library (1 GB – 50 GB, or *Server default*) and whether **AutoDJ is armed** (yes/no). Disk allocation and HD are both editable later on the station's **Settings** tab |
 | Changeable backgrounds | Admin → Server settings sets a background for the whole app (presets, custom CSS gradient or image URL + dim overlay); Admin → Landing page sets a separate one for `/` and `/features` (`app_background` + `landing_content.background` settings); Station owners pick from a rich gallery of 16 DJ & radio studio backgrounds per station under Landing page & branding (`/s/[slug]`) |
 | Admin debug console | `/admin/debug` — runtime/scheduler state, DB counts, storage use, environment key names (never values), per-station engine log tails & manual reconcile |
-| Theme engine | 8 presets, any accent colour, a corner-radius scale and contrast-checked derived tints — open the floating control at the bottom-right; Admin → Server settings → Theme sets the install default; each station picks its own preset for its public pages under Landing page & branding |
+| Theme engine | 13 presets, any accent colour, a corner-radius scale and contrast-checked derived tints — open the floating control at the bottom-right; Admin → Server settings → Theme sets the install default; each station picks its own preset for its public pages under Landing page & branding |
 
 ### Themes
 
@@ -589,7 +630,11 @@ console, auth pages and public station pages all follow the same palette.
 Open the floating control in the bottom-right corner to try it:
 
 - **Presets** — Ember Dark (default) and Ember Light, plus Midnight (navy), Carbon
-  (graphite + cyan), Forest, Sunset, Paper (light), and High Contrast.
+  (graphite + cyan), Forest, Sunset, Ocean (deep sea + sky), Grape (violet), Terminal
+  (phosphor green, square), Paper (light), Slate (light, cool blue), Sand (light, teal),
+  and High Contrast. Every preset carries its own surfaces and accent, so a new one is
+  a data entry in `src/lib/themes.ts`; `npx tsx scripts/verify-themes.ts` checks each
+  one resolves every variable and keeps body, muted and accent text readable.
 - **Accent** — pick any colour. The whole ember ramp is *derived* from it, and the
   engine enforces two contrast guarantees by construction: the primary accent is
   darkened until white button labels pass WCAG AA (4.5:1), and the tint used for
@@ -874,12 +919,25 @@ Skip advances AutoDJ, while opt-in silence recovery disconnects the silent DJ so
 library can take over. Backup streaming is availability-based, not volume-based: a stream
 that remains connected but silent triggers monitoring/recovery rather than automatic remote failover.
 
+**Transcript search:** a station's public `/s/<slug>/episodes` page searches every finished
+transcript, not just episode titles — every word of the query must appear in the episode, a title
+match outranks a passing mention, and each hit shows the passage around the match and links to that
+episode's anchor. The route (`/api/stations/<id>/transcripts?q=`) reads the same rows the page
+already publishes, so it exposes no new text, file path or audio, and it only searches rows that
+have a transcript. `src/lib/transcript-search.ts` holds the matching and excerpt rules;
+`npx tsx scripts/verify-transcript-search.ts` checks them.
+
 **Safety and resource limits:** MP3 edits use ffmpeg stream-copy, preserve compressed audio,
 verify written tags and atomically replace the file. Embedded edits affect the next open, not
 a currently playing decoder. Covers are PNG/JPEG up to 2 MB. Favorites are account-scoped
 and capped at 500. Priority queue admission is capped at 50 through the controls. Two consecutive
 bad audio samples create one silence event/owner notification per transition, avoiding a notification
 on every tick. Monitoring is off by default and requires ffmpeg; opt-in recovery can interrupt a DJ.
+A requested recovery that cannot reach the AutoDJ's control socket — the usual case with AutoDJ
+stopped, where there is no harbor to skip — is recorded once as a `silence_recovery_failed` health
+event naming AutoDJ as the reason, rather than surfacing as a scheduler error every minute. The alarm
+state machine is pure (`src/lib/silence-alarm.ts`); `npx tsx scripts/verify-silence.ts` checks it,
+the handover guard and the two switches on the station's tools page.
 Metadata staleness is a duration-overrun heuristic, not proof of bad encoder metadata.
 
 **External delivery:** existing Knock workflows deliver `show_reminder` and `silence_alert`
@@ -898,6 +956,101 @@ Requires PostgreSQL, ffmpeg, Liquidsoap 2.x, a managed preview and Chromium
 (`npx playwright install chromium`). Set `RADIO_BROWSER_ORIGIN` to the managed preview URL
 if Next's allowed development origins exclude localhost; `RADIO_TEST_ORIGIN` defaults to
 `http://127.0.0.1:3000` for API requests. No live station is restarted by the test.
+
+### Listener shoutbox
+
+A moderated text box on the station's public page, using the `chat_messages`
+table the panel has carried since 0007 (its original live chat was removed). It
+is **off until the owner switches it on**, and when switched on it is
+**pre-moderated** by default — turning a box on must not publish the first thing
+someone types at 3 a.m.
+
+| Where | What it does |
+| --- | --- |
+| Station page (`/s/<slug>`) | The box: last 60 visible shouts, a poll every 20 seconds, a 280-character one-line form, and the name field only for a signed-out visitor (a signed-in listener posts under their account name) |
+| Station → **Fans** (owner) | The switches — show the box, read every shout first, slow mode, the name the station posts under — and the queue of shouts waiting for approval, with approve, hide and delete |
+| Public page (owner/admin) | Pin, unpin and hide a visible shout in place, because a bad shout is noticed while listening, not in the dashboard |
+
+**Moderation states.** `status` is the only state a read looks at: `pending`
+(pre-moderated, waiting), `visible`, `hidden` (a moderator's soft hide) and
+`deleted` (removed from the page, row kept for the record). Transitions are
+checked: a deleted shout cannot be approved back, and pinning only applies to a
+visible shout — pin is a publish action, so it must never release something that
+was waiting. The old `hidden` boolean and the room columns from the removed live
+chat are dropped by the migration (after carrying a hidden message's decision
+forward), because nothing has read them since.
+
+**Abuse.** A shout goes through the same `guardAbuse` path as song requests,
+with the slow mode as its window (one shout per visitor per window) and the same
+visitor hash — so changing the name field does not reset the limit. No IP address
+is stored; the hash is not reversible to one. The response never echoes a hidden
+shout back to its author: a pending shout is reported as *waiting*, not painted
+into the list.
+
+**Endpoints.** `GET/POST /api/stations/<id>/chat` (public),
+`GET/POST /api/stations/<id>/chat/moderate` and
+`PUT /api/stations/<id>/chat/settings` (owner or admin only). The dashboard card
+is hidden from a DJ who merely runs a show; the API checks the role again.
+
+`npx tsx scripts/verify-shoutbox.ts` checks the rules, the moderation states and
+the wiring. Migration `drizzle/0045_shoutbox.sql` adds them and applies at boot.
+
+### Per-station engine caps
+
+Every station's Liquidsoap, stream server, HLS packager, simulcast relay and
+video bridge runs on the same host, so one run-away encoder used to be able to
+take the memory of the box and every other station with it. Each spawn now lands
+in a cgroup of its own (`src/lib/engine-limits.ts`): `memory.max`, `cpu.max` and
+`pids.max` per station, applied just after `spawn`, with the child's own children
+inheriting the cap.
+
+| Kind | Memory | CPU | PIDs |
+| --- | --- | --- | --- |
+| `liquidsoap` (AutoDJ) | 384 MB | 1 core | 128 |
+| `icecast` (Icecast/RSAS/DNAS) | 192 MB | ½ core | 64 |
+| `hls` (packager loop) | 256 MB | 1 core | 64 |
+| `video` (video bridge) | 768 MB | 2 cores | 128 |
+| `ffmpeg` (test signal, relay) | 256 MB | 1 core | 64 |
+| `browser` (Studio go-live) | 512 MB | 1 core | 128 |
+
+`ENGINE_MEMORY_MB`, `ENGINE_CPU_PERCENT` and `ENGINE_PIDS` override every kind
+(clamped into a band, so a typo of `0` is 32 MB, never "unlimited"). The cap
+follows the station through a stream-key rotation because the video bridge's key
+is the stream key, not the station id.
+
+**Delegation is proved, not assumed.** Before a cgroup is used at all, the panel
+enables the controllers on its delegated subtree, creates a throwaway child,
+writes each limit**and reads it back**, then removes it. A cgroup that cannot be
+proved is not used: the engine starts uncapped and the reason is written into its
+own log. That matters because the failure it replaces was silent — a process in a
+cgroup whose limits said `max` *looks* capped in `ps` and is not. The kernel's
+"no internal processes" rule is handled too: when the panel's own processes are
+in the way it moves **only its own** process tree into a leaf child and retries,
+and a candidate holding another service's processes (such as `/system.slice`) is
+left alone and reported unusable.
+
+| | |
+| --- | --- |
+| Unit | `Delegate=yes`, plus `DelegateSubgroup=panel` on systemd 254+ (the installer detects the version; older units get the panel's own evacuation instead) |
+| Proof | child cgroup created, `memory.max`/`cpu.max`/`pids.max` written and read back, then removed |
+| Placement | after `spawn`, the pid is written to `cgroup.procs` and verified against `/proc/<pid>/cgroup` |
+
+**The runtime diagnostic.** *Station → Health → Engine resource caps* reads the
+kernel's answer for that station: which cgroup each engine pid is actually in, and
+what the limit files there read back as. It reports `enforced`, `partly enforced`,
+`not enforced`, `no engine running` or `host cannot cap` — the last with the
+delegation reason, never as a green card. `npm run check:caps` prints the same
+report for every station on the host and exits non-zero when any engine is
+outside its cap (`npm run check:caps -- --json` for tooling). Run it after
+installing or upgrading, and again after changing the unit.
+
+One process is deliberately not capped per station: the shared video ingest
+(MediaMTX/SRS/Red5/NGINX), because it serves every station on the host rather
+than one. `npx tsx scripts/verify-engine-caps.ts` checks the numbers, the
+delegation gate (a plain directory with writable files must be **rejected**, which
+is what the old stand-in test could not prove), the diagnostic's verdicts, and
+that every station spawn goes through the wrapper. Enforcement on a real systemd
+host is only proven by the diagnostic above, which is why it exists.
 
 ### Reading it off the file
 
@@ -977,8 +1130,9 @@ disagree with the panel's own player.
 | Link | URL |
 | --- | --- |
 | HTTPS stream (works in any browser, any origin) | `/api/stations/<id>/stream` |
-| Direct engine stream | `http://<host>:<port><mount>` (Icecast) · `http://<host>:<port>/` (Shoutcast) |
-| Direct TLS stream | `https://<host>:<port+10000><mount>` (Icecast KH: `https://<host>:<port><mount>`, the station port itself) — only offered when the listener really answers |
+| HLS audio (works in Safari natively, hls.js elsewhere) | `/api/stations/<id>/hls?file=index.m3u8` — a multivariant master; each rendition is `<kbps>/index.m3u8`, and a player switches on its own |
+| Direct engine stream | `http://<host>:<port><mount>` (Icecast 2, Icecast KH and RSAS) · `http://<host>:<port>/` (Shoutcast) |
+| Direct TLS stream | `https://<host>:<port+10000><mount>` (Icecast 2 and RSAS; Icecast KH: `https://<host>:<port><mount>`, the station port itself) — only offered when the listener really answers |
 | Engine status page | `http://<host>:<port>/` |
 | Playlist (`.m3u`) | `/api/stations/<id>/tune-in?format=m3u` |
 | Embed | `/embed/<id>` (iframe snippet) |
@@ -1282,6 +1436,15 @@ guessing the URL.
 | Storage | `station_sites` (one row per station) + `station_site_pages` (ordered, unique slug per station) |
 | Endpoints | `GET` / `PUT` / `DELETE` `/api/stations/<id>/site` — the whole document in one save |
 
+**Templates.** The editor opens with ten ready-made sites — club night, weekly radio show, producer /
+live sets, weddings and events, lo-fi, drum & bass, talk and podcast, community radio, vinyl only and
+festivals. Picking one fills the headline, intro, bio, styles, links and pages; it never touches the
+publish switch, the contact email or the automatic sections, because those are the station's
+settings rather than the template's. Nothing is stored until **Save website**, and choosing a
+template over existing copy asks first. The library lives in `src/lib/site-templates.ts` (client-safe,
+type-only imports), and `npx tsx scripts/verify-site-templates.ts` runs every template through the
+same parsers the save path uses.
+
 **Automatic sections.** Two sections are read live from the station instead of being written:
 the **upcoming schedule** (its `shows`) and the **latest episodes** (its `recordings`). They are on
 by default — a site published today gains them without the owner touching anything — and each one
@@ -1529,24 +1692,67 @@ npx tsx scripts/verify-hype.ts   # 96 checks → ALL CHECKS PASSED
 
 ### Live video
 
-Create a station as a **Live video station** (New station asks for the kind first) and the
-panel manages a MediaMTX instance for it (`/var/lib/letsstreamit/stations/ingress/mediamtx.yml`,
-regenerated whenever your video stations change). MediaMTX is the station's engine, stored as
-such (`stations.engine = 'mediamtx'`; `drizzle/0034_video_engine.sql` brings the stations
-created before the picker existed in line), and it appears in the admin dashboard's
-**Streaming engines** card with its ingest state and live viewer counts. A video station
-has no Icecast mount, no AutoDJ encode and no bitrate ladder — those fields are absent
-rather than disabled.
+Create a station as a **Live video station** (New station asks for the kind first) and pick
+its **Video engine**: **MediaMTX**, **[SRS](https://ossrs.io/lts/en-us/)** (the Simple
+Realtime Server), **[Red5 Free](https://www.red5.net/red5-media-server/)** (the
+open-source Red5 server, bridged to HLS with ffmpeg),
+**[NGINX RTMP](https://docs.nginx.com/nginx/admin-guide/dynamic-modules/rtmp/)** or,
+when you supply a licensed archive, **[Red5 Pro](https://www.red5.net/)**. The choice is stored in
+`stations.engine`, and the engines can run side by side, each on its own RTMP port and HLS
+loopback port. MediaMTX's YAML is regenerated when its video stations change
+(`/var/lib/letsstreamit/stations/ingress/mediamtx.yml`); SRS's config is static and its
+`on_publish` hook checks each stream key against the panel's database, so adding or
+rotating a station needs no SRS restart. Red5 Free is installed from the official
+open-source Red5 Server release at `/opt/red5` (`RED5_FREE_HOME`), accepts RTMP on
+`1939` (`RED5_FREE_RTMP_PORT`) and is RTMP-only; the panel starts one ffmpeg bridge
+per station, writes HLS under its runtime directory and serves it through the same
+proxy. Red5 Pro is optional and is a licensed Java distribution: the panel pointedly
+does not download it, but when you install a licensed archive at `RED5_HOME`
+(`/usr/local/red5pro` by default) it enables Red5's round-trip validator, puts RTMP
+on `1937`, and proxies Red5's HLS from loopback. NGINX RTMP is a separate nginx instance
+using the RTMP and HLS modules, with RTMP on `1938` (`NGINX_RTMP_PORT`) and HLS on
+loopback `8089` (`NGINX_HLS_PORT`). All five
+appear in the admin dashboard's **Streaming engines** card with their own ingest state;
+live viewer counts come from the engine where it exposes them, and nginx reports live
+state from its HLS manifest. A video station has no Icecast mount, no AutoDJ encode and
+no bitrate ladder — those fields are absent rather than disabled.
 
-- **DJ ingest (OBS):** Server `rtmp://<server>:1935`, Stream key = the station's key. The
-  key *is* the MediaMTX path and is the only thing that grants publish rights, so a leaked
-  key is fixed with one click (**Rotate stream key**).
+- **DJ ingest (OBS):** MediaMTX server `rtmp://<server>:1935`, SRS server
+  `rtmp://<server>:1936/live`, Red5 Pro server `rtmp://<server>:1937/live?...` (the station
+  page prints Red5's simple-auth username/password on that URL), Red5 Free server
+  `rtmp://<server>:1939/live`, NGINX RTMP server `rtmp://<server>:1938/live`; Stream
+  key = the station's `lss-…` path. The key *is* the
+  publish path and the only thing that grants publish rights, so a leaked key is fixed with
+  one click (**Rotate stream key**).
 - **Viewers:** HLS is proxied through `/api/stations/<id>/video`, so playback is same-origin
-  HTTPS behind your existing domain/proxy — no extra public port for watching.
-- **Ports:** only RTMP `1935` (configurable with `VIDEO_RTMP_PORT`) is opened publicly;
-  HLS output and the control API stay on loopback.
+  HTTPS behind your existing domain/proxy — no extra public port for watching. SRS's,
+  Red5 Pro's, Red5 Free's (ffmpeg bridge) and nginx's manifests are served through the same
+  `index.m3u8` URL as MediaMTX's.
+- **SRT:** MediaMTX also answers SRT on one UDP port (`8890`, `VIDEO_SRT_PORT`) beside its RTMP listener, at the same stream paths. SRT retransmits lost packets, so a DJ on a domestic or mobile uplink keeps their picture where RTMP freezes. OBS takes the whole URL — `srt://<host>:8890?streamid=publish:<station key>` — in its Server field with the stream key left empty; `install.sh` and the panel's firewall pass open that port as UDP, which is the only transport it uses. The other ingests publish over RTMP alone.
+- **Ports:** RTMP `1935` for MediaMTX (`VIDEO_RTMP_PORT`), `1936` for SRS
+  (`SRS_RTMP_PORT`), `1937` for Red5 Pro (`RED5_RTMP_PORT`), `1939` for Red5 Free
+  (`RED5_FREE_RTMP_PORT`) and `1938` for NGINX RTMP (`NGINX_RTMP_PORT`) are opened
+  publicly; each engine's HLS output and control API stay on loopback.
+- **Red5 Free limitation:** the open-source server has no publish authentication and no
+  HLS output. The panel serves only a current station's bridge, but a leaked stream key
+  can still be used to publish to Red5; rotate it if that happens.
+  The ffmpeg bridge adds a few seconds of startup delay and writes HLS on the panel's
+  runtime volume.
+- **Red5 Pro licence:** Red5 Pro needs Java 21 and a valid `LICENSE.KEY`. The installer
+  adds Java 21, and the panel launches both Red5 engines with a 21 JRE even when the
+  host's `JAVA_HOME` still points at Java 17; set `RED5_JAVA_HOME` if the 21 JRE lives
+  somewhere the panel does not look. Run the installer with
+  `RED5_ARCHIVE_URL=<your red5.net zip>` — a URL or a local path such as
+  `/root/red5pro.zip` — to unpack it into `/usr/local/red5pro`. On
+  `sh install.sh update` that repairs an incomplete tree. You can also install it
+  yourself and point `RED5_HOME` at it. The installer never invents a licence or
+  downloads the commercial archive.
+- **NGINX RTMP:** the installer installs the distribution's RTMP module (`libnginx-mod-rtmp`
+  or `nginx-mod-rtmp`) when available; Nginx Plus or a hand-built module can be named with
+  `NGINX_RTMP_MODULE`. The panel runs a dedicated nginx instance on its own config, so the
+  host's port-80 nginx is untouched.
 - **Test signal:** the station page can publish an ffmpeg-generated test pattern to your
-  station, which proves ingest → HLS → player without a camera.
+  station's chosen ingest, which proves ingest → HLS → player without a camera.
 
 ### Muses Radio Player
 
@@ -1796,6 +2002,39 @@ behind it. The Upcoming queue card then lists all of them.
 Both options survive a station **transfer** (`RotationConfig` in `src/lib/transfer-shared.ts`), so
 a rule does not quietly gain a daypart — or lose "play it all" — on its way to another panel.
 
+**Spots and live shows.** A due spot is only counted when the AutoDJ is the source listeners
+hear. The engine's own track callback writes the file it is playing to `nowplaying.txt` (empty
+while a live DJ owns the harbour), and the rotation writer gates on that: with a show on air a due
+spot is held — no queue entry, no `spot_plays` row, no `plays` increment, no `last_played_at` — and
+the next tick reconsiders it, so it airs and is counted once the show ends. Before this, a spot
+was counted the moment it was queued: a three-hour show was billed for an airing every interval,
+and `last_played_at` moved forward far enough to suppress the airing that really did happen after
+the show. `spots.live_policy` (default `'wait'`) is the owner's choice: `'wait'` holds; `'skip'`
+gives that interval to the show (the interval is marked spent, so nothing bursts out when the DJ
+leaves); `'break'` means cutting the spot in *during* the show, which needs the AutoDJ source to be
+able to pre-empt the live harbour input — until that source-tree change lands, `break` holds
+exactly like `'wait'` rather than queueing a spot that would air later with no proof-of-play row.
+The spots form offers only `'wait'` and `'skip'` for now, and a posted `'break'` is stored as
+`'wait'` (`livePolicyChoice`), so a spot cannot be saved in a mode the engine does not implement;
+its list shows each spot's setting next to the interval. The gate is read when a spot is *queued*,
+which is also when the play is counted; a show that starts while that spot is still working its way
+to the front of the queue (spots are planned roughly twenty tracks ahead) is not seen by it. The
+spot still airs after the show, so the count matches the play, but its timestamp is the queue
+entry's rather than the airing's — settling that needs an engine-reported play, the same
+source-tree change `'break'` waits for. Queueing and counting happen only after an atomic claim
+on the spot (`claimSpot`: one conditional `UPDATE … WHERE last_played_at <= now − interval
+RETURNING id`), so two overlapping rotations — the periodic tick and a playlist rebuild — cannot
+both queue and count the same spot; the loser's UPDATE matches no row and it does nothing that
+tick. Rotations are also serialised per station (`serialiseByStation`, `src/lib/station-lock.ts`),
+because the queue is built in memory and saved in one write: without that, an overlapping rebuild
+could save over the file after a tick had queued and counted a spot, leaving the play row with no
+entry to air.
+`npx tsx scripts/verify-spot-live.ts` checks the three decisions and that only an airing writes a
+row. Since a held spot leaves no trace of its own, the Rotation tab says so while it happens: a
+badge and a sentence above the spot list name the spot that is due, the cause (`live show on air`
+or `AutoDJ not running`) and what comes next, from the same `playingFile()`/`nextDueSpot()`/
+`live_policy` signals the writer used (`spotLiveStatus` in `src/lib/spot-live-status.ts`).
+
 **Rescan on the Playlists tab.** A playlist holds ids from a library that can move underneath it
 (files arriving over FTP, files removed outside the panel). **Rescan** on a playlist card:
 re-reads the media folder and reconciles the library with disk (importing what appeared, dropping
@@ -1819,12 +2058,13 @@ rather than a first-run default:
 
 - **Off by default.** Switch it on under **Admin → Server settings → FTP uploads**;
   until then nothing listens at all.
-- **Loopback by default** — `127.0.0.1:2121`. To serve other machines, set
-  `FTP_BIND` to the address those clients use (`0.0.0.0`, or a specific LAN/public
-  IP) and open that port. Passive listeners bind the same address and default to
-  `21100–21110` — open those too, and set `FTP_PASV_HOST` behind NAT.
-- **Credentials only cross TLS.** The login is your LetsStreamIt account email +
-  password, and the server *refuses a password on an unencrypted channel*: connect
+- **All interfaces by default** — `0.0.0.0:2121`. Clients connect to the server's
+  public IP or domain; set `FTP_BIND=127.0.0.1` to keep the listener on the server
+  itself. Passive listeners bind the same address and default to `21100–21110` —
+  open those too. PASV replies use `FTP_PASV_HOST`, then the `public_ip` setting,
+  then the interface the client reached, so NAT hosts should set one of the first two.
+- **Credentials only cross TLS.** The login username is your LetsStreamIt account
+  email; the password is your panel password, and the server *refuses a password on an unencrypted channel*: connect
   with **explicit FTPS** (FileZilla → Encryption → *Require explicit FTP over TLS*,
   or `curl -k --ssl-reqd ftp://…`). The certificate is the panel's own — the
   self-signed pair it generates until you issue a Let's Encrypt one in
@@ -1851,9 +2091,9 @@ rather than a first-run default:
 - **Front end (dashboard, landing pages, embeds, stream proxy):** TLS is terminated
   at the edge by the platform/Cloudflare — everything under `https://` works with
   secure cookies out of the box.
-- **Icecast direct listeners:** the app generates a self-signed certificate on first
-  start (`<data>/stations/certs/`) and adds an **HTTPS listener on port+10000**
-  (e.g. `8000 → 18000`). **Icecast KH needs no second port:** it looks at the first
+- **Icecast-family direct listeners:** the app generates a self-signed certificate on
+  first start (`<data>/stations/certs/`) and adds an **HTTPS listener on port+10000**
+  for Icecast 2 and RSAS (e.g. `8000 → 18000`). **Icecast KH needs no second port:** it looks at the first
   bytes of every connection and upgrades the TLS ones, so once the config names a
   certificate its station port answers `https://` as well as `http://`. Provide your own cert with `ICECAST_TLS_CERT` /
   `ICECAST_TLS_KEY`, or put Cloudflare in front (below) for publicly trusted certs.
@@ -2003,15 +2243,15 @@ itself) works in every other arrangement, a proxy or a tunnel included.
   **before** an order is placed, and that the page is told which credentials each authority
   actually has (48 checks, needs a running panel).
 - **Public engine status page:** every station serves a status page on its own port —
-  `http://<host>:<port>/` (Icecast 2 also on `https://<host>:<port+10000>/`; Icecast KH
-  on `https://<host>:<port>/`, since it serves both on the one port),
+  `http://<host>:<port>/` (Icecast 2 and RSAS also on `https://<host>:<port+10000>/`;
+  Icecast KH on `https://<host>:<port>/`, since it serves both on the one port),
   where Icecast serves a generated page from the webroot the panel owns (`<data>/web/`,
-  which keeps the package's `status.xsl` / `status-json.xsl` / admin templates working)
-  and Shoutcast serves its built-in DNAS page.
+  which keeps the package's `status.xsl` / `status-json.xsl` / admin templates working),
+  RSAS serves its own page from `/opt/rsas/webroot` and Shoutcast its built-in DNAS page.
 - **Icecast KH** is the same product as Icecast 2 in nearly every way this panel cares
   about — one XML config, the same source protocol, the same `/status-json.xsl` — so it
   is a choice of binary, not a second code path: `isIcecast` in `src/lib/engines.ts`
-  covers both, and only `BIN["icecast-kh"]` (`/opt/icecast-kh/bin/icecast`,
+  covers Icecast 2 and KH (RSAS below), and only `BIN["icecast-kh"]` (`/opt/icecast-kh/bin/icecast`,
   `ICECAST_KH_BIN` overrides it) tells them apart. Two differences live in the config
   writer and are the reason the two engines cannot share one document verbatim: KH has
   no per-socket `<ssl>` (it upgrades the TLS handshake on the station port, so
@@ -2022,6 +2262,16 @@ itself) works in every other arrangement, a proxy or a tunnel included.
   `icecast2` package into the webroot it owns; an install without those two files gets a
   warning in the server log, because now-playing and listener counts come from that
   endpoint on every Icecast station.
+- **RSAS** is Rocket Broadcaster's Icecast-compatible server, so it is a member of the
+  same family (`isIcecast` in `src/lib/engines.ts`) with its own binary
+  (`/opt/rsas/rsas`, `RSAS_BIN` overrides it) and a config writer of its own: RSAS
+  writes logs under `<paths><logdir>`, takes `<tls>1</tls>` on a second listen-socket
+  with separate certificate/private-key paths, and does not understand Icecast's
+  `<http-headers>`, `<security>` or `<fileserve>` nodes. Its config enables the
+  Icecast status-page emulation so `/status-json.xsl` works, and installs the official
+  x86_64 release with its `templates` beside `webroot` so the public status page
+  renders too. RSAS's free edition has a 100-listener ceiling; the panel's own station
+  cap still applies underneath it.
 
   Being the only engine the installer compiles, it is also the only one whose install can
   fail without saying so: the eight development packages it needs are now installed **one
@@ -2036,6 +2286,43 @@ itself) works in every other arrangement, a proxy or a tunnel included.
   the engine either way, `Icecast KH : /opt/icecast-kh/bin/icecast` or `Icecast KH : not
   available — build failed (log: …)`, rather than leaving its absence to be inferred from
   a missing line.
+- **HLS audio** is a delivery mode rather than another source protocol: the station
+  still publishes to a private Icecast origin (so AutoDJ, BUTT/Mixxx and the browser
+  source keep working), and ffmpeg reads that mount into MPEG-TS/AAC segments under
+  the station's runtime directory. The panel serves the manifest and segments at
+  `/api/stations/<id>/hls?file=index.m3u8` and rewrites its relative URIs, so a Safari
+  `<audio>` element plays natively and every other browser uses hls.js — no extra
+  listener port and no mixed content. The playlist keeps a six-segment window. HLS
+  consumers do not appear in Icecast's listener count (the packager itself is the one
+  origin listener), so the panel reports HLS listener counts as unknown and the
+  station's listener cap applies to the origin mount, not to HLS viewers. ffmpeg is
+  installed by `install.sh`; `FFMPEG_BIN` points at another
+  build.
+- **HLS audio renditions.** A station's `ladder` (the same column the Icecast side
+  uses for its extra mounts) is what HLS packages: each bitrate it names becomes its
+  own AAC rendition under `<kbps>/`, and `index.m3u8` is a multivariant master naming
+  them all. hls.js and Safari read `#EXT-X-STREAM-INF` and switch on their own, so a
+  phone on mobile data drops to the small rendition instead of buffering. A rendition
+  above the station's own bitrate is refused rather than upscaled, and a station with
+  no ladder keeps the single rendition it had before. `src/lib/hls-ladder.ts` holds
+  the rules; `npx tsx scripts/verify-hls-ladder.ts` checks them.
+- **Listener-hours and transfer.** The scheduler's one-minute listener sample is
+  integrated into a daily row per station (`station_usage`): listener-seconds, an
+  estimated byte count from the station's bitrate, and the day's peak. The station's
+  Analytics tab shows the 30-day totals and exports them as CSV at
+  `/api/stations/<id>/usage?format=csv` (owner/admin only). Transfer is an estimate —
+  a video station counts its listening time but claims no bytes, because its ingest
+  does not report a bitrate. `npx tsx scripts/verify-usage.ts` pins the arithmetic.
+- **Timed metadata in HLS manifests.** The panel injects an `#EXT-X-DATERANGE`
+  marker (`CLASS="lss-track"`, `START-DATE`, `X-TITLE`, plus `X-ARTIST` and
+  `X-ARTWORK` when known) into every media playlist it serves, so a player that reads
+  client attributes — Safari, a car head unit, Android Auto — shows the track and
+  artist rather than the station name. The tag is added on the way out, so ffmpeg's
+  files on disk are untouched, it is idempotent, and it never goes into a
+  multivariant playlist (a master has no timeline). One now-playing lookup per
+  station is cached for five seconds, so an audience refreshing a manifest every few
+  seconds does not multiply the panel's engine polling. `src/lib/hls-metadata.ts`
+  holds the rules; `npx tsx scripts/verify-hls-metadata.ts` checks them.
 - **Shoutcast DNAS** has no TLS listener support; serve it through the HTTPS stream
   proxy or Cloudflare.
 
@@ -2802,10 +3089,11 @@ store anything, or describe the machine rather than an account:
 | `ADMIN_EMAIL` / `ADMIN_PASSWORD` | optional first-run admin seed |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `EMAIL_FROM` | optional override for the mail transport — host, port, TLS, user, password and From are normally saved on the Admin → Server settings → Email tab; with no host at all, messages are written to the server log |
 | `APP_NAME` | optional — display name used in email subjects, the `{{appName}}` placeholder and the default `From` address (defaults to `LetsStreamIt`) |
-| `FTP_BIND` | address the FTP listeners bind — defaults to `127.0.0.1`; set `0.0.0.0` (or a LAN/public IP) to serve remote clients |
+| `FTP_BIND` | address the FTP listeners bind — defaults to `0.0.0.0` (all interfaces); set `127.0.0.1` to keep it local, or a specific LAN/public IP |
 | `FTP_ALLOW_PLAINTEXT` | `1` accepts FTP login without `AUTH TLS` — plain FTP sends the account password in the clear, so this is off by default |
-| `FTP_PASV_HOST` | public IP advertised in FTP PASV replies (NAT) |
+| `FTP_PASV_HOST` | public IP advertised in FTP PASV replies — falls back to the `public_ip` setting, then the interface the client reached; set it explicitly behind NAT |
 | `MEDIA_QUOTA_MB` | media budget in MB (64 – 1048576) for stations that have **no disk allocation of their own**; overrides the Admin → Server settings value, and a station's own allocation wins over both |
+| `ENGINE_MEMORY_MB`, `ENGINE_CPU_PERCENT`, `ENGINE_PIDS` | per-station engine caps (see [Per-station engine caps](#per-station-engine-caps)); each overrides the kind's default and is clamped into a legal band |
 | `PROVISIONING_API_KEY` | optional — the key the billing-platform modules authenticate with. Overrides the one generated in Admin → Integrations → Billing panels and is never displayed; with neither set, `/api/provisioning` refuses every request and says so |
 | `ICECAST_TLS_CERT` / `ICECAST_TLS_KEY` | cert files for Icecast HTTPS listeners |
 | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ZONE_ID` | optional — Cloudflare zone status, the proxy controls in admin and the DNS-01 challenge. Normally saved in Admin → Integrations → Cloudflare instead; a variable here wins over it. Token scopes: Zone → DNS → Edit, Zone → Zone Settings → Edit/Read |

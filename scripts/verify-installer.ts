@@ -1,0 +1,850 @@
+#!/usr/bin/env tsx
+/**
+ * Installer · the build toolchain before `next build`.
+ *
+ * An update runs with NODE_ENV=production, so its plain `npm install` omits
+ * devDependencies. 1.1.2's `prebuild` runs `tsx scripts/build-source-archive.ts`,
+ * and `build_app` must notice the missing toolchain and run
+ * `npm install --include=dev` before building. Without that guard a healthy
+ * update dies with `sh: 1: tsx: not found` — the regression this file pins.
+ *
+ * The check lifts `build_app` out of public/install.sh and runs it against a
+ * fake `npm`, so both branches are executed rather than grepped for.
+ *
+ *   npx tsx scripts/verify-installer.ts
+ */
+import { createHash } from "node:crypto";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { execFileSync } from "node:child_process";
+
+let checks = 0;
+let failures = 0;
+
+function check(name: string, ok: boolean, detail?: unknown): void {
+  checks += 1;
+  if (ok) console.log(`  PASS  ${name}`);
+  else {
+    failures += 1;
+    console.log(`  FAIL  ${name}${detail === undefined ? "" : `  ${JSON.stringify(detail)}`}`);
+  }
+}
+
+function section(title: string): void {
+  console.log(`\n${title}`);
+}
+
+const root = process.cwd();
+const installer = fs.readFileSync(path.join(root, "public", "install.sh"), "utf8");
+const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")) as {
+  scripts?: Record<string, string>;
+  version?: string;
+};
+
+section("Installer · static contract");
+
+// Production installs run with `--omit=dev`, so `tsx` is not there: a prebuild that
+// calls it fails the whole build. The wrapper keeps tsx when it exists and falls back
+// to the archive that is already checked in.
+check(
+  "prebuild runs without a devDependency, so a production install can build",
+  pkg.scripts?.prebuild === "node scripts/prebuild.mjs" &&
+    fs.existsSync(path.join(root, "scripts", "prebuild.mjs")),
+  pkg.scripts?.prebuild
+);
+
+const buildAppMatch = /^build_app\(\) \{[\s\S]*?^\}/m.exec(installer);
+check("public/install.sh has a build_app() function", Boolean(buildAppMatch));
+if (!buildAppMatch) {
+  console.log(`\n${checks} checks · ${failures + 1} CHECK(S) FAILED`);
+  process.exit(1);
+}
+const buildApp = buildAppMatch[0];
+
+check(
+  "build_app checks for node_modules/tsx, not only the Tailwind plugin",
+  /\[\s*!\s*-d\s+"\$APP_DIR\/node_modules\/tsx"\s*\]/.test(buildApp),
+  buildApp.split("\n").filter((line) => line.includes("node_modules/"))
+);
+check(
+  "and puts the devDependencies back before building",
+  buildApp.includes("install --include=dev") && buildApp.includes("run build")
+);
+check(
+  "RSAS is downloaded into /opt and gets its status templates beside webroot",
+  /install_rsas\(\)/.test(installer) &&
+    installer.includes("rsas-$RSAS_VERSION-linux_amd64.tar.gz") &&
+    installer.includes("$RSAS_HOME/templates") &&
+    installer.includes("$RSAS_HOME/webroot") &&
+    installer.includes("RSAS_BIN") &&
+    /install_rsas\n/.test(installer)
+);
+
+section("Installer · install tracking");
+
+const reportInstall = /^report_install\(\) \{[\s\S]*?^\}/m.exec(installer)?.[0];
+check(
+  "public/install.sh has report_install() and install_id()",
+  Boolean(reportInstall) && /^install_id\(\) \{/m.test(installer)
+);
+check(
+  "a fresh install and an update both report",
+  /^\s*report_install install$/m.test(installer) && /^\s*report_install update$/m.test(installer)
+);
+check(
+  "the report goes to the hosted Convex install ledger and can be overridden",
+  installer.includes("https://trustworthy-chameleon-50.convex.site/install/report") &&
+    installer.includes("INSTALL_REPORT_URL")
+);
+check(
+  "the report carries fingerprint, label, version and public IP",
+  Boolean(
+    reportInstall?.includes('"fingerprint"') &&
+      reportInstall?.includes('"label"') &&
+      reportInstall?.includes('"version"') &&
+      reportInstall?.includes('"ip"') &&
+      !reportInstall?.includes('"installId"') &&
+      !reportInstall?.includes('"serverIp"')
+  )
+);
+check(
+  "one server id is persisted for later updates",
+  /^install_id\(\) \{/m.test(installer) &&
+    installer.includes(".install-id") &&
+    /INSTALL_REPORT:-1/.test(installer) &&
+    /INSTALL_REPORT=0/.test(installer)
+);
+check(
+  "a failed report cannot fail the install",
+  Boolean(reportInstall?.includes("--max-time")) && !/\bdie\b/.test(reportInstall ?? "")
+);
+
+section("Installer · backup install host");
+
+// The GitHub mirror carries the script only, so it is the backup *install* command and
+// never a source host. Pinning the exact address keeps a later edit from quietly
+// pointing operators back at the host this one replaced.
+const GITHUB_INSTALL_URL =
+  "https://raw.githubusercontent.com/uk-mikey/letsstreamit-installer/main/install.sh";
+
+const backupInstallLine = /^BACKUP_INSTALL_URL=.*$/m.exec(installer)?.[0];
+check(
+  "BACKUP_INSTALL_URL is the GitHub mirror",
+  installer.includes(`BACKUP_INSTALL_URL="${GITHUB_INSTALL_URL}"`),
+  backupInstallLine
+);
+const headerCommand = `#   curl -fsSL ${GITHUB_INSTALL_URL} | sudo sh`;
+check(
+  "the header lists that same command as the backup install",
+  installer.includes(headerCommand),
+  installer.split("\n").find((line) => line.startsWith("#   curl -fsSL "))
+);
+const otherHostLines = installer
+  .split("\n")
+  .filter((line) => /^#\s+curl -fsSL \S+\/install\.sh/.test(line))
+  .filter((line) => !line.includes("https://onair.letsstreamit.com/"));
+check(
+  "the header offers exactly one non-primary install address",
+  otherHostLines.length === 1 && otherHostLines[0] === headerCommand,
+  otherHostLines
+);
+const bannerHost = /^.*backup host:.*$/m.exec(installer)?.[0] ?? "";
+check(
+  "the summary banner prints BACKUP_INSTALL_URL, so operators see that host",
+  bannerHost.includes("$BACKUP_INSTALL_URL"),
+  bannerHost
+);
+// The same mirror is the backup *update* command: an operator whose server already
+// runs the panel needs that line, not the install one.
+check(
+  "and prints it as the backup update command, not only as an install",
+  /backup host:.*\| sudo sh -s -- update/.test(installer),
+  bannerHost
+);
+check(
+  "the replaced host is no longer offered as an install address",
+  !installer.includes("letsstreamit.com/install.sh"),
+  installer.match(/^.*freebuff\.app\/install\.sh.*$/gm)
+);
+
+section("Installer · no install path fetches a build older than the release the script ships");
+
+// The backup source host is a mirror and can lag the primary (it served 1.1.1
+// while the primary served 1.1.4). Updates used to compare the archive only
+// against the installed panel, so a fresh install — nothing installed to
+// compare against — took whatever the mirror served. The guard now also
+// refuses anything below the release the script itself ships. The versions
+// below derive from that constant, so a release bump moves them along. The
+// guard itself is lifted out of install.sh and run against real tarballs.
+const releaseMatch = /^SCRIPT_RELEASE="([^"]+)"$/m.exec(installer);
+const release = releaseMatch?.[1] ?? "";
+check(
+  "the script states the release it ships, matching package.json",
+  release !== "" && release === (pkg.version ?? ""),
+  releaseMatch?.[0] ?? "(no SCRIPT_RELEASE line)"
+);
+
+const atPart = (i: number): number => {
+  const n = Number(release.split(".")[i]);
+  return Number.isFinite(n) ? n : 0;
+};
+const older =
+  atPart(2) > 0
+    ? `${atPart(0)}.${atPart(1)}.${atPart(2) - 1}`
+    : `${atPart(0)}.${Math.max(0, atPart(1) - 1)}.0`;
+const muchOlder = `${atPart(0)}.${Math.max(0, atPart(1) - 1)}.0`;
+const newer = `${atPart(0)}.${atPart(1) + 1}.0`;
+function shellFunction(name: string): string {
+  return new RegExp(`^${name}\\(\\) \\{[\\s\\S]*?^\\}`, "m").exec(installer)?.[0] ?? "";
+}
+
+const downloadSource = shellFunction("download_source");
+check(
+  "both the primary and the backup archive pass the version guard",
+  (downloadSource.match(/check_archive_version/g) ?? []).length === 2,
+  downloadSource.length
+);
+check("the guard names the downgrade it prevents", /must not go backwards/.test(installer));
+check(
+  "the floor refusal names the release the script ships",
+  /ships .* — installs must not go backwards/.test(installer)
+);
+
+const guardDir = fs.mkdtempSync(path.join(os.tmpdir(), "lss-guard-"));
+try {
+  const guardScript = path.join(guardDir, "guard.sh");
+  fs.writeFileSync(
+    guardScript,
+    [
+      "set -eu",
+      `SCRIPT_RELEASE="${release}"`,
+      "info() { :; }",
+      'warn() { printf "WARN %s\\n" "$*" >&2; }',
+      shellFunction("json_string"),
+      shellFunction("first_dotted"),
+      shellFunction("version_newer"),
+      shellFunction("archive_version"),
+      shellFunction("check_archive_version"),
+      'check_archive_version "$ARCHIVE" "test-host"',
+      "",
+    ].join("\n")
+  );
+
+  function archiveFile(version: string): string {
+    const dir = fs.mkdtempSync(path.join(guardDir, "tree-"));
+    fs.writeFileSync(path.join(dir, "package.json"), `{"name":"letsstreamit","version":"${version}"}\n`);
+    const tarPath = path.join(guardDir, `src-${version}.tar.gz`);
+    execFileSync("tar", ["-czf", tarPath, "-C", dir, "package.json"]);
+    return tarPath;
+  }
+
+  function guardCase(
+    installed: string | null,
+    archive: string,
+    dryRun = false
+  ): { status: number; stderr: string } {
+    const app = fs.mkdtempSync(path.join(guardDir, "app-"));
+    if (installed !== null) {
+      fs.writeFileSync(path.join(app, "package.json"), `{"name":"letsstreamit","version":"${installed}"}\n`);
+    }
+    try {
+      execFileSync("sh", [guardScript], {
+        env: {
+          ...process.env,
+          APP_DIR: app,
+          ARCHIVE: archiveFile(archive),
+          DRY_RUN: dryRun ? "1" : "0",
+        },
+        stdio: "pipe",
+        encoding: "utf8",
+      });
+      return { status: 0, stderr: "" };
+    } catch (err) {
+      const failure = err as { status?: number; stderr?: string };
+      return { status: failure.status ?? 1, stderr: failure.stderr ?? "" };
+    }
+  }
+
+  const downgrade = guardCase(release, older);
+  check(
+    `a ${older} archive is refused when ${release} is installed`,
+    downgrade.status !== 0 && /must not go backwards/.test(downgrade.stderr),
+    downgrade.stderr.trim()
+  );
+  check("the same version is accepted", guardCase(release, release).status === 0);
+  check("an upgrade is accepted", guardCase(older, release).status === 0);
+  check(
+    `${newer} counts as newer than ${release} (numeric compare, not lexical)`,
+    guardCase(release, newer).status === 0
+  );
+  const freshStale = guardCase(null, older);
+  check(
+    "a fresh install refuses an archive below the release floor too",
+    freshStale.status !== 0 &&
+      new RegExp(`ships ${release.replace(/\./g, "\\.")}`).test(freshStale.stderr),
+    freshStale.stderr.trim()
+  );
+  check(
+    "a fresh install accepts the release the script ships",
+    guardCase(null, release).status === 0
+  );
+  check("a fresh install accepts a newer release", guardCase(null, newer).status === 0);
+  check(
+    "the floor wins when the installed panel predates the archive",
+    guardCase(muchOlder, older).status !== 0
+  );
+  check(
+    "a dry run still previews the archive it would have refused",
+    guardCase(release, older, true).status === 0
+  );
+} finally {
+  fs.rmSync(guardDir, { recursive: true, force: true });
+}
+
+section("Installer · the archive is the one the release document pins");
+
+// The version guards compare versions; a host that serves different bytes under
+// the right version number passes them. The manifest already carries
+// `source.sha256`, so the download path now checks the bytes it got. Both hosts
+// go through it, and a feed that pins no digest still installs (a hand-written
+// {version} manifest is documented) — but the operator is told.
+check(
+  "both the primary and the backup archive pass the checksum guard",
+  (downloadSource.match(/check_archive_checksum/g) ?? []).length === 2,
+  downloadSource.length
+);
+check(
+  "the manifest's sha256 is read and only a 64-hex digest is accepted",
+  /MANIFEST_SHA256="\$\(json_nested "\$MANIFEST_FILE" source sha256\)"/.test(installer) &&
+    /\*\[!0-9A-Fa-f\]\*\) MANIFEST_SHA256=""/.test(installer),
+  installer.split("\n").find((line) => line.includes("source sha256"))
+);
+check(
+  "an explicit SOURCE_URL is not held to the manifest's digest",
+  /SOURCE_GIVEN" = "1"\s*\] && return 0/.test(shellFunction("check_archive_checksum")),
+  shellFunction("check_archive_checksum").slice(0, 400)
+);
+check(".data/ is ignored, so the TLS key and hook secrets cannot be staged",
+  fs
+    .readFileSync(path.join(root, ".gitignore"), "utf8")
+    .split("\n")
+    .some((line) => line.trim() === "/.data/"),
+  "no /.data/ rule in .gitignore"
+);
+
+const shaDir = fs.mkdtempSync(path.join(os.tmpdir(), "lss-sha-"));
+try {
+  const shaScript = path.join(shaDir, "sha.sh");
+  fs.writeFileSync(
+    shaScript,
+    [
+      "set -eu",
+      "info() { printf 'INFO %s\\n' \"$*\"; }",
+      'warn() { printf "WARN %s\\n" "$*" >&2; }',
+      shellFunction("file_sha256"),
+      shellFunction("check_archive_checksum"),
+      'check_archive_checksum "$ARCHIVE" "test-host"',
+      "",
+    ].join("\n")
+  );
+
+  const payload = path.join(shaDir, "release.tar.gz");
+  fs.writeFileSync(payload, "pretend this is the release\n");
+  const digest = createHash("sha256").update(fs.readFileSync(payload)).digest("hex");
+
+  function shaCase(pin: string, sourceGiven = "0", dryRun = false): { status: number; stderr: string } {
+    try {
+      execFileSync("sh", [shaScript], {
+        env: {
+          ...process.env,
+          ARCHIVE: payload,
+          MANIFEST_SHA256: pin,
+          MANIFEST_URL: "https://example.test/api/version",
+          SOURCE_GIVEN: sourceGiven,
+          DRY_RUN: dryRun ? "1" : "0",
+        },
+        stdio: "pipe",
+        encoding: "utf8",
+      });
+      return { status: 0, stderr: "" };
+    } catch (err) {
+      const failure = err as { status?: number; stderr?: string };
+      return { status: failure.status ?? 1, stderr: failure.stderr ?? "" };
+    }
+  }
+
+  check("an archive matching the manifest is accepted", shaCase(digest).status === 0);
+  const wrong = digest.replace(/^./, digest[0] === "a" ? "b" : "a");
+  const mismatch = shaCase(wrong);
+  check(
+    "an archive whose bytes differ from the manifest is refused",
+    mismatch.status !== 0 && /pins/.test(mismatch.stderr) && mismatch.stderr.includes(digest),
+    mismatch.stderr.trim()
+  );
+  check("a feed with no digest still installs, unverified", shaCase("").status === 0);
+  check(
+    "an operator's own SOURCE_URL is not refused over the manifest's digest",
+    shaCase(wrong, "1").status === 0
+  );
+  check("a dry run is not blocked by a digest it never downloaded", shaCase(wrong, "0", true).status === 0);
+} finally {
+  fs.rmSync(shaDir, { recursive: true, force: true });
+}
+
+/* ---------------------------------------------------------------------------
+ * The shell, executed
+ * ------------------------------------------------------------------------ */
+
+section("Installer · build_app, run against a fake npm");
+
+const work = fs.mkdtempSync(path.join(os.tmpdir(), "lss-installer-"));
+try {
+  const fakeNpm = path.join(work, "npm");
+  fs.writeFileSync(
+    fakeNpm,
+    [
+      "#!/bin/sh",
+      'printf \'%s\\n\' "$*" >> "$NPM_LOG"',
+      'if [ "${1:-}" = "install" ] && [ "${NPM_FAIL_INSTALL:-0}" = "1" ]; then exit 1; fi',
+      "exit 0",
+      "",
+    ].join("\n"),
+    { mode: 0o755 }
+  );
+
+  const buildAppFile = path.join(work, "build-app.sh");
+  fs.writeFileSync(buildAppFile, `${buildApp}\n`);
+
+  const harness = path.join(work, "harness.sh");
+  fs.writeFileSync(
+    harness,
+    [
+      "set -u",
+      'NPM_BIN="$FAKE_NPM"',
+      'APP_DIR="$TEST_APP"',
+      "info() { :; }",
+      "say() { :; }",
+      "warn() { printf 'WARN %s\\n' \"$*\" >&2; }",
+      // The installer's run-or-print wrapper: here it runs, so the fake npm
+      // records exactly what the real one would have been asked to do.
+      'x() { sh -c "$1"; }',
+      // Swap management is not what this test is about.
+      "ensure_build_memory() { :; }",
+      '. "$BUILD_APP_FILE"',
+      "build_app",
+      "printf 'STATUS %s\\n' \"$?\"",
+      "",
+    ].join("\n")
+  );
+
+  function runCase(opts: { tsx: boolean; postcss: boolean; failInstall?: boolean }): {
+    calls: string[];
+    status: number;
+  } {
+    const app = fs.mkdtempSync(path.join(work, "app-"));
+    fs.mkdirSync(path.join(app, "node_modules"), { recursive: true });
+    if (opts.tsx) fs.mkdirSync(path.join(app, "node_modules", "tsx"));
+    if (opts.postcss) {
+      fs.mkdirSync(path.join(app, "node_modules", "@tailwindcss", "postcss"), { recursive: true });
+    }
+    const log = path.join(app, "npm.log");
+    const out = execFileSync("sh", [harness], {
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        TEST_APP: app,
+        FAKE_NPM: fakeNpm,
+        BUILD_APP_FILE: buildAppFile,
+        NPM_LOG: log,
+        NPM_FAIL_INSTALL: opts.failInstall ? "1" : "0",
+      },
+    });
+    const calls = fs.existsSync(log)
+      ? fs.readFileSync(log, "utf8").trim().split("\n").filter(Boolean)
+      : [];
+    const status = Number(/STATUS (\d+)/.exec(out)?.[1] ?? -1);
+    return { calls, status };
+  }
+
+  // The exact failure from the 1.1.2 update: production install, no devDeps.
+  const missing = runCase({ tsx: false, postcss: false });
+  check(
+    "a host without tsx installs devDependencies first",
+    missing.status === 0 &&
+      missing.calls[0] === "install --include=dev" &&
+      missing.calls.includes("run build"),
+    missing
+  );
+
+  // A host that already has both must not pay for a second install.
+  const present = runCase({ tsx: true, postcss: true });
+  check(
+    "a host with the toolchain goes straight to the build",
+    present.status === 0 &&
+      !present.calls.some((call) => call.startsWith("install")) &&
+      present.calls.includes("run build"),
+    present
+  );
+
+  // The older guard: only the Tailwind plugin was checked before 1.1.2.
+  const tailwindOnly = runCase({ tsx: true, postcss: false });
+  check(
+    "a host missing only the Tailwind plugin still installs devDependencies",
+    tailwindOnly.status === 0 &&
+      tailwindOnly.calls[0] === "install --include=dev" &&
+      tailwindOnly.calls.includes("run build"),
+    tailwindOnly
+  );
+
+  // If installing the toolchain fails, do not attempt a build that cannot work.
+  const failedInstall = runCase({ tsx: false, postcss: false, failInstall: true });
+  check(
+    "a failed toolchain install fails before the build",
+    failedInstall.status === 1 && !failedInstall.calls.includes("run build"),
+    failedInstall
+  );
+} finally {
+  fs.rmSync(work, { recursive: true, force: true });
+}
+
+/* ---------------------------------------------------------------------------
+ * SRS: both install flows, and extracting its .zip without unzip
+ * ------------------------------------------------------------------------ */
+
+section("Installer · SRS provisioning on install and update");
+
+const installSrs = /^install_srs\(\) \{[\s\S]*?^\}/m.exec(installer)?.[0];
+const ensureUnzip = /^ensure_unzip\(\) \{[\s\S]*?^\}/m.exec(installer)?.[0];
+check("public/install.sh has install_srs() and ensure_unzip()", Boolean(installSrs && ensureUnzip));
+
+// The update branch is the first top-level `fi` after its `if`; the install flow
+// follows it. Both have to run the same provisioner, not only the fresh path.
+const updateStart = installer.indexOf('if [ "$MODE" = "update" ]; then');
+const updateEnd = updateStart === -1 ? -1 : installer.indexOf("\nfi\n", updateStart);
+const updateFlow = updateStart !== -1 && updateEnd !== -1 ? installer.slice(updateStart, updateEnd) : "";
+const installFlow = updateEnd === -1 ? "" : installer.slice(updateEnd);
+check("the update flow calls install_srs", /^  install_srs$/m.test(updateFlow));
+check("the fresh-install flow calls install_srs", /^install_srs$/m.test(installFlow));
+check("the update flow calls install_red5_free", /^  install_red5_free$/m.test(updateFlow));
+check("the fresh-install flow calls install_red5_free", /^install_red5_free$/m.test(installFlow));
+check(
+  "update refuses to run without root, so an engine write cannot fail silently",
+  /root privileges required to update/.test(updateFlow),
+  updateFlow.split("\n").find((line) => line.includes("root privileges"))
+);
+
+if (installSrs && ensureUnzip) {
+  section("Installer · SRS archive, run with and without unzip");
+
+  const which = (tool: string): string | undefined => {
+    try {
+      const found = execFileSync("sh", ["-c", `command -v ${tool}`], { encoding: "utf8" }).trim();
+      return found || undefined;
+    } catch {
+      return undefined;
+    }
+  };
+  const shPath = which("sh") ?? "/bin/sh";
+  const srsWork = fs.mkdtempSync(path.join(os.tmpdir(), "lss-srs-"));
+
+  try {
+    const functionsFile = path.join(srsWork, "srs-functions.sh");
+    fs.writeFileSync(functionsFile, `${ensureUnzip}\n\n${installSrs}\n`);
+
+    const fakeCurl = [
+      "#!/bin/sh",
+      'printf \'%s\\n\' "$*" >> "$CURL_LOG"',
+      'out=""',
+      'while [ $# -gt 0 ]; do',
+      '  case "$1" in',
+      '    -o) out="$2"; shift 2 ;;',
+      '    *) shift ;;',
+      "  esac",
+      "done",
+      'printf \'zip-bytes\\n\' > "$out"',
+      "",
+    ].join("\n");
+    const unpackInto = (destination: string) =>
+      [
+        `mkdir -p "${destination}/archive/usr/local/srs/objs"`,
+        `printf '#!/bin/sh\\n' > "${destination}/archive/usr/local/srs/objs/srs"`,
+        `chmod +x "${destination}/archive/usr/local/srs/objs/srs"`,
+      ].join("\n");
+    const fakeUnzip = [
+      "#!/bin/sh",
+      'printf \'%s\\n\' "$*" >> "$UNZIP_LOG"',
+      'dir=""',
+      'while [ $# -gt 0 ]; do',
+      '  case "$1" in',
+      '    -d) dir="$2"; shift 2 ;;',
+      '    *) shift ;;',
+      "  esac",
+      "done",
+      unpackInto("$dir"),
+      "",
+    ].join("\n");
+    const fakePython = [
+      "#!/bin/sh",
+      'printf \'%s\\n\' "$*" >> "$PY_LOG"',
+      'for dest in "$@"; do :; done',
+      unpackInto("$dest"),
+      "",
+    ].join("\n");
+
+    // A curated PATH is what makes "unzip is absent" deterministic: it has only
+    // the shell and the utilities install_srs itself uses, never the host's own
+    // unzip or python3.
+    const binDir = (name: string): string => {
+      const dir = path.join(srsWork, `bin-${name}`);
+      fs.mkdirSync(dir);
+      for (const tool of ["sh", "dirname", "mktemp", "find", "head", "rm", "mkdir", "install", "chmod"]) {
+        const real = which(tool);
+        if (real) fs.symlinkSync(real, path.join(dir, tool));
+      }
+      return dir;
+    };
+    const put = (dir: string, name: string, body: string) =>
+      fs.writeFileSync(path.join(dir, name), body, { mode: 0o755 });
+    const readLog = (file: string) => (fs.existsSync(file) ? fs.readFileSync(file, "utf8") : "");
+    const installed = (file: string) =>
+      fs.existsSync(file) && (fs.statSync(file).mode & 0o111) !== 0;
+
+    const runner = path.join(srsWork, "run-srs.sh");
+    fs.writeFileSync(
+      runner,
+      [
+        "set -u",
+        '. "$SRS_FUNCTIONS"',
+        "say() { :; }",
+        'info() { printf \'INFO %s\\n\' "$*"; }',
+        'warn() { printf \'WARN %s\\n\' "$*" >&2; }',
+        // A package-manager install that fails is how a minimal host keeps no
+        // unzip, so the python3 fallback is the path under test.
+        'xb() { printf \'XB %s\\n\' "$*" >> "$XB_LOG"; return 1; }',
+        'x() { sh -c "$1"; }',
+        'SUDO=""',
+        'PM="apt-get"',
+        "DRY_RUN=0",
+        'ARCH="x86_64"',
+        'SRS_VERSION="6.0-r3"',
+        'SRS_BIN="$SRS_BIN_PATH"',
+        "install_srs 2>&1",
+        "printf 'STATUS %s\\n' \"$?\"",
+        "",
+      ].join("\n")
+    );
+
+    const runCase = (
+      dir: string,
+      srsBin: string,
+      logs: { curl: string; unzip: string; py: string; xb: string }
+    ): string =>
+      execFileSync(shPath, [runner], {
+        encoding: "utf8",
+        env: {
+          ...process.env,
+          PATH: dir,
+          SRS_FUNCTIONS: functionsFile,
+          SRS_BIN_PATH: srsBin,
+          CURL_LOG: logs.curl,
+          UNZIP_LOG: logs.unzip,
+          PY_LOG: logs.py,
+          XB_LOG: logs.xb,
+        },
+      });
+
+    const withUnzip = binDir("unzip");
+    put(withUnzip, "curl", fakeCurl);
+    put(withUnzip, "unzip", fakeUnzip);
+    const caseUnzip = path.join(srsWork, "case-unzip");
+    fs.mkdirSync(caseUnzip);
+    const unzipBin = path.join(caseUnzip, "bin", "srs");
+    const unzipLogs = {
+      curl: path.join(caseUnzip, "curl.log"),
+      unzip: path.join(caseUnzip, "unzip.log"),
+      py: path.join(caseUnzip, "py.log"),
+      xb: path.join(caseUnzip, "xb.log"),
+    };
+    const withUnzipOut = runCase(withUnzip, unzipBin, unzipLogs);
+    check(
+      "with unzip present, SRS is unpacked and its binary installed",
+      /STATUS 0/.test(withUnzipOut) &&
+        installed(unzipBin) &&
+        readLog(unzipLogs.unzip).includes("-d") &&
+        readLog(unzipLogs.py) === "",
+      withUnzipOut
+    );
+
+    const withPython = binDir("python3");
+    put(withPython, "curl", fakeCurl);
+    put(withPython, "python3", fakePython);
+    const casePython = path.join(srsWork, "case-python3");
+    fs.mkdirSync(casePython);
+    const pythonBin = path.join(casePython, "bin", "srs");
+    const pythonLogs = {
+      curl: path.join(casePython, "curl.log"),
+      unzip: path.join(casePython, "unzip.log"),
+      py: path.join(casePython, "py.log"),
+      xb: path.join(casePython, "xb.log"),
+    };
+    const withPythonOut = runCase(withPython, pythonBin, pythonLogs);
+    check(
+      "without unzip, SRS still installs through python3",
+      /STATUS 0/.test(withPythonOut) &&
+        installed(pythonBin) &&
+        readLog(pythonLogs.py).includes("-m zipfile -e") &&
+        readLog(pythonLogs.unzip) === "",
+      withPythonOut
+    );
+    check(
+      "the unzip-less path first asks the package manager for unzip",
+      readLog(pythonLogs.xb).includes("install -y unzip"),
+      readLog(pythonLogs.xb)
+    );
+
+    const withNeither = binDir("none");
+    put(withNeither, "curl", fakeCurl);
+    const caseNeither = path.join(srsWork, "case-none");
+    fs.mkdirSync(caseNeither);
+    const neitherBin = path.join(caseNeither, "bin", "srs");
+    const neitherLogs = {
+      curl: path.join(caseNeither, "curl.log"),
+      unzip: path.join(caseNeither, "unzip.log"),
+      py: path.join(caseNeither, "py.log"),
+      xb: path.join(caseNeither, "xb.log"),
+    };
+    const withNeitherOut = runCase(withNeither, neitherBin, neitherLogs);
+    check(
+      "without unzip or python3, SRS is skipped with a warning instead of failing",
+      /STATUS 0/.test(withNeitherOut) &&
+        !fs.existsSync(neitherBin) &&
+        withNeitherOut.includes("neither unzip nor python3"),
+      withNeitherOut
+    );
+  } finally {
+    fs.rmSync(srsWork, { recursive: true, force: true });
+  }
+}
+
+/* ---------------------------------------------------------------------------
+ * Red5 Free: the official 2.0.53 layout, and a copy that cannot be written
+ * ------------------------------------------------------------------------ */
+
+section("Installer · Red5 Free provisioning on install and update");
+
+const installRed5Free = /^install_red5_free\(\) \{[\s\S]*?^}/m.exec(installer)?.[0];
+const red5FreeInstalled = /^red5_free_installed\(\) \{[\s\S]*?^}/m.exec(installer)?.[0];
+const ensureJava21 = /^ensure_java_21\(\) \{[\s\S]*?^}/m.exec(installer)?.[0];
+const ensureTar = /^ensure_tar\(\) \{[\s\S]*?^}/m.exec(installer)?.[0];
+check(
+  "public/install.sh has install_red5_free(), red5_free_installed(), ensure_java_21() and ensure_tar()",
+  Boolean(installRed5Free && red5FreeInstalled && ensureJava21 && ensureTar)
+);
+
+if (installRed5Free && red5FreeInstalled && ensureJava21 && ensureTar) {
+  const red5Work = fs.mkdtempSync(path.join(os.tmpdir(), "lss-red5-"));
+
+  try {
+    const functionsFile = path.join(red5Work, "red5-functions.sh");
+    fs.writeFileSync(
+      functionsFile,
+      `${ensureJava21}\n\n${red5FreeInstalled}\n\n${installRed5Free}\n\n${ensureTar}\n`
+    );
+
+    // The official release extracts to red5-server/ with its red5.sh launcher,
+    // conf/red5.properties and the stock webapps/live application.
+    const tree = path.join(red5Work, "tree", "red5-server");
+    fs.mkdirSync(path.join(tree, "conf"), { recursive: true });
+    fs.mkdirSync(path.join(tree, "webapps", "live"), { recursive: true });
+    fs.writeFileSync(path.join(tree, "red5.sh"), "#!/bin/sh\n", { mode: 0o755 });
+    fs.writeFileSync(path.join(tree, "conf", "red5.properties"), "");
+    const archive = path.join(red5Work, "red5-free.tar.gz");
+    execFileSync("tar", ["-czf", archive, "-C", path.join(red5Work, "tree"), "red5-server"]);
+
+    const bin = path.join(red5Work, "bin");
+    fs.mkdirSync(bin);
+    fs.writeFileSync(
+      path.join(bin, "curl"),
+      [
+        "#!/bin/sh",
+        'out=""',
+        "while [ $# -gt 0 ]; do",
+        '  case "$1" in',
+        '    -o) out="$2"; shift 2 ;;',
+        "    *) shift ;;",
+        "  esac",
+        "done",
+        'cp "$RED5_ARCHIVE" "$out"',
+        "",
+      ].join("\n"),
+      { mode: 0o755 }
+    );
+
+    const runner = path.join(red5Work, "run-red5.sh");
+    fs.writeFileSync(
+      runner,
+      [
+        "set -u",
+        '. "$RED5_FUNCTIONS"',
+        "say() { :; }",
+        'info() { printf \'INFO %s\\n\' "$*"; }',
+        'warn() { printf \'WARN %s\\n\' "$*" >&2; }',
+        // X_FAIL=1 is the non-root case: every privileged write fails.
+        'x() { if [ "${X_FAIL:-0}" = "1" ]; then return 1; fi; sh -c "$*"; }',
+        'xb() { x "$*" || warn "optional step failed: $*"; }',
+        'SUDO=""',
+        "PM=none",
+        "DRY_RUN=0",
+        'RED5_FREE_VERSION="2.0.53"',
+        'RED5_FREE_HOME="$RED5_HOME_PATH"',
+        'RED5_FREE_ARCHIVE_URL="file://$RED5_ARCHIVE"',
+        "install_red5_free 2>&1",
+        "red5_free_installed && printf 'RESULT installed\\n' || printf 'RESULT missing\\n'",
+        "",
+      ].join("\n")
+    );
+
+    const runRed5 = (home: string, xFail: boolean): string => {
+      fs.mkdirSync(home, { recursive: true });
+      return execFileSync("/bin/sh", [runner], {
+        encoding: "utf8",
+        env: {
+          ...process.env,
+          PATH: `${bin}:${process.env.PATH ?? ""}`,
+          RED5_FUNCTIONS: functionsFile,
+          RED5_HOME_PATH: home,
+          RED5_ARCHIVE: archive,
+          X_FAIL: xFail ? "1" : "0",
+        },
+      });
+    };
+
+    const okHome = path.join(red5Work, "case-ok", "red5");
+    const okOut = runRed5(okHome, false);
+    check(
+      "the official Red5 Free tree installs its launcher, config and live webapp",
+      /RESULT installed/.test(okOut) &&
+        fs.existsSync(path.join(okHome, "red5.sh")) &&
+        (fs.statSync(path.join(okHome, "red5.sh")).mode & 0o111) !== 0 &&
+        fs.existsSync(path.join(okHome, "conf", "red5.properties")) &&
+        fs.existsSync(path.join(okHome, "webapps", "live")),
+      okOut
+    );
+
+    const failHome = path.join(red5Work, "case-fail", "red5");
+    const failOut = runRed5(failHome, true);
+    check(
+      "a Red5 Free copy that cannot be written is reported, never called installed",
+      /RESULT missing/.test(failOut) &&
+        /could not install Red5 Free/.test(failOut) &&
+        !/installed Red5 Free \(/.test(failOut),
+      failOut
+    );
+  } finally {
+    fs.rmSync(red5Work, { recursive: true, force: true });
+  }
+}
+
+console.log(`\n${checks} checks · ${failures === 0 ? "ALL CHECKS PASSED" : `${failures} CHECK(S) FAILED`}`);
+process.exit(failures === 0 ? 0 : 1);

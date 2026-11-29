@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Alert, CopyButton, Field } from "@/components/ui";
+import { SITE_TEMPLATES, templatePreview, type SiteTemplate } from "@/lib/site-templates";
 import {
   MAX_ABOUT,
   MAX_BOOKING_NOTE,
@@ -168,6 +169,34 @@ export function WebsiteEditor({
     setPages(next);
   }
 
+  /**
+   * Seed the draft from a template. Only the authored copy is replaced — the
+   * publish switch, the contact email and the automatic sections are the
+   * owner's settings, not the template's — and nothing is stored until they
+   * press Save website. Existing copy asks first, because applying a template
+   * after writing a bio would otherwise discard it silently.
+   */
+  function applyTemplate(template: SiteTemplate) {
+    const hasCopy = Boolean(
+      headline || intro || about || genres || bookingNote || contactEmail || links.length || pages.length
+    );
+    if (
+      hasCopy &&
+      !window.confirm(
+        `Replace the current copy and pages with the “${template.name}” template? Nothing is saved until you press Save website.`
+      )
+    ) {
+      return;
+    }
+    setHeadline(template.headline);
+    setIntro(template.intro);
+    setAbout(template.about);
+    setGenres(template.genres);
+    setBookingNote(template.bookingNote);
+    setLinks(template.links.map((link) => ({ ...link })));
+    setPages(template.pages.map((page) => ({ ...page })));
+  }
+
   return (
     <div className="space-y-6">
       {/* Publish switch + save row, kept at the top so the owner always knows
@@ -229,6 +258,49 @@ export function WebsiteEditor({
           you add copy below.
         </Alert>
       ) : null}
+
+      {/* Starting points. A template is only copy: it fills the fields below
+          and the pages, but never the publish switch, the contact email or the
+          automatic sections, and nothing reaches the database until Save. */}
+      <div className="rounded-xl border border-edge p-4">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h3 className="text-sm font-bold">Start from a template</h3>
+          <span className="text-xs text-muted">{SITE_TEMPLATES.length} ready-made sites</span>
+        </div>
+        <p className="mt-1 text-xs text-muted">
+          Fills the headline, intro, bio, styles, links and pages below with copy you can edit —
+          nothing is published or saved until you press <strong>Save website</strong>, and your email
+          and section switches are left alone.
+        </p>
+        <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+          {SITE_TEMPLATES.map((template) => {
+            const preview = templatePreview(template);
+            return (
+              <button
+                key={template.id}
+                type="button"
+                onClick={() => applyTemplate(template)}
+                className="rounded-lg border border-edge bg-raised/40 p-3 text-left transition hover:border-[var(--border-strong)]"
+              >
+                <span className="flex items-center gap-2 text-sm font-semibold">
+                  <span aria-hidden className="text-base leading-none">
+                    {template.icon}
+                  </span>
+                  {template.name}
+                </span>
+                {/* A glance at the shape before it replaces anything: the
+                    headline it would set, then its pages and link count. */}
+                <span className="mt-1.5 block truncate text-xs italic text-muted">
+                  “{preview.headline}”
+                </span>
+                <span className="mt-1 block text-[11px] leading-relaxed text-muted">
+                  {preview.pages} · {preview.links}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
 
       {/* Automatic sections. Nothing is copied into the site: the sections read
           the station's live schedule and archive, so they stay correct without

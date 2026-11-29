@@ -303,7 +303,7 @@ export function demuxIcy(raw: Uint8Array, metaint: number): Buffer {
 
 /** The station's own stream on loopback, exactly what `getNowPlaying` polls. */
 export function stationStreamUrl(st: Pick<StationRow, "engine" | "port" | "mount">): string {
-  // Icecast 2 and Icecast KH both publish at the station's own mount; the DNAS
+  // Icecast 2, Icecast KH and RSAS publish at the station's own mount; the DNAS
   // generations serve their audio at the root of the port.
   const mount = isIcecast(st.engine) ? st.mount || "/" : "/";
   return `http://127.0.0.1:${st.port}${mount.startsWith("/") ? mount : `/${mount}`}`;

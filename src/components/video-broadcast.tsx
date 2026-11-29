@@ -7,10 +7,22 @@ import { VideoPlayer } from "@/components/video-player";
 type VideoStatus = {
   name: string;
   streamKey: string | null;
+  engine: "mediamtx" | "srs" | "red5" | "red5free" | "nginx";
   rtmpPort: number;
+  /** MediaMTX's SRT ingest port; 0 for an engine that does not speak SRT. */
+  srtPort?: number;
+  /** Red5 Pro's simple-auth credentials; empty for the other ingests. */
+  rtmpQuery: string;
   ingestUp: boolean;
   ingestError: string | null;
-  avail: { mediamtx: boolean; ffmpeg: boolean };
+  avail: {
+    mediamtx: boolean;
+    srs: boolean;
+    red5: boolean;
+    red5free: boolean;
+    nginx: boolean;
+    ffmpeg: boolean;
+  };
   testSignal: boolean;
   live: boolean;
   viewers: number;
@@ -77,7 +89,34 @@ export function VideoBroadcast({
   }
 
   const server = origin.replace(/^https?:\/\//, "");
-  const rtmpServer = `rtmp://${server}:${data?.rtmpPort ?? 1935}`;
+  // MediaMTX uses the path itself as the app, while SRS, Red5 and nginx serve
+  // every stream under `live`. OBS concatenates Server + "/" + Stream key, so
+  // the app belongs in the Server field (the key field stays the lss-… stream
+  // path). Red5's simple-auth plugin also requires its connection username and
+  // password on that app URL, before its round-trip validator sees the publish.
+  const rtmpServer =
+    data?.engine === "srs" || data?.engine === "nginx" || data?.engine === "red5free"
+      ? `rtmp://${server}:${data.rtmpPort}/live`
+      : data?.engine === "red5"
+        ? `rtmp://${server}:${data.rtmpPort}/live${data.rtmpQuery ? `?${data.rtmpQuery}` : ""}`
+        : `rtmp://${server}:${data?.rtmpPort ?? 1935}`;
+  // SRT is a second protocol on MediaMTX's own ingest: same paths, one UDP
+  // port. OBS takes the whole URL in its Server field (it parses the streamid),
+  // so the key is inside it rather than in the key field.
+  const srtUrl =
+    data?.srtPort && data?.streamKey
+      ? `srt://${server}:${data.srtPort}?streamid=publish:${data.streamKey}`
+      : null;
+  const engineName =
+    data?.engine === "red5"
+      ? "Red5 Pro"
+      : data?.engine === "red5free"
+        ? "Red5 Free"
+        : data?.engine === "srs"
+          ? "SRS"
+          : data?.engine === "nginx"
+            ? "NGINX RTMP"
+            : "MediaMTX";
 
   return (
     <div className="space-y-5">
@@ -112,10 +151,22 @@ export function VideoBroadcast({
 
           <div className="space-y-3 rounded-xl border border-white/10 bg-raised p-4">
             <h3 className="text-sm font-bold uppercase tracking-wider text-muted">
-              OBS — Custom service
+              OBS — Custom service via {engineName}
             </h3>
-            <Field label="Server" value={rtmpServer} />
+            <Field label="Server" value={rtmpServer} secret={data?.engine === "red5"} />
             <Field label="Stream key" value={data?.streamKey ?? "…"} secret />
+            {srtUrl ? (
+              <>
+                <Field label="SRT server (instead of RTMP)" value={srtUrl} secret />
+                <p className="text-xs leading-relaxed text-muted">
+                  SRT retransmits lost packets, so a domestic or mobile uplink keeps its
+                  picture where RTMP would freeze. Paste this whole URL into OBS&apos;s{" "}
+                  <strong className="text-foreground">Server</strong> field and leave the
+                  stream key empty. It uses UDP, so that port has to be open on the host and
+                  in the provider&apos;s security group.
+                </p>
+              </>
+            ) : null}
             <p className="text-xs leading-relaxed text-muted">
               In OBS: <strong className="text-foreground">Settings → Stream</strong>, choose{" "}
               <strong className="text-foreground">Custom…</strong>, paste the server and the
@@ -123,6 +174,19 @@ export function VideoBroadcast({
               encoder at H.264 + AAC for the smoothest playback. The stream key is the only
               thing that identifies your show — rotate it if it ever leaks.
             </p>
+            {data?.engine === "red5" ? (
+              <p className="text-xs leading-relaxed text-muted">
+                Red5 Pro&apos;s HLS packager has a 12–30 second delay; that is normal for this
+                engine. The Server field also carries Red5&apos;s simple-auth username and
+                password, which is why it is masked here but copied correctly by the copy button.
+              </p>
+            ) : data?.engine === "red5free" ? (
+              <p className="text-xs leading-relaxed text-muted">
+                Red5 Free accepts RTMP only; the panel bridges it to HLS with ffmpeg. Startup can
+                take a few seconds while the first segments are written. Free Red5 has no publish
+                authentication, so keep the stream key private and rotate it if it leaks.
+              </p>
+            ) : null}
             <div className="flex flex-wrap gap-2">
               <button
                 className="btn btn-ghost !py-1.5 !text-xs"

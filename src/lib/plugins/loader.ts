@@ -53,9 +53,23 @@ import { defaultConfig, sanitizeCatalog, type PluginConfig } from "./catalog-sha
  * ESM dynamic import, which is what a plugin entry has to be: a plain .mjs on
  * disk, outside any bundle graph.
  */
-const runtimeImport = new Function("specifier", "return import(specifier)") as (
-  specifier: string
-) => Promise<Record<string, unknown>>;
+type RuntimeImport = (specifier: string) => Promise<Record<string, unknown>>;
+let runtimeImport: RuntimeImport | null = null;
+
+/**
+ * Build the dynamic import lazily.
+ *
+ * `new Function` is rejected by workerd at module evaluation, which made every
+ * page that imports this module — notably /plugins — answer 500 on Cloudflare.
+ * Keeping it inside this function lets the static catalogue render there, while
+ * a host that actually installs a plugin still gets the real Node ESM import.
+ * A Workers host that tries to load a plugin reports the usual per-plugin
+ * import error instead of failing the whole page.
+ */
+function importPluginModule(specifier: string): Promise<Record<string, unknown>> {
+  runtimeImport ??= new Function("specifier", "return import(specifier)") as RuntimeImport;
+  return runtimeImport(specifier);
+}
 
 /** Where plugins live. PLUGIN_DIR env override for unusual installs. */
 function pluginDirs(): string[] {
@@ -299,7 +313,7 @@ export async function loadPlugins(): Promise<LoadReport> {
       setRegisteringId(id);
       let imported: unknown;
       try {
-        imported = await runtimeImport(pathToFileURL(entryPath).href);
+        imported = await importPluginModule(pathToFileURL(entryPath).href);
       } finally {
         setRegisteringId(null);
       }

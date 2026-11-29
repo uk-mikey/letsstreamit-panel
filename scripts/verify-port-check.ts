@@ -77,8 +77,8 @@ function rows(input: Partial<PortCheckInput> = {}): PortCheckRow[] {
     panel: [{ port: 3000, internal: true, listening: true }],
     stations: { min: 8000, max: 8100, probed: 101, busy: [], capped: false },
     ftp: null,
-    video: null,
-    firewall: firewall({ allowed: [3000, 8000, 2121, 1935] }),
+    video: [],
+    firewall: firewall({ allowed: [3000, 8000, 2121, 1935, 1936, 1937] }),
     ...input,
   });
 }
@@ -211,10 +211,10 @@ section("Optional rows, when they exist");
 
 const withOptional = rows({
   ftp: { enabled: false, port: 2121, passiveMin: 21100, passiveMax: 21110, listening: false },
-  video: { port: 1935, listening: false },
+  video: [{ port: 1935, label: "MediaMTX RTMP", listening: false }],
 });
 check("an FTP row appears when the install knows about FTP", withOptional.some((r) => r.id === "ftp"));
-check("a video row appears when the install knows about it", withOptional.some((r) => r.id === "video"));
+check("a video row appears when the install knows about it", withOptional.some((r) => r.id === "video-1935"));
 const ftpOff = withOptional.find((r) => r.id === "ftp")!;
 check(
   "FTP off reads as off, not as a fault",
@@ -222,10 +222,10 @@ check(
   ftpOff
 );
 check("and offers the way to turn it on", /Turn FTP on/.test(ftpOff.fix));
-const videoWaiting = withOptional.find((r) => r.id === "video")!;
+const videoWaiting = withOptional.find((r) => r.id === "video-1935")!;
 check(
   "a video ingest that is not listening yet reads as nothing listening, and explains when it starts",
-  videoWaiting.state === "closed" && /starts when a video station goes live/.test(videoWaiting.detail),
+  videoWaiting.state === "closed" && /starts when a video station/.test(videoWaiting.detail),
   videoWaiting
 );
 check("nothing to do about it, so no fix", videoWaiting.fix === "");
@@ -424,7 +424,7 @@ check(
 
 const ftpEnabledNotListening = rows({
   ftp: { enabled: true, port: 2121, passiveMin: 21100, passiveMax: 21110, listening: false },
-  firewall: firewall({ allowed: [3000, 8000, 2121, 1935] }),
+  firewall: firewall({ allowed: [3000, 8000, 2121, 1935, 1936, 1937] }),
 });
 check(
   "FTP on but nothing listening reads as nothing listening, and says who starts it",
@@ -435,20 +435,49 @@ check(
 
 section("The live-video ingest");
 
-const videoOpen = applyBrowserResults(rows({ video: { port: 1935, listening: true } }), {});
+const videoOpen = applyBrowserResults(
+  rows({ video: [{ port: 1935, label: "MediaMTX RTMP", listening: true }] }),
+  {}
+);
 
 check(
   "a listening ingest is open and names RTMP",
-  videoOpen.find((r) => r.id === "video")!.state === "open" &&
-    /RTMP from OBS/.test(videoOpen.find((r) => r.id === "video")!.detail),
-  videoOpen.find((r) => r.id === "video")
+  videoOpen.find((r) => r.id === "video-1935")!.state === "open" &&
+    /RTMP from OBS/.test(videoOpen.find((r) => r.id === "video-1935")!.detail),
+  videoOpen.find((r) => r.id === "video-1935")
 );
-const videoBlocked = rows({ video: { port: 1935, listening: true }, firewall: firewall({ allowed: [] }) });
+const videoBlocked = rows({
+  video: [{ port: 1935, label: "MediaMTX RTMP", listening: true }],
+  firewall: firewall({ allowed: [] }),
+});
 check(
   "a refused ingest port is blocked, and names OBS",
-  videoBlocked.find((r) => r.id === "video")!.state === "blocked" &&
-    /OBS/.test(videoBlocked.find((r) => r.id === "video")!.detail),
-  videoBlocked.find((r) => r.id === "video")
+  videoBlocked.find((r) => r.id === "video-1935")!.state === "blocked" &&
+    /OBS/.test(videoBlocked.find((r) => r.id === "video-1935")!.detail),
+  videoBlocked.find((r) => r.id === "video-1935")
+);
+const bothVideo = rows({
+  video: [
+    { port: 1935, label: "MediaMTX RTMP", listening: true },
+    { port: 1936, label: "SRS RTMP", listening: false },
+    { port: 1937, label: "Red5 Pro RTMP", listening: true },
+    { port: 1938, label: "NGINX RTMP", listening: true },
+  ],
+  firewall: firewall({ allowed: [3000, 8000, 1935, 1936, 1937, 1938] }),
+});
+check(
+  "each video ingest gets its own row and port",
+  bothVideo.some((r) => r.id === "video-1935") &&
+    bothVideo.some((r) => r.id === "video-1936") &&
+    bothVideo.some((r) => r.id === "video-1937") &&
+    bothVideo.some((r) => r.id === "video-1938") &&
+    /SRS RTMP/i.test(bothVideo.find((r) => r.id === "video-1936")!.detail) &&
+    /Red5 Pro RTMP/i.test(bothVideo.find((r) => r.id === "video-1937")!.detail) &&
+    /NGINX RTMP/i.test(bothVideo.find((r) => r.id === "video-1938")!.detail) &&
+    bothVideo.find((r) => r.id === "video-1936")!.ports === "1936" &&
+    bothVideo.find((r) => r.id === "video-1937")!.ports === "1937" &&
+    bothVideo.find((r) => r.id === "video-1938")!.ports === "1938",
+  bothVideo.filter((r) => r.facts.kind === "video")
 );
 
 section("An extra panel port");

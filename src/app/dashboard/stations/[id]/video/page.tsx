@@ -34,7 +34,7 @@ export default async function StationVideoPage({
         stationId={st.id}
         accent={st.accent}
         origin={origin}
-        initialLive={(await videoStatus(st.streamKey)).live}
+        initialLive={(await videoStatus(st.streamKey, st.engine)).live}
       />
     </div>
   );

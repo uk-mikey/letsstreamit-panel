@@ -491,7 +491,7 @@ check(
   "a host that asks for port 80 has that port opened on the firewall too",
   /panel_port_80_wanted\(\)/.test(installer) &&
     /panel_ports_direct\(\)/.test(installer) &&
-    /none\)\s+printf '%s %s' "\$\(panel_ports_direct\)"/.test(installer),
+    /none\)\s+printf '%s(?: %s)*' "\$\(panel_ports_direct\)"/.test(installer),
   installer.split("\n").filter((line) => line.includes("panel_ports_direct"))
 );
 check(
@@ -715,6 +715,10 @@ PROXY_MODE="$1"
 PANEL_PORTS="$2"
 PANEL_PORT="$3"
 VIDEO_RTMP_PORT="$4"
+SRS_RTMP_PORT="1936"
+RED5_RTMP_PORT="1937"
+RED5_FREE_RTMP_PORT="1939"
+NGINX_RTMP_PORT="1938"
 STATION_PORT_MIN="$5"
 STATION_PORT_MAX="$6"
 FTP_PORT="$7"
@@ -788,8 +792,8 @@ printf 'EXPOSURE %s\\n' "$(panel_exposure_ports)"
 
   const ufwRun = firewallRun("ufw");
   check(
-    "a default install opens the panel port, the RTMP ingest and FTP's control port in ufw",
-    ["ufw allow 3000/tcp", "ufw allow 1935/tcp", "ufw allow 2121/tcp"].every((rule) => ufwRun.runs.includes(rule)),
+    "a default install opens the panel port, all RTMP ingests and FTP's control port in ufw",
+    ["ufw allow 3000/tcp", "ufw allow 1935/tcp", "ufw allow 1936/tcp", "ufw allow 1937/tcp", "ufw allow 1939/tcp", "ufw allow 1938/tcp", "ufw allow 2121/tcp"].every((rule) => ufwRun.runs.includes(rule)),
     ufwRun.runs
   );
   check(
@@ -809,7 +813,7 @@ printf 'EXPOSURE %s\\n' "$(panel_exposure_ports)"
   );
   check(
     "the summary names every port and range it opened",
-    ufwRun.line === "ufw: allowed 3000 1935 2121 8000:8999 21100:21110/tcp",
+    ufwRun.line === "ufw: allowed 3000 1935 1936 1937 1939 1938 2121 8000:8999 21100:21110/tcp",
     ufwRun.line
   );
 
@@ -820,6 +824,10 @@ printf 'EXPOSURE %s\\n' "$(panel_exposure_ports)"
     "firewalld gets the same ports, with `--permanent`",
     fwdRun.runs.includes("firewall-cmd --permanent --add-port=3000/tcp") &&
       fwdRun.runs.includes("firewall-cmd --permanent --add-port=1935/tcp") &&
+      fwdRun.runs.includes("firewall-cmd --permanent --add-port=1936/tcp") &&
+      fwdRun.runs.includes("firewall-cmd --permanent --add-port=1937/tcp") &&
+      fwdRun.runs.includes("firewall-cmd --permanent --add-port=1939/tcp") &&
+      fwdRun.runs.includes("firewall-cmd --permanent --add-port=1938/tcp") &&
       fwdRun.runs.includes("firewall-cmd --permanent --add-port=2121/tcp"),
     fwdRun.runs
   );
@@ -895,13 +903,18 @@ printf 'EXPOSURE %s\\n' "$(panel_exposure_ports)"
     noFtp.runs
   );
   check(
-    "while the station range and the RTMP ingest are opened either way",
-    noFtp.runs.includes("ufw allow 8000:8999/tcp") && noFtp.runs.includes("ufw allow 1935/tcp"),
-    noFtp.runs
+    "while the station range and every RTMP ingest are opened either way",
+    noFtp.runs.includes("ufw allow 8000:8999/tcp") &&
+      noFtp.runs.includes("ufw allow 1935/tcp") &&
+      noFtp.runs.includes("ufw allow 1936/tcp") &&
+      noFtp.runs.includes("ufw allow 1937/tcp") &&
+      noFtp.runs.includes("ufw allow 1939/tcp") &&
+      noFtp.runs.includes("ufw allow 1938/tcp"),
+    noFtp.list
   );
   check(
     "and the summary then does not promise FTP's ports",
-    noFtp.list === "3000 1935 8000:8999",
+    noFtp.list === "3000 1935 1936 1937 1939 1938 8000:8999",
     noFtp.list
   );
 
@@ -911,7 +924,7 @@ printf 'EXPOSURE %s\\n' "$(panel_exposure_ports)"
   check(
     "but still names every port that has to be opened by hand",
     selfManaged.line.includes("OPEN_FIREWALL=0") &&
-      ["3000", "1935", "2121", "8000:8999", "21100:21110"].every((one) => selfManaged.line.includes(one)),
+      ["3000", "1935", "1936", "1937", "1939", "1938", "2121", "8000:8999", "21100:21110"].every((one) => selfManaged.line.includes(one)),
     selfManaged.line
   );
 
@@ -1039,27 +1052,27 @@ const firewallFixture = firewallRules({
   stationMin: 8000,
   stationMax: 8999,
   ftp: { port: 2121, passiveMin: 21100, passiveMax: 21110 },
-  videoPort: 1935,
+  videoPorts: [1935, 1936, 1937, 1939, 1938],
 });
 check(
-  "the rule list is the installer's list: the panel's ports, RTMP, FTP and both ranges",
+  "the rule list is the installer's list: the panel's ports, every RTMP ingest, FTP and both ranges",
   firewallFixture.map(firewallRuleLabel).join(" ") ===
-    "80/tcp 443/tcp 1935/tcp 2121/tcp 3000/tcp 8000–8999/tcp 21100–21110/tcp",
+    "80/tcp 443/tcp 1935/tcp 1936/tcp 1937/tcp 1938/tcp 1939/tcp 2121/tcp 3000/tcp 8000–8999/tcp 21100–21110/tcp",
   firewallFixture.map(firewallRuleLabel)
 );
 check(
   "a panel port that falls inside the station range is listed once, not twice",
-  firewallRules({ panelPorts: [8000, 3000], stationMin: 8000, stationMax: 8999, ftp: null, videoPort: null })
+  firewallRules({ panelPorts: [8000, 3000], stationMin: 8000, stationMax: 8999, ftp: null, videoPorts: [] })
     .map(firewallRuleLabel)
     .join(" ") === "3000/tcp 8000–8999/tcp",
-  firewallRules({ panelPorts: [8000, 3000], stationMin: 8000, stationMax: 8999, ftp: null, videoPort: null })
+  firewallRules({ panelPorts: [8000, 3000], stationMin: 8000, stationMax: 8999, ftp: null, videoPorts: [] })
 );
 check(
   "FTP off and no station range leaves only what is really needed",
-  firewallRules({ panelPorts: [3000], stationMin: 0, stationMax: 0, ftp: null, videoPort: null })
+  firewallRules({ panelPorts: [3000], stationMin: 0, stationMax: 0, ftp: null, videoPorts: [] })
     .map(firewallRuleLabel)
     .join(" ") === "3000/tcp",
-  firewallRules({ panelPorts: [3000], stationMin: 0, stationMax: 0, ftp: null, videoPort: null })
+  firewallRules({ panelPorts: [3000], stationMin: 0, stationMax: 0, ftp: null, videoPorts: [] })
 );
 
 const ufwCommands = firewallCommands("ufw", firewallFixture);
@@ -1955,7 +1968,7 @@ const portCheckReport = {
   panel: { ports: [3000], listening: [3000] },
   stations: { min: 8000, max: 8999, probed: 512, busy: [], capped: true },
   ftp: null,
-  video: null,
+  video: [],
   listeners: { choice: "3000", internalPort: 3000, desired: [3000], extra: [], answering: [3000], ok: true },
 };
 

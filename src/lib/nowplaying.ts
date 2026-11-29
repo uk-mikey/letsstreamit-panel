@@ -3,6 +3,7 @@ import path from "node:path";
 import type { StationRow } from "./types";
 import { AUDIO_EXTENSION_SET, extensionOf } from "./media-guard";
 import { isIcecast, mediaDir, nowPlayingStateFile } from "./streams";
+import { isHlsEngine } from "./engines";
 
 export type NowPlaying = {
   /**
@@ -205,7 +206,16 @@ async function icecastStats(st: StationRow): Promise<Stats> {
   }
   // Icecast lists a `source` only while something is connected to that mount, so
   // an empty pick list is a silent station, not a missing title.
-  return { title, listeners, online: true, sourceConnected: pick.length > 0 };
+  return {
+    title,
+    // Icecast counts the HLS packager as one listener, but it cannot see the
+    // HLS viewers behind the panel's segment proxy. Reporting that 1 would be a
+    // permanent lie; null means "the engine cannot answer this for HLS", and the
+    // player/UI fall back to "on air" without inventing an audience number.
+    listeners: isHlsEngine(st.engine) ? null : listeners,
+    online: true,
+    sourceConnected: pick.length > 0,
+  };
 }
 
 /**
@@ -423,13 +433,13 @@ export async function getNowPlaying(st: StationRow): Promise<NowPlaying> {
     let stats: Stats = OFFLINE;
     try {
       stats =
-        // A live-video station's engine is the MediaMTX ingest, which serves HLS
-        // and no Shoutcast or Icecast statistics document: asking its port would
+        // A live-video station's engine is its video ingest (MediaMTX, SRS, Red5 Free, Red5 Pro or NGINX RTMP),
+        // which serves HLS and no Shoutcast or Icecast statistics document: asking its port would
         // burn a request that can only time out. "Offline" is the honest answer,
         // and the video card reads the ingest's own API for what it needs.
         st.kind === "video"
           ? OFFLINE
-          : // Icecast 2 and Icecast KH answer the same /status-json.xsl.
+          : // Icecast 2, Icecast KH and RSAS answer the same /status-json.xsl.
             isIcecast(st.engine)
             ? await icecastStats(st)
             : st.engine === "shoutcast1"
@@ -456,7 +466,7 @@ export async function getNowPlaying(st: StationRow): Promise<NowPlaying> {
     // be on air: the engine answered, or the panel believes the station is
     // running, which is also the case where a stats page is refused while the
     // audio flows perfectly well. A video station is left out on purpose — its
-    // engine is MediaMTX, it carries no AutoDJ file, and asking a video port for
+    // ingest is MediaMTX, SRS, Red5 Free, Red5 Pro or NGINX RTMP, it carries no AutoDJ file, and asking a video port for
     // an ICY stream would only stall the page.
     if (st.kind !== "video" && (stats.online || st.status === "running")) {
       // DNAS may serve HTML at / and reserve /;stream for the audio.

@@ -20,6 +20,10 @@
 # production
 /build
 
+# the panel's runtime tree: a source checkout keeps its database, station
+# configs, TLS key and ingest hook secrets here, none of which belong in git
+/.data/
+
 # misc
 .DS_Store
 *.pem
@@ -39,3 +43,7 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+/freebuff-sites-build/
+/.open-next/
+/.wrangler/
+/public/source.tar.gz

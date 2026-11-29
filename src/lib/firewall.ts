@@ -13,7 +13,7 @@
  *   - the station range, because DJs publish to a station's port and listeners
  *     pull the stream from it;
  *   - FTP's control port and its passive range, when FTP is switched on;
- *   - the RTMP ingest, for live video.
+ *   - every RTMP ingest (MediaMTX, SRS, Red5 Free, Red5 Pro and NGINX RTMP), for live video.
  *
  * Two deliberate limits:
  *
@@ -41,19 +41,33 @@ import { resolvePanelPorts } from "./panel-ports";
 import type { FirewallKind } from "./port-check";
 import { firewallState } from "./port-probe";
 import { getPortRange, getSetting } from "./settings";
-import { RTMP_PORT } from "./video";
+import {
+  NGINX_RTMP_PORT,
+  RED5_FREE_RTMP_PORT,
+  RED5_RTMP_PORT,
+  RTMP_PORT,
+  SRT_PORT,
+  SRS_RTMP_PORT,
+} from "./video";
 
-/** One inbound TCP rule: a single port when `from === to`, else a range. */
+/** One inbound rule: a single port when `from === to`, else a range. */
 export type FirewallRule = {
   from: number;
   to: number;
   /** Why this port is needed, for the sentence the card shows. */
   why: string;
+  /**
+   * The transport. `tcp` unless said otherwise — every rule this panel needed
+   * before SRT was TCP, and an operator reading `8890/udp` must be able to tell
+   * it apart from a TCP port of the same number.
+   */
+  proto?: "tcp" | "udp";
 };
 
 /** A rule as an operator reads it: `3000/tcp`, or `8000–8999/tcp`. */
 export function firewallRuleLabel(rule: FirewallRule): string {
-  return rule.from === rule.to ? `${rule.from}/tcp` : `${rule.from}–${rule.to}/tcp`;
+  const proto = rule.proto ?? "tcp";
+  return rule.from === rule.to ? `${rule.from}/${proto}` : `${rule.from}–${rule.to}/${proto}`;
 }
 
 export type FirewallRuleInput = {
@@ -63,8 +77,10 @@ export type FirewallRuleInput = {
   stationMax: number;
   /** FTP's control port and data range — null when FTP is switched off. */
   ftp: { port: number; passiveMin: number; passiveMax: number } | null;
-  /** The RTMP ingest, or null when live video is not in use here. */
-  videoPort: number | null;
+  /** Every RTMP ingest port this install can run a video station on. */
+  videoPorts: number[];
+  /** MediaMTX's SRT listener (UDP), or null/0 when video is not in use. */
+  srtPort?: number | null;
 };
 
 function usablePort(port: number): boolean {
@@ -86,18 +102,22 @@ function usableRange(from: number, to: number): boolean {
  */
 export function firewallRules(input: FirewallRuleInput): FirewallRule[] {
   const rules: FirewallRule[] = [];
-  const add = (from: number, to: number, why: string) => {
+  const add = (from: number, to: number, why: string, proto: "tcp" | "udp" = "tcp") => {
     if (!usableRange(from, to)) return;
+    // Coverage is per transport: the station range being open on TCP says nothing
+    // about UDP on the same port, and SRT's 8890 must not be swallowed by a TCP
+    // rule that happens to include it.
+    const same = (rule: FirewallRule) => (rule.proto ?? "tcp") === proto;
     // Already open by an existing rule (a port inside a range, or a range inside a
     // range): nothing to add.
-    if (rules.some((rule) => from >= rule.from && to <= rule.to)) return;
+    if (rules.some((rule) => same(rule) && from >= rule.from && to <= rule.to)) return;
     // The new rule covers any narrower rule already listed — drop it, so a panel
     // port inside the station range is not reported twice.
     for (let i = rules.length - 1; i >= 0; i -= 1) {
       const rule = rules[i];
-      if (rule.from >= from && rule.to <= to) rules.splice(i, 1);
+      if (same(rule) && rule.from >= from && rule.to <= to) rules.splice(i, 1);
     }
-    rules.push({ from, to, why });
+    rules.push({ from, to, why, proto });
   };
 
   for (const port of input.panelPorts) add(port, port, "the panel answers here");
@@ -106,9 +126,13 @@ export function firewallRules(input: FirewallRuleInput): FirewallRule[] {
     add(input.ftp.port, input.ftp.port, "FTP uploads: the control port");
     add(input.ftp.passiveMin, input.ftp.passiveMax, "FTP uploads: the passive data range");
   }
-  if (input.videoPort !== null) add(input.videoPort, input.videoPort, "live video: the RTMP ingest");
+  for (const port of input.videoPorts) {
+    add(port, port, "live video: the RTMP ingest");
+  }
+  // One UDP listener, not a range: SRT is a single socket MediaMTX answers on.
+  if (input.srtPort) add(input.srtPort, input.srtPort, "live video: the SRT ingest (UDP)", "udp");
 
-  return rules.sort((a, b) => a.from - b.from);
+  return rules.sort((a, b) => a.from - b.from || (a.proto ?? "tcp").localeCompare(b.proto ?? "tcp"));
 }
 
 /** What the panel found and did, for the card and for the boot log. */
@@ -144,10 +168,11 @@ export function firewallCommands(
   rules: FirewallRule[]
 ): FirewallCommand[] {
   const commands: FirewallCommand[] = rules.map((rule) => {
+    const proto = rule.proto ?? "tcp";
     const spec =
       rule.from === rule.to
-        ? `${rule.from}/tcp`
-        : `${rule.from}${kind === "ufw" ? ":" : "-"}${rule.to}/tcp`;
+        ? `${rule.from}/${proto}`
+        : `${rule.from}${kind === "ufw" ? ":" : "-"}${rule.to}/${proto}`;
     return kind === "ufw"
       ? { label: firewallRuleLabel(rule), bin: "ufw", args: ["allow", spec] }
       : { label: firewallRuleLabel(rule), bin: "firewall-cmd", args: ["--permanent", `--add-port=${spec}`] };
@@ -205,7 +230,8 @@ export async function hostFirewallRules(): Promise<FirewallRule[]> {
     stationMin: range.min,
     stationMax: range.max,
     ftp,
-    videoPort: RTMP_PORT,
+    videoPorts: [RTMP_PORT, SRS_RTMP_PORT, RED5_RTMP_PORT, RED5_FREE_RTMP_PORT, NGINX_RTMP_PORT],
+    srtPort: SRT_PORT,
   });
 }
 

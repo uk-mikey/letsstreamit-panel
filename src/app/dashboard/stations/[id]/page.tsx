@@ -4,20 +4,23 @@ import { db } from "@/lib/db";
 import { mediaFiles } from "@/lib/schema";
 import { RadioTools } from "@/components/radio-tools";
 import { requireStation } from "@/lib/stations";
-import { publicHost } from "@/lib/settings";
+import { serverIp } from "@/lib/server-address";
 import { tuneInRelative } from "@/lib/tune-in";
 import { ensureTlsCerts, isIcecast, mediaDir, probePort, sslPortFor } from "@/lib/streams";
+import { isHlsEngine } from "@/lib/engines";
 import { MAX_UPLOAD_BYTES, hasOwnQuota, mediaBudget } from "@/lib/media-guard";
 import { diskUsage } from "@/lib/server-info";
 import { AutoDjStorage } from "@/components/autodj-storage";
 import { CopyButton } from "@/components/ui";
 import { HD_HINT, HD_LABEL } from "@/lib/station-limits";
 import { StationActions } from "@/components/station-controls";
+import { videoPathFor } from "@/lib/video";
 import { ListenerChart } from "@/components/listener-chart";
 import { LastfmCard } from "@/components/lastfm-card";
 import { SongIdCard } from "@/components/song-id";
 import { TrackInfoCard } from "@/components/track-info";
 import { ListenerMap } from "@/components/listener-map";
+import { siteIsPublished } from "@/lib/site";
 
 export const dynamic = "force-dynamic";
 
@@ -55,25 +58,30 @@ export default async function StationOverviewPage({
   const host = h.get("x-forwarded-host") || h.get("host") || "localhost";
   const proto = h.get("x-forwarded-proto") || "http";
   const origin = `${proto}://${host}`;
-  const bareHost = await publicHost(host);
+  const bareHost = await serverIp(host);
   // A video station has no mount, no source password and no engine port of its
   // own: it is fed by OBS over RTMP and watched as HLS through the panel, so the
   // audio credentials below (listen URL, status page, TLS port) say nothing
   // about it and are left out rather than pointed at a port nothing answers on.
   const audio = st.kind !== "video";
-  const directUrl = isIcecast(st.engine)
-    ? `http://${bareHost}:${st.port}${st.mount}`
-    : `http://${bareHost}:${st.port}/`;
+  const hlsAudio = audio && isHlsEngine(st.engine);
+  const hlsUrl = `${origin}/api/stations/${st.id}/hls?file=index.m3u8`;
+  const directUrl = hlsAudio
+    ? hlsUrl
+    : isIcecast(st.engine)
+      ? `http://${bareHost}:${st.port}${st.mount}`
+      : `http://${bareHost}:${st.port}/`;
   // Both engines serve their own public status page on the station port:
   // Icecast gets one generated into its webroot, Shoutcast serves its built-in
   // DNAS page. It is what a listener sees at "IP:port" in a browser.
   const statusPageUrl = `http://${bareHost}:${st.port}/`;
   const tune = tuneInRelative(st);
-  const httpsStreamUrl = `${origin}/api/stations/${st.id}/stream`;
+  const httpsStreamUrl = hlsAudio ? hlsUrl : `${origin}/api/stations/${st.id}/stream`;
 
   const tlsPort = sslPortFor(st);
   const tlsActive =
     audio &&
+    !hlsAudio &&
     isIcecast(st.engine) &&
     !!ensureTlsCerts() &&
     st.status === "running" &&
@@ -84,12 +92,16 @@ export default async function StationOverviewPage({
   // them (`mediaBudget` for the allocation, `diskUsage` for the volume under
   // it), so the storage card can never promise room a refused upload would not
   // have had. The library list is the same query the live-DJ tools below use.
-  const [library, budget] = await Promise.all([
+  const [library, budget, sitePublished] = await Promise.all([
     db()
       .select({ id: mediaFiles.id, title: mediaFiles.title, artist: mediaFiles.artist })
       .from(mediaFiles)
       .where(eq(mediaFiles.stationId, st.id)),
     audio ? mediaBudget(mediaDir(st.id), st.diskQuotaMb) : Promise.resolve(null),
+    // Only link the DJ website when it would actually answer: an unpublished
+    // site 404s by design (`publishedSiteBySlug`), so a quick link to it would
+    // be a dead end. The Website tab is where it gets published.
+    st.slug ? siteIsPublished(st.id) : Promise.resolve(false),
   ]);
 
   return (
@@ -192,7 +204,7 @@ export default async function StationOverviewPage({
             {audio ? (
               <>
                 <Credential label="Listen URL" value={directUrl} />
-                <Credential label="Public status page" value={statusPageUrl} />
+                {!hlsAudio ? <Credential label="Public status page" value={statusPageUrl} /> : null}
                 <Credential label="HTTPS listen URL" value={httpsStreamUrl} />
                 {tlsActive ? <Credential label="Direct TLS port" value={String(tlsPort)} /> : null}
                 <Credential label="Source password" value={st.sourcePassword} />
@@ -202,7 +214,7 @@ export default async function StationOverviewPage({
             ) : (
               <>
                 <Credential label="Watch URL (HLS)" value={tune.streamUrl} />
-                <Credential label="Stream key" value={st.streamKey ?? ""} />
+                <Credential label="Stream key" value={videoPathFor(st.streamKey ?? "")} />
               </>
             )}
           </div>
@@ -226,11 +238,44 @@ export default async function StationOverviewPage({
             >
               Tune-in API
             </a>
-            {audio ? (
+            {audio && !hlsAudio ? (
               <a href={statusPageUrl} target="_blank" rel="noreferrer" className="btn btn-ghost !py-1.5 !text-sm">
                 Status page
               </a>
             ) : null}
+            {/* The station's public pages, beside the engine status page: the
+                landing page every listener sees, the DJ website when it is
+                published, and the phone app listeners can use instead of a
+                browser. The page editors are the Landing page / Website tabs. */}
+            <a
+              href={`/s/${st.slug || st.id}`}
+              target="_blank"
+              rel="noreferrer"
+              className="btn btn-ghost !py-1.5 !text-sm"
+            >
+              Landing page
+            </a>
+            {sitePublished ? (
+              <a
+                href={`/s/${st.slug}/site`}
+                target="_blank"
+                rel="noreferrer"
+                className="btn btn-ghost !py-1.5 !text-sm"
+              >
+                Website
+              </a>
+            ) : null}
+            {/* The app site, not the store listing: it covers Android today and
+                iOS when it ships, so the link does not have to change then. */}
+            <a
+              href="https://letsstreamit.app/"
+              target="_blank"
+              rel="noreferrer"
+              className="btn btn-ghost !py-1.5 !text-sm"
+              title="LetsStreamIt Radio — the panel on Android, with iOS coming soon"
+            >
+              Get the app
+            </a>
           </div>
           <p className="mt-4 text-xs leading-relaxed text-muted">
             {audio ? (

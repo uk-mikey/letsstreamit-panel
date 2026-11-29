@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Alert, Field } from "@/components/ui";
 import type { StudioState, HandoverStatus } from "@/lib/studio-shared";
+import { BrowserGoLive } from "@/components/browser-go-live";
 
 export function StationStudio({ stationId, userId, canManage }: { stationId: string; userId: string; canManage: boolean }) {
   const [state, setState] = useState<StudioState>({ handovers: [], cues: [] });
@@ -117,6 +118,9 @@ export function StationStudio({ stationId, userId, canManage }: { stationId: str
   }
   return (
     <div className="space-y-6">
+      {/* Browser go-live: a microphone, no encoder to install. Deliberately the
+          first thing on the page — it is why a phone DJ opens the Studio. */}
+      <BrowserGoLive stationId={stationId} />
       <div className="rounded-2xl border border-ember/40 bg-gradient-to-br from-ember/10 to-panel p-6 sm:p-8">
         <span className="badge badge-ember">Private crew workspace</span>
         <h2 className="mt-3 text-3xl font-bold tracking-tight">Good shows start backstage.</h2>

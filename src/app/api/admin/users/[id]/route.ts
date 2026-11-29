@@ -135,9 +135,9 @@ export async function DELETE(_req: NextRequest, ctx: { params: Promise<{ id: str
   try {
     // Shut down this user's engines before the cascade removes their rows.
     const owned = await db().select().from(stations).where(eq(stations.userId, id));
-    let hadVideo = false;
+    const videoEngines = new Set<string>();
     for (const st of owned) {
-      if (st.kind === "video") hadVideo = true;
+      if (st.kind === "video") videoEngines.add(st.engine);
       stopTestSignal(st.id);
       // stops the engines first, then removes the runtime + media dirs
       await deleteStationRuntime(st.id);
@@ -146,8 +146,10 @@ export async function DELETE(_req: NextRequest, ctx: { params: Promise<{ id: str
     // Cascade removes sessions, tokens and the station/media rows.
     await db().delete(users).where(eq(users.id, id));
 
-    // Rewrite the MediaMTX publish paths if a video station disappeared.
-    if (hadVideo) await ensureIngest();
+    // Rewrite each ingest's publish configuration now that these stations are
+    // gone (MediaMTX needs its path list regenerated; SRS checks the database,
+    // so its call is only to keep a running SRS config in sync).
+    for (const engine of videoEngines) await ensureIngest(engine);
 
     return Response.json({
       ok: true,

@@ -12,12 +12,13 @@
  * rather than a default a fresh install gets for free:
  *
  *   ftp_enabled (setting)  admin toggle — off by default
- *   FTP_BIND               listen address — loopback by default; set 0.0.0.0
- *                          (or a LAN IP) to serve remote clients
+ *   FTP_BIND               listen address — all interfaces by default; set
+ *                          127.0.0.1 to keep it on the server itself
  *   FTP_ALLOW_PLAINTEXT    accept USER/PASS without AUTH TLS — off by default,
  *                          because FTP otherwise sends the account password
  *                          over the wire in the clear
- *   FTP_PASV_HOST          public IP advertised in PASV replies (NAT)
+ *   FTP_PASV_HOST          public IP advertised in PASV replies; falls back to
+ *                          the public_ip setting, then the server's own address
  *
  * Failed logins are counted per address and locked out with a growing delay,
  * and a single address may only hold a handful of connections at once, so the
@@ -35,6 +36,7 @@ import { db } from "./db";
 import { mediaFiles, stations, users } from "./schema";
 import { ensureTlsCerts, mediaDir } from "./streams";
 import { getSetting } from "./settings";
+import { serverAddress } from "./server-address";
 import { slugify } from "./slug";
 import {
   AUDIO_EXTENSION_SET,
@@ -89,13 +91,45 @@ const DUMMY_HASH = "$2b$12$T0RMP.HeTA.5U/XNkcdo2uZv.Y41rujnh1GoNK7u90ziYVheO/NHK
  * ------------------------------------------------------------------------ */
 
 /**
- * Where the control and passive listeners bind. Loopback by default: the panel
- * runs the server for its own operator, and putting an FTP daemon on every
- * interface should be a decision. `FTP_BIND=0.0.0.0` (or a specific LAN IP)
- * opens it up for remote clients.
+ * Where the control and passive listeners bind. All interfaces by default so a
+ * station owner on another machine can reach the upload box; `FTP_BIND` pins it
+ * to one address, and `FTP_BIND=127.0.0.1` keeps it on the server itself.
  */
 function bindHost(): string {
-  return (process.env.FTP_BIND || "").trim() || "127.0.0.1";
+  return (process.env.FTP_BIND || "").trim() || "0.0.0.0";
+}
+
+/** An address as a session compares it: IPv4-mapped IPv6 (`::ffff:1.2.3.4`) is IPv4. */
+function normalizeIp(value: string | null | undefined): string {
+  return (value ?? "").trim().replace(/^::ffff:/i, "");
+}
+
+/** Whether `text` is a dotted-quad IPv4 literal — the only form a 227 reply carries. */
+function isIPv4(text: string): boolean {
+  const parts = text.split(".");
+  return parts.length === 4 && parts.every((part) => /^\d{1,3}$/.test(part) && Number(part) <= 255);
+}
+
+/**
+ * The address a PASV reply can name: the configured public address, else the
+ * interface the client reached. A 227 reply carries four decimal octets, so a
+ * hostname, `0.0.0.0` or an IPv6 address cannot be advertised at all, and a
+ * remote client must never be pointed at its own loopback. Null means no
+ * usable address: the caller then tells the client to use EPSV rather than
+ * handing it a connection to itself.
+ *
+ * Exported for scripts/verify-ftp.ts: the PASV command sits behind the login
+ * gate, which needs a database, so the rule is checked where it lives.
+ */
+export function pasvListingHost(candidates: (string | null | undefined)[], peerHost: string): string | null {
+  const remote = !isLoopback(peerHost);
+  for (const candidate of candidates) {
+    const host = normalizeIp(candidate);
+    if (!isIPv4(host) || host === "0.0.0.0") continue;
+    if (remote && isLoopback(host)) continue;
+    return host;
+  }
+  return null;
 }
 
 /** Plain FTP leaks the account password, so it has to be asked for. */
@@ -287,9 +321,21 @@ async function openPassive(s: Session, min: number, max: number): Promise<number
       continue;
     }
     const connPromise = new Promise<net.Socket>((res, rej) => {
-      const t = setTimeout(() => rej(new Error("data connect timeout")), 30_000);
-      server.once("connection", (sock) => {
+      const t = setTimeout(() => {
+        server.removeListener("connection", accept);
+        rej(new Error("data connect timeout"));
+      }, 30_000);
+      const accept = (sock: net.Socket) => {
+        // Only the client that opened the control connection may use its
+        // passive port. The port answers anyone who reaches it, so accepting
+        // the first connection would let a third party receive the download or
+        // supply the bytes for an upload.
+        if (normalizeIp(sock.remoteAddress) !== s.peerHost) {
+          sock.destroy();
+          return;
+        }
         clearTimeout(t);
+        server.removeListener("connection", accept);
         sock.setTimeout(60_000);
         // PROT P: the file itself is protected, not just the password.
         if (s.dataProtected) {
@@ -308,9 +354,11 @@ async function openPassive(s: Session, min: number, max: number): Promise<number
           return;
         }
         res(sock);
-      });
+      };
+      server.on("connection", accept);
       server.once("error", (e) => {
         clearTimeout(t);
+        server.removeListener("connection", accept);
         rej(e);
       });
     });
@@ -557,20 +605,24 @@ async function handleCommand(s: Session, rawLine: string): Promise<void> {
       return;
     }
     case "PASV": {
+      // A PASV reply must name *this server*: the configured public address,
+      // then the interface the client reached. Resolved before the port opens,
+      // so a refusal cannot leave a listener behind.
+      const host = pasvListingHost(
+        [process.env.FTP_PASV_HOST, await getSetting("public_ip"), s.sock.localAddress],
+        s.peerHost
+      );
+      if (!host) {
+        return reply(s.sock, 425, "No IPv4 address to advertise for passive mode — use EPSV.");
+      }
       const min = Number(await getSetting("ftp_passive_min")) || 21100;
       const max = Number(await getSetting("ftp_passive_max")) || 21110;
       const port = await openPassive(s, min, max);
       if (!port) return reply(s.sock, 425, "Cannot open passive connection.");
-      let host = process.env.FTP_PASV_HOST || s.peerHost;
-      if (host.startsWith("::ffff:")) host = host.slice(7);
-      if (net.isIPv6(host) || host === "0.0.0.0") host = "127.0.0.1";
-      const parts = host.split(".").map(Number);
       reply(
         s.sock,
         227,
-        `Entering Passive Mode (${parts[0]},${parts[1]},${parts[2]},${parts[3]},${Math.floor(
-          port / 256
-        )},${port % 256})`
+        `Entering Passive Mode (${host.split(".").join(",")},${Math.floor(port / 256)},${port % 256})`
       );
       return;
     }
@@ -1013,7 +1065,7 @@ function upgradeControlToTls(s: Session, ctx: tls.SecureContext): void {
 }
 
 function onConnection(sock: net.Socket): void {
-  const peerHost = sock.remoteAddress || "127.0.0.1";
+  const peerHost = normalizeIp(sock.remoteAddress) || "127.0.0.1";
   if (countOpen(peerHost, 1) > MAX_OPEN_PER_IP) {
     countOpen(peerHost, -1);
     console.warn(`[ftp] refusing extra connection from ${peerHost}`);
@@ -1059,7 +1111,7 @@ function onConnection(sock: net.Socket): void {
 export type FtpStatus = {
   running: boolean;
   port: number | null;
-  /** Address the listeners bind; loopback unless FTP_BIND says otherwise. */
+  /** Address the listeners bind; all interfaces unless FTP_BIND pins one. */
   host: string;
   /** True when a password is refused unless the channel is TLS-protected. */
   tlsRequired: boolean;
@@ -1086,8 +1138,12 @@ export function ftpStatus(): FtpStatus {
  * That is the difference between "drop files here" and a login that fails.
  */
 export type FtpStationInfo = {
-  /** Address the listeners bind — loopback unless FTP_BIND says otherwise. */
+  /** Address the listeners bind — all interfaces unless FTP_BIND pins one. */
   bind: string;
+  /** Address a client should enter (public IP/domain, never 0.0.0.0). */
+  address: string;
+  /** The account to enter in the FTP client — the panel email. */
+  username: string;
   port: number | null;
   running: boolean;
   /** True when `bind` is loopback, so only this machine can reach the server. */
@@ -1097,6 +1153,26 @@ export type FtpStationInfo = {
   /** Whether an unencrypted login is refused (it is, unless FTP_ALLOW_PLAINTEXT=1). */
   tlsRequired: boolean;
 };
+
+/**
+ * The address clients should enter: the public IP/domain the operator
+ * configured, else the address FTP_BIND pins the listeners to, else the same
+ * server address the status page uses (the public_ip setting, then the box's
+ * globally routable IPv4). `0.0.0.0` and `::` are listen addresses, not
+ * destinations, so an unpinned listener must not be reported as loopback when
+ * a remote client can dial the box's own address.
+ *
+ * Loopback remains the last resort, where nothing can be reached from another
+ * machine anyway.
+ */
+export async function ftpAddress(): Promise<string> {
+  const [ip, domain] = await Promise.all([getSetting("public_ip"), getSetting("domain_name")]);
+  const configured = ip.trim() || domain.trim();
+  if (configured) return configured;
+  const bound = ftpStatus().host;
+  if (bound !== "0.0.0.0" && bound !== "::") return bound;
+  return serverAddress("127.0.0.1");
+}
 
 /** Whether an address only answers on this machine. */
 function isLoopback(host: string): boolean {
@@ -1119,6 +1195,8 @@ export async function ftpStationInfo(
   const status = ftpStatus();
   return {
     bind: status.host,
+    address: await ftpAddress(),
+    username: user.email,
     port: status.port,
     running: status.running,
     localOnly: isLoopback(status.host),
@@ -1149,10 +1227,13 @@ export async function startFtp(): Promise<void> {
     state.running = false;
     console.error(`[ftp] failed to listen on ${host}:${port} —`, err.message);
   });
-  server.listen(port, host, () => {
+  server.listen(port, host, async () => {
     state.running = true;
+    // Best effort: the address is for the log line, so a settings read that
+    // fails must not take the listener's callback down with it.
+    const address = await ftpAddress().catch(() => "");
     console.log(
-      `[ftp] listening on ${host}:${port}${plaintextAllowed() ? " (plaintext allowed)" : " (explicit FTPS required)"}`
+      `[ftp] listening on ${host}:${port}${address ? ` — clients connect to ${address}:${port}` : ""}${plaintextAllowed() ? " (plaintext allowed)" : " (explicit FTPS required)"}`
     );
   });
 }

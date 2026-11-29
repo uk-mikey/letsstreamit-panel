@@ -5,7 +5,7 @@ import { getPool, databaseUrl } from "../src/lib/db";
 import { ensureMigrations } from "../src/lib/migrate";
 import { createWizardBackup } from "../src/lib/backup-restore";
 import { BIN, engineReport } from "../src/lib/streams";
-import { BIN as VIDEO_BIN, videoEngineReport } from "../src/lib/video";
+import { BIN as VIDEO_BIN, videoEngineReports } from "../src/lib/video";
 // The panel answers on 127.0.0.1:3000 with the workspace's own database, so this
 // script must read and write that same database — a scratch database (the old
 // `lsi-operations-test` default) put the fixtures somewhere the panel could not
@@ -63,8 +63,17 @@ async function main() {
     assert.equal(adminHealth.engines["icecast-kh"], engineReport().find((e) => e.id === "icecast-kh")!.present);
     assert.equal(adminHealth.enginePaths["icecast-kh"], BIN["icecast-kh"], "the card names the KH binary the panel runs");
     assert.equal(adminHealth.video.paths.mediamtx, VIDEO_BIN.mediamtx);
-    assert.equal(adminHealth.video.mediamtx, videoEngineReport().present);
-    for (const key of ["mediamtx","ffmpeg","ingestRunning","stations","live","viewers"]) assert.ok(key in adminHealth.video, `the video stats must carry ${key}`);
+    assert.equal(adminHealth.video.paths.srs, VIDEO_BIN.srs);
+    assert.equal(adminHealth.video.paths.red5, VIDEO_BIN.red5);
+    assert.equal(adminHealth.video.paths.red5free, VIDEO_BIN.red5free);
+    assert.equal(adminHealth.video.paths.nginx, VIDEO_BIN.nginx);
+    assert.equal(adminHealth.video.mediamtx, videoEngineReports().find((e) => e.id === "mediamtx")!.present);
+    assert.equal(adminHealth.video.srs, videoEngineReports().find((e) => e.id === "srs")!.present);
+    assert.equal(adminHealth.video.red5, videoEngineReports().find((e) => e.id === "red5")!.present);
+    assert.equal(adminHealth.video.red5free, videoEngineReports().find((e) => e.id === "red5free")!.present);
+    assert.equal(adminHealth.video.nginx, videoEngineReports().find((e) => e.id === "nginx")!.present);
+    for (const key of ["mediamtx","srs","red5","red5free","nginx","ffmpeg","ingestRunning","ingestRunningByEngine","stations","live","viewers"]) assert.ok(key in adminHealth.video, `the video stats must carry ${key}`);
+    assert.deepEqual(Object.keys(adminHealth.video.ingestRunningByEngine).sort(), ["mediamtx","nginx","red5","red5free","srs"]);
     // Server load and server information, as the overview's Server card reads
     // them: the machine's own numbers, measured on the panel's data volume.
     const server = adminHealth.server as {
@@ -97,13 +106,13 @@ async function main() {
     // The whole engine vocabulary, in the order the Environment list shows it:
     // Icecast KH is offered by the installer and picked per station, so it has
     // to be reported whether or not this box has the build.
-    assert.deepEqual([...engineReport(), videoEngineReport()].map((e) => e.id), ["icecast","icecast-kh","shoutcast","shoutcast1","liquidsoap","mediamtx"]);
+    assert.deepEqual([...engineReport(), ...videoEngineReports()].map((e) => e.id), ["icecast","icecast-kh","rsas","hls","shoutcast","shoutcast1","liquidsoap","mediamtx","srs","red5","nginx"]);
     // The poll was closed above, and the rehearsal must roll back rather than
 // commit: the poll the backup recorded is still the closed one.
     const listPolls = await (await req(polls,1)).json(); assert.equal(listPolls.polls[0].closed,true);
     const closed = await req(polls,1,{action:"close",pollId}); assert.equal(closed.status,200); assert.equal((await req(polls,1,{action:"vote",pollId,option:0})).status,409);
     if (state.__lsiVerify) state.__lsiVerify.done = true;
-    console.log("PASS: health isolation/offline/sample limits, poll permissions/concurrent votes/closure, bitrate validation, accessible listening HTML, version 2 backup download, real rollback rehearsal, session/token clearing, malformed schema rejection, wizard HTML, the Streaming engines roll call with Icecast KH and the MediaMTX video stats.");
+    console.log("PASS: health isolation/offline/sample limits, poll permissions/concurrent votes/closure, bitrate validation, accessible listening HTML, version 2 backup download, real rollback rehearsal, session/token clearing, malformed schema rejection, wizard HTML, the Streaming engines roll call with Icecast KH, RSAS, MediaMTX, SRS, Red5 Pro, Red5 Free and NGINX RTMP video stats.");
    } catch (e) { console.error(e); process.exitCode = 1; } finally { await myPool.query("DELETE FROM stations WHERE id=$1",[id]); }
   } });
   try { assert.equal(runner.done, false, "The operations harness must run once per process."); await runner.run(); assert.equal(runner.done, true, "The operations harness did not finish."); } finally { if (process.env.DATABASE_URL) delete process.env.DATABASE_URL; }

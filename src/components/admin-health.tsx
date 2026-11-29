@@ -6,7 +6,7 @@ import { StatusBadge } from "@/components/ui";
 // The engine cards below are built from this list rather than from a hard-coded
 // array of ids, so a new engine (Icecast KH) shows up here the moment it exists
 // instead of when somebody remembers to add it.
-import { ENGINE_INFO, VIDEO_ENGINE, engineLabel } from "@/lib/engines";
+import { ENGINE_INFO, VIDEO_ENGINES, engineLabel } from "@/lib/engines";
 // The machine's own numbers: the thresholds, the wording and the formatting all
 // live in this pure module (src/lib/server-load.ts), which the server fills from
 // `serverInfo()` and the station pages read for their own storage panel — so
@@ -27,17 +27,61 @@ import { ReleaseCheck } from "@/components/release-check";
 // module the setup wizard and the run-time listener read.
 import { portsLabel, privilegedPortNote } from "@/lib/panel-ports";
 
+/**
+ * A small emoji per engine, in the same pixel-ish treatment as the section
+ * bookmarks — it reads as an icon on the admin surface, not as a chat emoji.
+ * Kept here rather than on ENGINE_INFO because it is a presentation choice of
+ * this roll call, not a fact about the engine.
+ */
+const ENGINE_ICONS: Record<string, string> = {
+  icecast: "🧊",
+  "icecast-kh": "🧊",
+  rsas: "🚀",
+  hls: "📺",
+  shoutcast: "📻",
+  shoutcast1: "📻",
+  liquidsoap: "🎛️",
+  mediamtx: "🎥",
+  srs: "📹",
+  red5: "🎬",
+  red5free: "🎬",
+  nginx: "🌐",
+};
+
+/** Engine id → icon; a family the panel does not know still gets one. */
+function engineIcon(id: string): string {
+  return ENGINE_ICONS[id] ?? "📡";
+}
+
 type Health = {
   now: string;
   engines: Record<string, boolean>;
   enginePaths: Record<string, string>;
-  /** `missing`, `not-executable`, or null when the binary runs. */
-  engineTrouble?: Record<string, "missing" | "not-executable" | null>;
+  /** `missing`, `not-executable`, `missing-loader`, or null when it runs. */
+  engineTrouble?: Record<string, "missing" | "not-executable" | "missing-loader" | null>;
   video: {
     mediamtx: boolean;
+    srs: boolean;
+    red5: boolean;
+    red5free: boolean;
+    nginx: boolean;
     ffmpeg: boolean;
     ingestRunning: boolean;
-    paths: { mediamtx: string; ffmpeg: string };
+    ingestRunningByEngine?: {
+      mediamtx: boolean;
+      srs: boolean;
+      red5: boolean;
+      red5free: boolean;
+      nginx: boolean;
+    };
+    paths: {
+      mediamtx: string;
+      srs: string;
+      red5: string;
+      red5free: string;
+      nginx: string;
+      ffmpeg: string;
+    };
     /** Video stations on this server, how many are broadcasting, viewers. */
     stations: number;
     live: number;
@@ -154,15 +198,17 @@ export function AdminHealth() {
       {/* Stat tiles */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {[
-          { label: "Stations", value: health.counts.stations, meta: `${health.counts.running} running` },
-          { label: "Live listeners", value: health.counts.listeners, meta: "sum across stations" },
+          { icon: "📻", label: "Stations", value: health.counts.stations, meta: `${health.counts.running} running` },
+          { icon: "🎧", label: "Live listeners", value: health.counts.listeners, meta: "sum across stations" },
           {
+            icon: "🎥",
             label: "Live video",
             value: health.video.live,
             meta: `${health.video.viewers} viewers · ${health.video.stations} video stations`,
           },
-          { label: "Users", value: health.counts.users, meta: "registered accounts" },
+          { icon: "👥", label: "Users", value: health.counts.users, meta: "registered accounts" },
           {
+            icon: "🔌",
             label: "Port range",
             value: `${health.portRange.min}–${health.portRange.max}`,
             meta: "allocation pool",
@@ -171,11 +217,13 @@ export function AdminHealth() {
           // volume everything is written to — the two numbers that explain a
           // server-wide slowdown, on the overview rather than one click down.
           {
+            icon: "📈",
             label: "Server load",
             value: `${load.loadPercent}%`,
             meta: `${load.cpuCount} vCPU · ${loadBandLabel(load.band).toLowerCase()}`,
           },
           {
+            icon: "💾",
             label: "Disk free",
             value: disk ? formatBytes(disk.freeBytes) : "Unknown",
             meta: disk
@@ -184,7 +232,15 @@ export function AdminHealth() {
           },
         ].map((t) => (
           <div key={t.label} className="card p-5">
-            <div className="text-xs font-semibold uppercase tracking-wider text-muted">{t.label}</div>
+            <div className="flex items-center gap-2">
+              <span
+                aria-hidden
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-edge bg-raised text-sm leading-none"
+              >
+                {t.icon}
+              </span>
+              <div className="text-xs font-semibold uppercase tracking-wider text-muted">{t.label}</div>
+            </div>
             <div className="mt-1.5 text-3xl font-extrabold">{t.value}</div>
             <div className="mt-0.5 text-xs text-muted">{t.meta}</div>
           </div>
@@ -325,12 +381,21 @@ export function AdminHealth() {
             const trouble = health.engineTrouble?.[engine.id] ?? null;
             return (
               <div key={engine.id} className="rounded-lg border border-edge bg-raised p-4">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2">
                   {/* The name an operator knows, not the id — DNAS 2, the legacy
                       1.9.8 and the KH fork are different servers. */}
-                  <span className="font-semibold">{engine.label}</span>
-                  <span className={`badge ${ok ? "badge-ok" : "badge-error"}`}>
-                    {ok ? "installed" : trouble === "not-executable" ? "not runnable" : "missing"}
+                  <span className="flex min-w-0 items-center gap-2">
+                    <span aria-hidden className="text-base leading-none">{engineIcon(engine.id)}</span>
+                    <span className="font-semibold">{engine.label}</span>
+                  </span>
+                  <span className={`badge shrink-0 ${ok ? "badge-ok" : "badge-error"}`}>
+                    {ok
+                      ? "installed"
+                      : trouble === "missing-loader"
+                        ? "needs 32-bit libc"
+                        : trouble === "not-executable"
+                          ? "not runnable"
+                          : "missing"}
                   </span>
                 </div>
                 <code className="mt-2 block truncate font-mono text-[11px] text-muted">
@@ -339,7 +404,13 @@ export function AdminHealth() {
                 {/* The binary is present and cannot run: say so, and say the
                     fix, rather than letting "missing" send an operator back to
                     the installer for a file that is already on disk. */}
-                {!ok && trouble === "not-executable" ? (
+                {!ok && trouble === "missing-loader" ? (
+                  <p className="mt-1.5 text-[11px] leading-relaxed text-muted">
+                    the file is there but its 32-bit loader is missing — install{" "}
+                    <code className="font-mono">libc6-i386</code> (Debian/Ubuntu) or{" "}
+                    <code className="font-mono">glibc.i686</code> (RHEL/Fedora), then restart the panel
+                  </p>
+                ) : !ok && trouble === "not-executable" ? (
                   <p className="mt-1.5 text-[11px] leading-relaxed text-muted">
                     the file is there without its executable bit — {" "}
                     <code className="font-mono">chmod +x {health.enginePaths[engine.id]}</code>
@@ -348,33 +419,56 @@ export function AdminHealth() {
               </div>
             );
           })}
-          {/* The video ingest is not an engine a station picks — every live-video
-              station is served by this one process — so it is stated separately
-              from the audio engines, with the two facts that matter for it: is
-              the binary there, and is the server itself up. */}
+          {/* Video is not one process any more: MediaMTX, SRS, Red5 Pro,
+              Red5 Free and NGINX RTMP each have their own binary and RTMP
+              listener, and a station names the one it uses. Show all, with the two facts that
+              matter for each — is the installation there, and is that server
+              up. */}
           <div className="rounded-lg border border-edge bg-raised p-4">
             <div className="flex items-center justify-between gap-2">
-              <span className="font-semibold">{VIDEO_ENGINE.label}</span>
-              <span className="flex shrink-0 gap-1.5">
-                <span className={`badge ${health.video.mediamtx ? "badge-ok" : "badge-error"}`}>
-                  {health.video.mediamtx ? "installed" : "missing"}
-                </span>
-                <span
-                  className={`badge ${health.video.ingestRunning ? "badge-ok" : "badge-stopped"}`}
-                >
-                  {health.video.ingestRunning ? "running" : "stopped"}
-                </span>
+              <span className="flex items-center gap-2 font-semibold">
+                <span aria-hidden className="text-base leading-none">🎥</span>
+                Live video
+              </span>
+              <span className="text-[11px] text-muted">
+                {health.video.stations === 0
+                  ? "No video stations yet."
+                  : `${health.video.live} of ${health.video.stations} live · ${health.video.viewers} connected`}
               </span>
             </div>
-            <p className="mt-2 text-[11px] text-muted">
-              Live video — RTMP in from OBS, HLS out to viewers.{" "}
-              {health.video.stations === 0
-                ? "No video stations yet."
-                : `${health.video.live} of ${health.video.stations} live · ${health.video.viewers} watching.`}
+            <div className="mt-3 space-y-3">
+              {VIDEO_ENGINES.map((engine) => {
+                const installed = health.video[engine.id];
+                const running =
+                  health.video.ingestRunningByEngine?.[engine.id] ??
+                  (engine.id === "mediamtx" ? health.video.ingestRunning : false);
+                return (
+                  <div key={engine.id}>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="flex min-w-0 items-center gap-1.5 text-sm font-semibold">
+                        <span aria-hidden className="text-sm leading-none">{engineIcon(engine.id)}</span>
+                        {engine.label}
+                      </span>
+                      <span className="flex shrink-0 gap-1.5">
+                        <span className={`badge ${installed ? "badge-ok" : "badge-error"}`}>
+                          {installed ? "installed" : "missing"}
+                        </span>
+                        <span className={`badge ${running ? "badge-ok" : "badge-stopped"}`}>
+                          {running ? "running" : "stopped"}
+                        </span>
+                      </span>
+                    </div>
+                    <code className="mt-1 block truncate font-mono text-[11px] text-muted">
+                      {health.video.paths[engine.id]}
+                    </code>
+                  </div>
+                );
+              })}
+            </div>
+            <p className="mt-3 text-[11px] text-muted">
+              RTMP in from OBS, HLS out to viewers. Viewer counts are the ingest&apos;s
+              connected readers; HLS playback itself is served by the panel proxy.
             </p>
-            <code className="mt-2 block truncate font-mono text-[11px] text-muted">
-              {health.video.paths.mediamtx}
-            </code>
           </div>
         </div>
         <div className="mt-4 flex flex-wrap gap-4 text-xs text-muted">

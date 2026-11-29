@@ -6,7 +6,7 @@ import { stations } from "@/lib/schema";
 import { validSlug } from "@/lib/slug";
 import { HD_BITRATE, parseDiskQuotaMb } from "@/lib/station-limits";
 import { deleteStationRuntime, isIcecast, mountIssues, stationStatus, stopEngine } from "@/lib/streams";
-import { ensureIngest, stopTestSignal } from "@/lib/video";
+import { ensureIngest, stopRed5FreeHls, stopTestSignal } from "@/lib/video";
 import { DEFAULT_MUSES_SKIN, validMusesSkin } from "@/lib/muses";
 import {
   SOCIAL_PLATFORMS,
@@ -252,7 +252,7 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: strin
   }
   if (typeof body.subscriberOnly === "boolean") patch.subscriberOnly = body.subscriberOnly;
   if (typeof body.recordShows === "boolean") patch.recordShows = body.recordShows;
-  if (typeof body.ladder === "string" && st.engine === "icecast") {
+  if (typeof body.ladder === "string" && isIcecast(st.engine)) {
     const parts = body.ladder
       .split(",")
       .map((s) => Math.floor(Number(s.trim())))
@@ -314,12 +314,13 @@ export async function DELETE(_req: NextRequest, ctx: { params: Promise<{ id: str
 
   await stopEngine(st.id); // ensure processes are gone before cascade delete
   stopTestSignal(st.id);   // video test signal, if this was a video station
+  if (st.kind === "video" && st.streamKey) stopRed5FreeHls(st.streamKey);
   // No audit row for the deletion itself: station_audit cascades with the
   // station, so a row written here would be gone in the same statement. The
   // absence of the station is the record — Admin → Audit lists what remains.
   await db().delete(stations).where(eq(stations.id, st.id));
   await deleteStationRuntime(st.id);
   // Drop the deleted station's ingest path from the running config.
-  if (st.kind === "video") await ensureIngest();
+  if (st.kind === "video") await ensureIngest(st.engine);
   return Response.json({ ok: true });
 }

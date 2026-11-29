@@ -404,13 +404,17 @@ check(
   /Waiting for the panel to answer again/.test(card)
 );
 check(
-  "the settings page shows it, before the rest of the server settings",
-  /<PanelUpdate \/>/.test(read("src/app/admin/settings/page.tsx"))
+  "it has its own Server settings tab, and is no longer on the Server page",
+  /<PanelUpdate \/>/.test(read("src/app/admin/settings/update/page.tsx")) &&
+    !/<PanelUpdate \/>/.test(read("src/app/admin/settings/page.tsx"))
 );
 check(
-  "and the overview's 'available' badge leads to it",
-  /admin\/settings#panel-update/.test(read("src/components/release-check.tsx")) &&
-    /id="panel-update"/.test(card)
+  "the tab bar links to it",
+  /label: "Update", href: "\/admin\/settings\/update"/.test(read("src/components/settings-tabs.tsx"))
+);
+check(
+  "and the overview's 'available' badge leads to that tab",
+  /admin\/settings\/update/.test(read("src/components/release-check.tsx"))
 );
 
 console.log(`\n${checks} checks · ${failures === 0 ? "ALL CHECKS PASSED" : `${failures} CHECK(S) FAILED`}`);

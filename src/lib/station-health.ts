@@ -4,6 +4,7 @@ import { desc, eq } from "drizzle-orm";
 import { db } from "./db";
 import { healthEvents } from "./schema";
 import { isIcecast, isShoutcast, isVideoEngine, mediaDir, probePort, stationDir, stationStatus } from "./streams";
+import { isHlsEngine } from "./engines";
 import { videoStatus } from "./video";
 import { mediaBudget, dirUsageBytes } from "./media-guard";
 import type { StationRow } from "./types";
@@ -13,12 +14,12 @@ export type Audio = { status: "not-sampled" | "signal" | "silence" | "unavailabl
 export async function stationHealth(st: StationRow, sample: boolean): Promise<HealthStatus> {
  const [runtime, storage, events, harbor] = await Promise.all([stationStatus(st), mediaBudget(mediaDir(st.id), st.diskQuotaMb), db().select({ kind: healthEvents.kind, detail: healthEvents.detail, ts: healthEvents.ts }).from(healthEvents).where(eq(healthEvents.stationId, st.id)).orderBy(desc(healthEvents.ts)).limit(30), st.port + 1000 <= 65535 ? probePort(st.port + 1000) : Promise.resolve(false)]);
  let available = false; let source: "connected" | "disconnected" | "unknown" = "unknown";
- // A live-video station is served by the shared MediaMTX ingest, not by a
- // server of its own: the engine "answers" when that ingest is up, and a source
+   // A live-video station is served by a shared MediaMTX/SRS/Red5 Pro/NGINX RTMP ingest, not by a
+ // server of its own: the engine "answers" when its ingest is up, and a source
  // is "connected" when this station's own publish path is live. Asking its port
  // would only ever report a station that is on air as unavailable.
  if (st.kind === "video" || isVideoEngine(st.engine)) {
-  const video = await videoStatus(st.streamKey);
+  const video = await videoStatus(st.streamKey, st.engine);
   available = video.ingestUp;
   source = video.live ? "connected" : "disconnected";
  } else try {
@@ -37,6 +38,11 @@ export async function stationHealth(st: StationRow, sample: boolean): Promise<He
    else if (data.streamstatus !== undefined) source = Number(data.streamstatus) === 1 ? "connected" : "disconnected";
   }
  } catch { /* explicit unavailable status below */ }
+ // The origin answering is not the same as HLS being available: ffmpeg is the
+ // process that actually writes the manifest, and a dead packager leaves the
+ // origin healthy while every player gets a 404. Surface that as unavailable
+ // rather than calling a station with no playable HLS healthy.
+ if (isHlsEngine(st.engine) && !runtime.hlsRunning) available = false;
  let audio: Audio = { status: "not-sampled", detail: "Run the six-second audio sample to decode the published mount." };
  if (sample) {
   if (st.kind === "video") audio = { status: "unavailable", detail: "Audio sampling currently supports radio stations only." };

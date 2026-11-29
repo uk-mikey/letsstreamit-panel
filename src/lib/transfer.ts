@@ -291,7 +291,8 @@ function configColumns(config: TransferBundle["payload"]["station"], timezone: s
     name: config.name,
     // What the package names is a family (transferEngineValue in
     // src/lib/engines.ts): both Icecast builds land on this host's Icecast 2,
-    // both Shoutcast generations on its DNAS 2, and a video station on MediaMTX.
+    // both Shoutcast generations on its DNAS 2, and a video station on the
+    // MediaMTX, SRS, Red5 Free, Red5 Pro or NGINX RTMP ingest named by the package.
     engine: transferEngineValue(config.engine, config.kind),
     kind: config.kind === "video" ? "video" : "audio",
     mount: config.mount,
@@ -793,7 +794,7 @@ export async function importAsNewStation(
   // The package names an engine family, and this is the one line that turns it
   // back into an id this host stores: Shoutcast stays Shoutcast (its DNAS 2),
   // Icecast — including a bundle written by a KH station — becomes this host's
-  // Icecast 2, and a video station its MediaMTX ingest (transferEngineValue in
+  // Icecast 2, and a video station its named ingest (transferEngineValue in
   // src/lib/engines.ts).
   const engine = transferEngineValue(config.engine, kind);
   const mount =
@@ -827,7 +828,7 @@ export async function importAsNewStation(
     created = row;
     mediaDir(row.id);
     stationDir(row.id);
-    if (kind === "video") await ensureIngest();
+    if (kind === "video") await ensureIngest(engine);
   } catch (err) {
     console.error("[transfer] import as new station failed:", err);
     return { ok: false, error: `The station could not be created: ${(err as Error).message}` };

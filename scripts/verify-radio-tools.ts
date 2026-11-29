@@ -10,6 +10,7 @@ import { BIN, engineAvailabilities, icecastConfigPath, isIcecast, isShoutcast, i
 import {
   AUDIO_ENGINE_CHOICES,
   VIDEO_ENGINE_CHOICE,
+  VIDEO_ENGINE_CHOICES,
   engineFromValue,
   engineLabel,
   transferEngineValue,
@@ -28,26 +29,36 @@ async function main() {
  assert.equal(metadataVerdict("file", "Song", 250, 120).status, "stale");
  assert.equal(trackKey(" Song ", " DJ "), trackKey("song", "dj"));
  assert.equal(automationSettings({ recoverSilence: true }).recoverSilence, false);
- // New station offers four audio engines, because they are four different
- // servers out of four different binary trees: both Shoutcast generations, and
- // both Icecast builds — KH is Karl Heyes' fork, with Icecast 2's XML config and
- // status pages but its own executable, so one "Icecast" choice would start the
- // wrong binary. The choices themselves live in src/lib/engines.ts, which the
- // form, the admin engine roll call and the installer all read; the form is read
- // as source for *how* they are offered and what the POST sends.
+ // New station offers six audio engines: both Shoutcast generations, both
+ // Icecast builds, RSAS and HLS — KH is Karl Heyes' fork, with Icecast 2's XML
+ // config and status pages but its own executable, RSAS has Icecast's mounts and
+ // status endpoints but its own config vocabulary and binary, and HLS uses an
+ // Icecast origin plus ffmpeg to publish Apple HLS segments. One "Icecast"
+ // choice would start the wrong binary. The choices themselves live in
+ // src/lib/engines.ts, which the form, the admin engine roll call and the
+ // installer all read; the form is read as source for *how* they are offered and
+ // what the POST sends.
  assert.ok(isShoutcast("shoutcast") && isShoutcast("shoutcast1") && !isShoutcast("icecast"));
- assert.ok(isIcecast("icecast") && isIcecast("icecast-kh") && !isIcecast("shoutcast"));
- assert.ok(isVideoEngine("mediamtx") && !isVideoEngine("icecast"));
+ assert.ok(isIcecast("icecast") && isIcecast("icecast-kh") && isIcecast("rsas") && isIcecast("hls") && !isIcecast("shoutcast"));
+ assert.ok(isVideoEngine("mediamtx") && isVideoEngine("srs") && isVideoEngine("red5") && isVideoEngine("red5free") && isVideoEngine("nginx") && !isVideoEngine("icecast"));
  assert.notEqual(BIN.shoutcast, BIN.shoutcast1, "DNAS 2 and 1.9.8 are different binaries");
  assert.notEqual(BIN.icecast, BIN["icecast-kh"], "Icecast 2 and Icecast KH are different binaries");
- assert.deepEqual(Object.keys(engineAvailabilities()).sort(), ["icecast", "icecast-kh", "liquidsoap", "shoutcast", "shoutcast1"]);
- assert.deepEqual(AUDIO_ENGINE_CHOICES.map((c) => c.value), ["icecast", "icecast-kh", "shoutcast", "shoutcast1"]);
- assert.equal(new Set(AUDIO_ENGINE_CHOICES.map((c) => c.label)).size, 4, "two engines must not share one name");
- assert.equal(VIDEO_ENGINE_CHOICE.value, "mediamtx", "a video station runs on the MediaMTX ingest");
+ assert.notEqual(BIN["icecast-kh"], BIN.rsas, "Icecast KH and RSAS are different binaries");
+ assert.deepEqual(Object.keys(engineAvailabilities()).sort(), ["hls", "icecast", "icecast-kh", "liquidsoap", "rsas", "shoutcast", "shoutcast1"]);
+ assert.deepEqual(AUDIO_ENGINE_CHOICES.map((c) => c.value), ["icecast", "icecast-kh", "rsas", "hls", "shoutcast", "shoutcast1"]);
+ assert.equal(new Set(AUDIO_ENGINE_CHOICES.map((c) => c.label)).size, 6, "two engines must not share one name");
+ assert.equal(VIDEO_ENGINE_CHOICE.value, "mediamtx", "the historical default video ingest is MediaMTX");
+ assert.deepEqual(VIDEO_ENGINE_CHOICES.map((c) => c.value), ["mediamtx", "srs", "red5", "red5free", "nginx"], "video stations can choose MediaMTX, SRS, Red5 Pro, Red5 Free or NGINX RTMP");
  // The names the dashboard and the Environment list show, never the ids.
  assert.equal(engineLabel("icecast"), "Icecast 2");
  assert.equal(engineLabel("icecast-kh"), "Icecast KH");
+ assert.equal(engineLabel("rsas"), "Rocket Streaming Audio Server (RSAS)");
+ assert.equal(engineLabel("hls"), "HLS (HTTP Live Streaming)");
  assert.equal(engineLabel("mediamtx"), "MediaMTX (RTMP → HLS)");
+ assert.equal(engineLabel("srs"), "SRS (RTMP → HLS)");
+ assert.equal(engineLabel("red5"), "Red5 Pro (RTMP → HLS)");
+ assert.equal(engineLabel("red5free"), "Red5 Free (RTMP → HLS via ffmpeg)");
+ assert.equal(engineLabel("nginx"), "NGINX RTMP (RTMP → HLS)");
  assert.notEqual(engineLabel("shoutcast"), engineLabel("shoutcast1"));
  // The values the server stores: a billing API, the create form and a transfer
  // bundle all name an engine through this one normaliser, so an unknown value
@@ -56,21 +67,37 @@ async function main() {
  assert.equal(engineFromValue("ICECAST-KH", "audio"), "icecast-kh");
  assert.equal(engineFromValue("icecastkh", "audio"), "icecast-kh");
  assert.equal(engineFromValue("shoutcast1", "audio"), "shoutcast1");
+ assert.equal(engineFromValue("rsas", "audio"), "rsas");
+ assert.equal(engineFromValue("ROCKET", "audio"), "rsas");
+ assert.equal(engineFromValue("hls", "audio"), "hls");
+ assert.equal(engineFromValue("HTTP-LIVE-STREAMING", "audio"), "hls");
  assert.equal(engineFromValue(undefined, "audio"), "icecast");
  assert.equal(engineFromValue("nonsense", "audio"), "icecast");
- assert.equal(engineFromValue("icecast", "video"), "mediamtx", "a video station is always the MediaMTX ingest");
+ assert.equal(engineFromValue("icecast", "video"), "mediamtx", "an old video payload without an engine lands on MediaMTX");
+ assert.equal(engineFromValue("srs", "video"), "srs", "a video station can name SRS");
+ assert.equal(engineFromValue("red5", "video"), "red5", "a video station can name Red5 Pro");
+ assert.equal(engineFromValue("red5free", "video"), "red5free", "a video station can name Red5 Free");
+ assert.equal(engineFromValue("red5-free", "video"), "red5free", "the hyphenated Red5 Free id normalises");
+ assert.equal(engineFromValue("nginx", "video"), "nginx", "a video station can name NGINX RTMP");
+ assert.equal(engineFromValue("nonsense", "video"), "mediamtx", "an unknown video engine falls back to MediaMTX");
  assert.equal(transferEngineValue("icecast-kh", "audio"), "icecast", "a package names the engine family, not the binary");
+ assert.equal(transferEngineValue("rsas", "audio"), "icecast", "RSAS travels as the Icecast family");
+ assert.equal(transferEngineValue("hls", "audio"), "hls", "HLS keeps its own delivery engine in a transfer");
  assert.equal(transferEngineValue("shoutcast1", "audio"), "shoutcast");
  assert.equal(transferEngineValue("icecast", "video"), "mediamtx");
+ assert.equal(transferEngineValue("srs", "video"), "srs", "a transfer keeps a video station's chosen engine");
+ assert.equal(transferEngineValue("red5", "video"), "red5", "a transfer keeps a Red5 Pro station on Red5 Pro");
+ assert.equal(transferEngineValue("red5free", "video"), "red5free", "a transfer keeps a Red5 Free station on Red5 Free");
+ assert.equal(transferEngineValue("nginx", "video"), "nginx", "a transfer keeps an NGINX RTMP station on NGINX RTMP");
  const newStationForm = fs.readFileSync(path.join(process.cwd(), "src", "components", "station-controls.tsx"), "utf8");
  // Audio and video are two products, asked for before anything else is shown:
- // a radio picks a server, a video station has exactly one and it is MediaMTX.
+ // a radio picks a server, a video station names its ingest.
  assert.ok(
   newStationForm.includes('name="station-kind"'),
   "the New station form must ask for the station kind as a choice of its own"
  );
  assert.ok(
-  newStationForm.includes("AUDIO_ENGINE_CHOICES") && newStationForm.includes("VIDEO_ENGINE_CHOICE"),
+  newStationForm.includes("AUDIO_ENGINE_CHOICES") && newStationForm.includes("VIDEO_ENGINE_CHOICES"),
   "both kinds must offer their engines from the shared vocabulary"
  );
  assert.ok(
@@ -78,8 +105,8 @@ async function main() {
   "each kind names its own engine field"
  );
  assert.ok(
-  /engine: video \? VIDEO_ENGINE_CHOICE\.value : engine/.test(newStationForm),
-  "a video station must be created on the MediaMTX engine, not an audio default"
+  /engine: video \? videoEngine : engine/.test(newStationForm),
+  "a video station must be created on the chosen video engine, not an audio default"
  );
  // The list itself is not copied into the form: it is read from the one module,
  // so an engine cannot be added in one place and missed in another.
@@ -144,9 +171,10 @@ async function main() {
   await pool.query("INSERT INTO station_crew(station_id,user_id,email,accepted_at) VALUES($1,$2,$3,now())", [station, users[1].id, `radio-${users[1].id}@example.invalid`]);
   // What the New station form's two products store, through the real route: a
   // radio on Icecast KH keeps the KH fork as its engine (not silently Icecast 2,
-  // whose config would then be the one written), and a video station is stored
-  // on the MediaMTX ingest whatever audio engine the request named. Nothing here
-  // starts a process — no binary is installed in the panel's own environment.
+  // whose config would then be the one written), a video station defaults to
+  // MediaMTX when handed an audio engine, and a video station that names SRS
+  // keeps SRS. Nothing here starts a process — no binary is installed in the
+  // panel's own environment.
   {
    const kh = await req("/api/stations", 0, { name: `KH fixture ${station}`, engine: "icecast-kh", kind: "audio", mount: "/kh", bitrate: 128, maxListeners: 50 });
    const khBody = await kh.json(); assert.equal(kh.status, 201, JSON.stringify(khBody));
@@ -160,11 +188,31 @@ async function main() {
    const videoRow = (await pool.query("SELECT engine, kind, stream_key FROM stations WHERE id=$1", [videoBody.station.id])).rows[0];
    assert.equal(videoRow.engine, "mediamtx", "a video station is served by MediaMTX, not the audio engine it was handed");
    assert.equal(videoRow.kind, "video"); assert.ok(videoRow.stream_key, "a video station gets its publish key");
-   for (const id of [khBody.station.id, videoBody.station.id]) {
+   const srsVideo = await req("/api/stations", 0, { name: `SRS video fixture ${station}`, engine: "srs", kind: "video", mount: "/" });
+   const srsBody = await srsVideo.json(); assert.equal(srsVideo.status, 201, JSON.stringify(srsBody));
+   const srsRow = (await pool.query("SELECT engine, kind, stream_key FROM stations WHERE id=$1", [srsBody.station.id])).rows[0];
+   assert.equal(srsRow.engine, "srs", "a video station that names SRS keeps it");
+   assert.equal(srsRow.kind, "video"); assert.ok(srsRow.stream_key, "an SRS video station gets its publish key");
+   const red5Video = await req("/api/stations", 0, { name: `Red5 video fixture ${station}`, engine: "red5", kind: "video", mount: "/" });
+   const red5Body = await red5Video.json(); assert.equal(red5Video.status, 201, JSON.stringify(red5Body));
+   const red5Row = (await pool.query("SELECT engine, kind, stream_key FROM stations WHERE id=$1", [red5Body.station.id])).rows[0];
+   assert.equal(red5Row.engine, "red5", "a video station that names Red5 Pro keeps it");
+   assert.equal(red5Row.kind, "video"); assert.ok(red5Row.stream_key, "a Red5 video station gets its publish key");
+   const red5FreeVideo = await req("/api/stations", 0, { name: `Red5 Free video fixture ${station}`, engine: "red5free", kind: "video", mount: "/" });
+   const red5FreeBody = await red5FreeVideo.json(); assert.equal(red5FreeVideo.status, 201, JSON.stringify(red5FreeBody));
+   const red5FreeRow = (await pool.query("SELECT engine, kind, stream_key FROM stations WHERE id=$1", [red5FreeBody.station.id])).rows[0];
+   assert.equal(red5FreeRow.engine, "red5free", "a video station that names Red5 Free keeps it");
+   assert.equal(red5FreeRow.kind, "video"); assert.ok(red5FreeRow.stream_key, "a Red5 Free video station gets its publish key");
+   const nginxVideo = await req("/api/stations", 0, { name: `NGINX video fixture ${station}`, engine: "nginx", kind: "video", mount: "/" });
+   const nginxBody = await nginxVideo.json(); assert.equal(nginxVideo.status, 201, JSON.stringify(nginxBody));
+   const nginxRow = (await pool.query("SELECT engine, kind, stream_key FROM stations WHERE id=$1", [nginxBody.station.id])).rows[0];
+   assert.equal(nginxRow.engine, "nginx", "a video station that names NGINX RTMP keeps it");
+   assert.equal(nginxRow.kind, "video"); assert.ok(nginxRow.stream_key, "an NGINX video station gets its publish key");
+   for (const id of [khBody.station.id, videoBody.station.id, srsBody.station.id, red5Body.station.id, red5FreeBody.station.id, nginxBody.station.id]) {
     await pool.query("DELETE FROM stations WHERE id=$1", [id]);
     fs.rmSync(stationDir(id), { recursive: true, force: true }); fs.rmSync(mediaDir(id), { recursive: true, force: true });
    }
-   console.log("PASS: a radio created on Icecast KH stores KH (with its own config file); a video station stores MediaMTX and a fresh stream key.");
+   console.log("PASS: a radio created on Icecast KH stores KH (with its own config file); video stations store MediaMTX by default, SRS, Red5 Pro, Red5 Free, or NGINX RTMP when chosen, each with a fresh stream key.");
   }
   execFileSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", "sine=frequency=440:duration=60", "-metadata", "title=Original", "-metadata", "artist=Fixture DJ", "-y", mp3]);
   const originalAudio = execFileSync("ffmpeg", ["-v", "error", "-i", mp3, "-map", "0:a:0", "-c", "copy", "-f", "md5", "-"]).toString();
@@ -426,7 +474,7 @@ async function main() {
    assert.deepEqual(runtimeErrors, [], "Browser runtime errors");
    console.log("PASS: browser queue submission, embedded MP3 edit, favorites save/collection, share-card PNG download, mobile workspace render; no runtime errors.");
   } finally { await browser.close(); await new Promise<void>((resolve) => statsServer.close(() => resolve())); }
-  console.log("PASS: real MP3 edits preserve audio; Liquidsoap queue push/read/reorder/drop/skip; protected tool APIs; owner-only automation; private backup rejection; favorites isolation; request duplicates; history deduplication; the New station form's four audio engines and the mount each one locks; dashboard and public HTML.");
+  console.log("PASS: real MP3 edits preserve audio; Liquidsoap queue push/read/reorder/drop/skip; protected tool APIs; owner-only automation; private backup rejection; favorites isolation; request duplicates; history deduplication; the New station form's six audio engines and the mount each one locks; dashboard and public HTML.");
  } finally {
   if (child && child.exitCode === null) { child.kill("SIGTERM"); await new Promise<void>((resolve) => { child!.once("exit", () => resolve()); setTimeout(resolve, 3000); }); }
   await pool.query("DELETE FROM notification_log WHERE recipient = ANY($1)", [users.map((u) => u.id)]);

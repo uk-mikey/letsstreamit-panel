@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { isResponse, requireUserApi } from "@/lib/auth";
 import { getAutoUpdateDetail, getAutoUpdateReport, refreshAutoUpdate } from "@/lib/auto-update";
+import { defaultReleaseNote } from "@/lib/hosted-manifest";
 import {
   defaultDataDir,
   installScriptFrom,
@@ -39,6 +40,9 @@ async function report(fresh: boolean): Promise<Response> {
       latestVersion: release.latestVersion,
       updateAvailable: release.updateAvailable,
       notes: release.notes,
+      // The note for the build actually running, so the card can explain this
+      // release even when the feed knows of no newer one.
+      runningNotes: defaultReleaseNote(release.currentVersion),
       publishedAt: release.publishedAt,
       checkedAt: release.checkedAt,
       error: release.error,

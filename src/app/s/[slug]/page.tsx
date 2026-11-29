@@ -29,6 +29,8 @@ import { getCurrentUser } from "@/lib/auth";
 import { hypeSnapshot } from "@/lib/reactions";
 import { siteIsPublished, sitePath } from "@/lib/site";
 import { MusesPlayer } from "@/components/muses-player";
+import { Shoutbox } from "@/components/shoutbox";
+import { listChat, publicShout } from "@/lib/chat";
 import { findPreset } from "@/lib/backgrounds";
 import { stationTheme, stationThemeStyle } from "@/lib/themes";
 import { musesEmbedCode, musesSettingsFor, musesStreamUrl } from "@/lib/muses";
@@ -91,7 +93,7 @@ export default async function StationLandingPage({ params }: { params: Promise<{
   if (!st) notFound();
 
   const now = await getNowPlaying(st);
-  const video = st.kind === "video" ? await videoStatus(st.streamKey) : null;
+  const video = st.kind === "video" ? await videoStatus(st.streamKey, st.engine) : null;
   const h = await headers();
   const host = h.get("x-forwarded-host") || h.get("host") || "localhost";
   const proto = h.get("x-forwarded-proto") || "http";
@@ -104,6 +106,7 @@ export default async function StationLandingPage({ params }: { params: Promise<{
   const httpsUrl = tune.streamUrl;
   const directUrl = tune.directUrl;
   const tlsUrl = tune.tlsUrl;
+  const hlsAudio = st.kind === "audio" && st.engine === "hls";
   const embedCode = tune.embedCode;
 
   // `theme.vars` drives every token-based colour on this page; the station's
@@ -217,6 +220,7 @@ export default async function StationLandingPage({ params }: { params: Promise<{
               initialTitle={now.title}
               initialListeners={now.listeners}
               initialOnline={now.online}
+              hls={hlsAudio}
             />
           )}
         </div>
@@ -268,6 +272,23 @@ export default async function StationLandingPage({ params }: { params: Promise<{
           className="mt-4 w-full"
         />
 
+        {/* Listener shoutbox (Tier 3) — only when the owner switched it on. The
+            first paint is server-rendered from the same visible-only read the
+            poll uses, so the box is never briefly empty on a slow connection. */}
+        {st.chatEnabled ? (
+          <Shoutbox
+            stationId={st.id}
+            initial={{
+              enabled: true,
+              moderation: st.chatModeration === "off" ? "off" : "all",
+              slowMode: st.chatSlowMode,
+              canManage: Boolean(user && (user.role === "admin" || user.id === st.userId)),
+              signedIn: Boolean(user),
+              messages: (await listChat(st.id)).map((row) => publicShout(row)),
+            }}
+          />
+        ) : null}
+
         {/* Muses Radio Player — shown when the station owner enabled it */}
         {muses.enabled ? (
           <div className="mt-8 w-full rounded-2xl border border-edge bg-panel/70 p-5 text-left backdrop-blur-md">
@@ -318,9 +339,19 @@ export default async function StationLandingPage({ params }: { params: Promise<{
               {engineLabel(st.engine)} · {st.maxListeners} slots
             </span>
           </div>
-          <TuneInRow label="HTTPS stream (works everywhere)" value={httpsUrl} href={httpsUrl} />
+          <TuneInRow
+            label={hlsAudio ? "HLS audio stream (works everywhere)" : "HTTPS stream (works everywhere)"}
+            value={httpsUrl}
+            href={httpsUrl}
+          />
           {tlsUrl ? <TuneInRow label="Direct TLS stream" value={tlsUrl} href={tlsUrl} /> : null}
-          <TuneInRow label={`Direct stream (${engineLabel(st.engine)})`} value={directUrl} href={directUrl} />
+          {!hlsAudio ? (
+            <TuneInRow
+              label={`Direct stream (${engineLabel(st.engine)})`}
+              value={directUrl}
+              href={directUrl}
+            />
+          ) : null}
           <TuneInRow
             label="Playlist for VLC, Winamp, iTunes"
             value={tune.playlistUrl}

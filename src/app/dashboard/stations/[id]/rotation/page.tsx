@@ -11,6 +11,8 @@ import {
 } from "@/lib/schema";
 import { fmtMinute } from "@/lib/schedule";
 import { queuedTracks } from "@/lib/rotation";
+import { spotLiveStatus } from "@/lib/spot-live-status";
+import { livePolicyChoice, livePolicyLabel, livePolicyOf } from "@/lib/spot-policy";
 import {
   ROTATION_MODES,
   effectiveRuleMode,
@@ -58,6 +60,8 @@ export default async function RotationPage({ params }: { params: Promise<{ id: s
     db().select().from(voiceTracks).where(eq(voiceTracks.stationId, st.id)),
   ]);
   const queue = queuedTracks(st);
+  // Why spots are paused, if they are: the same gate the rotation writer uses.
+  const spotStatus = await spotLiveStatus(st, spotRows.some((s) => s.enabled));
   const playlistName = (pid: string | null) =>
     pid ? pls.find((p) => p.id === pid)?.name ?? "missing playlist" : "All media";
   const mediaName = (mid: string) => media.find((m) => m.id === mid)?.title || media.find((m) => m.id === mid)?.path || "missing media";
@@ -114,6 +118,9 @@ export default async function RotationPage({ params }: { params: Promise<{ id: s
       mediaId,
       kind: String(formData.get("kind")) === "jingle" ? "jingle" : "sponsor",
       intervalMinutes: int(formData.get("interval"), 30, 1, 1440),
+      // Only wait/skip are offered until live insertion exists; anything else
+      // (including a hand-posted "break") is stored as the safe wait.
+      livePolicy: livePolicyChoice(formData.get("livePolicy")),
     });
     revalidatePath(back);
   }
@@ -310,6 +317,14 @@ export default async function RotationPage({ params }: { params: Promise<{ id: s
           <p className="mt-1 text-sm text-muted">
             Spots drop into the rotation on a timer (e.g. a sponsor read every 30 minutes).
           </p>
+          {spotStatus.pause ? (
+            <div className="mt-3 rounded-lg border border-edge bg-raised p-3">
+              <span className={spotStatus.autoDjRunning ? "badge badge-ember" : "badge badge-stopped"}>
+                {spotStatus.pause.badge}
+              </span>
+              <p className="mt-2 text-sm text-muted">{spotStatus.pause.text}</p>
+            </div>
+          ) : null}
           <form action={addSpot} className="mt-4 grid gap-3 sm:grid-cols-2">
             <label className="sm:col-span-2">
               <span className="mb-1 block text-sm font-semibold">Audio (from Media)</span>
@@ -331,6 +346,17 @@ export default async function RotationPage({ params }: { params: Promise<{ id: s
               <span className="mb-1 block text-sm font-semibold">Every (minutes)</span>
               <input name="interval" type="number" min={1} max={1440} defaultValue={30} className="input" />
             </label>
+            <label className="sm:col-span-2">
+              <span className="mb-1 block text-sm font-semibold">During a live show</span>
+              <select name="livePolicy" className="input" defaultValue="wait">
+                <option value="wait">Hold it — air and count it after the show</option>
+                <option value="skip">Give the interval to the show — skip it, uncounted</option>
+              </select>
+              <span className="mt-1 block text-xs text-muted">
+                Spots only air while the AutoDJ has the output. Cutting a spot into a live show is not
+                available yet, so it is not offered.
+              </span>
+            </label>
             <div className="sm:col-span-2">
               <button className="btn btn-primary" type="submit">Add spot</button>
             </div>
@@ -341,7 +367,7 @@ export default async function RotationPage({ params }: { params: Promise<{ id: s
                 <div>
                   <div className="text-sm font-semibold">{mediaName(s.mediaId)}</div>
                   <div className="text-xs text-muted">
-                    {s.kind} · every {s.intervalMinutes} min · {s.plays} plays
+                    {s.kind} · every {s.intervalMinutes} min · {s.plays} plays · {livePolicyLabel(livePolicyOf(s.livePolicy))}
                   </div>
                 </div>
                 <div className="flex gap-2">

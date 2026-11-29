@@ -2,6 +2,7 @@ import {
   bigint,
   bigserial,
   boolean,
+  date,
   index,
   integer,
   jsonb,
@@ -99,7 +100,8 @@ export const stations = pgTable(
     name: text("name").notNull(),
     engine: text("engine").notNull().default("icecast"), // 'icecast' | 'shoutcast'
     kind: text("kind").notNull().default("audio"), // 'audio' | 'video'
-    // RTMP publish secret for video stations (MediaMTX per-path auth).
+    // RTMP publish secret for video stations (MediaMTX path auth, SRS on_publish,
+    // or Red5 Pro's round-trip validator).
     streamKey: text("stream_key"),
     mount: text("mount").notNull().default("/stream"),
     port: integer("port").notNull(),
@@ -125,10 +127,15 @@ export const stations = pgTable(
     subscriberOnly: boolean("subscriber_only").notNull().default(false),
     // Bitrate ladder: csv of extra kbps renditions ('' = off).
     ladder: text("ladder").notNull().default(""),
-    // Record every broadcast to an episode archive. The `chat_enabled` column
-    // still exists on databases created before the live chat feature was
-    // removed; it is not declared here and no code reads it.
+    // Record every broadcast to an episode archive.
     recordShows: boolean("record_shows").notNull().default(false),
+    // Listener shoutbox (drizzle/0045_shoutbox.sql). Off until the owner asks
+    // for it, and pre-moderated when switched on: `chat_enabled`'s old DEFAULT
+    // true was the removed feature's, and the migration resets it.
+    chatEnabled: boolean("chat_enabled").notNull().default(false),
+    chatModeration: text("chat_moderation").notNull().default("all"), // 'all' | 'off'
+    chatSlowMode: integer("chat_slow_mode").notNull().default(10),
+    chatUsername: text("chat_username").notNull().default(""),
     lastError: text("last_error"),
     // Public landing page branding
     slug: text("slug"),
@@ -275,7 +282,8 @@ export const stationSites = pgTable(
     showSchedule: boolean("show_schedule").notNull().default(true),
     showEpisodes: boolean("show_episodes").notNull().default(true),
     // Live sections: the listener mix uploads. The `show_chat` column still
-    // exists on older databases; the live chat box it controlled was removed.
+    // exists on older databases; it belonged to the removed live chat, and the
+    // shoutbox that replaces it is switched on per station (`stations.chat_enabled`).
     showDownloads: boolean("show_downloads").notNull().default(true),
     links: text("links").notNull().default("[]"),
     updatedAt: timestamp("updated_at", { withTimezone: true })
@@ -463,6 +471,25 @@ export const listenerStats = pgTable(
   (t) => [index("listener_stats_station_ts_idx").on(t.stationId, t.ts)]
 );
 
+export const stationUsage = pgTable(
+  "station_usage",
+  {
+    stationId: uuid("station_id")
+      .notNull()
+      .references(() => stations.id, { onDelete: "cascade" }),
+    /** The UTC day the seconds were accumulated in. */
+    day: date("day").notNull(),
+    listenerSeconds: bigint("listener_seconds", { mode: "number" }).notNull().default(0),
+    /** Estimated bytes pushed, from listener-seconds × the station's bitrate. */
+    bytes: bigint("bytes", { mode: "number" }).notNull().default(0),
+    peak: integer("peak").notNull().default(0),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .default(sql`now()`),
+  },
+  (t) => [primaryKey({ columns: [t.stationId, t.day] })]
+);
+
 export const settings = pgTable("settings", {
   key: text("key").primaryKey(),
   value: text("value").notNull(),
@@ -639,11 +666,54 @@ export const spots = pgTable(
     plays: integer("plays").notNull().default(0),
     lastPlayedAt: timestamp("last_played_at", { withTimezone: true }),
     enabled: boolean("enabled").notNull().default(true),
+    // What a due spot does while a live show owns the output
+    // (drizzle/0046_spot_live_policy.sql, src/lib/spot-policy.ts): 'wait',
+    // 'break' or 'skip'. Only an airing writes a proof-of-play row.
+    livePolicy: text("live_policy").notNull().default("wait"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .default(sql`now()`),
   },
   (t) => [index("spots_station_idx").on(t.stationId)]
+);
+
+/**
+ * A sponsorship campaign for one spot (drizzle/0043_spot_campaigns.sql).
+ *
+ * The spot's own `interval_minutes` says how often it may air; a campaign says
+ * whether it *should* right now — inside its flight dates, inside its daypart,
+ * and under its per-day and per-week caps. Caps are counted from `spot_plays`,
+ * the proof-of-play log the rotation engine already writes, so the number the
+ * sponsor's report shows and the number the scheduler obeys are the same rows.
+ * `max_per_day` / `max_per_week` of 0 mean "no cap".
+ */
+export const spotCampaigns = pgTable(
+  "spot_campaigns",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    stationId: uuid("station_id")
+      .notNull()
+      .references(() => stations.id, { onDelete: "cascade" }),
+    spotId: uuid("spot_id")
+      .notNull()
+      .references(() => spots.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    sponsor: text("sponsor").notNull().default(""),
+    startsAt: timestamp("starts_at", { withTimezone: true }),
+    endsAt: timestamp("ends_at", { withTimezone: true }),
+    maxPerDay: integer("max_per_day").notNull().default(0),
+    maxPerWeek: integer("max_per_week").notNull().default(0),
+    startMinute: integer("start_minute").notNull().default(0),
+    endMinute: integer("end_minute").notNull().default(1440),
+    active: boolean("active").notNull().default(true),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .default(sql`now()`),
+  },
+  (t) => [
+    index("spot_campaigns_station_idx").on(t.stationId),
+    index("spot_campaigns_spot_idx").on(t.spotId),
+  ]
 );
 
 export const voiceTracks = pgTable(
@@ -892,6 +962,36 @@ export const clips = pgTable(
       .default(sql`now()`),
   },
   (t) => [index("clips_station_idx").on(t.stationId, t.createdAt)]
+);
+
+/**
+ * The listener shoutbox (drizzle/0045_shoutbox.sql).
+ *
+ * One row is one shout. `status` is the moderation state and the only one the
+ * public read looks at: `pending` is written by pre-moderated stations and
+ * waits for the owner, `hidden` is a moderator's soft hide, `deleted` keeps the
+ * row for the record while removing it from every read. The old `hidden` boolean
+ * and the room columns were dropped in the same migration: nothing had read them
+ * since the previous live chat was removed.
+ */
+export const chatMessages = pgTable(
+  "chat_messages",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    stationId: uuid("station_id")
+      .notNull()
+      .references(() => stations.id, { onDelete: "cascade" }),
+    userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+    name: text("name").notNull().default(""),
+    body: text("body").notNull(),
+    pinned: boolean("pinned").notNull().default(false),
+    status: text("status").notNull().default("visible"),
+    moderatedAt: timestamp("moderated_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .default(sql`now()`),
+  },
+  (t) => [index("chat_messages_queue_idx").on(t.stationId, t.status, t.createdAt)]
 );
 
 /**

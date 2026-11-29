@@ -283,8 +283,8 @@ export function SslManager() {
           <div>
             <h2 className="font-bold">Active certificate</h2>
             <p className="mt-1 text-sm text-muted">
-              Used by Icecast&apos;s HTTPS listener (Icecast 2 on port + 10000, Icecast KH on the station
-              port itself) and any reverse proxy pointing at{" "}
+              Used by the Icecast-family HTTPS listener (Icecast 2 and RSAS on port + 10000,
+              Icecast KH on the station port itself) and any reverse proxy pointing at{" "}
               <code className="rounded bg-raised px-1.5 py-0.5 text-xs">
                 {status?.paths.pem ?? "certs/letsencrypt/current.pem"}
               </code>

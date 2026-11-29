@@ -1,7 +1,9 @@
 import { desc, eq, sql } from "drizzle-orm";
 import { db } from "./db";
 import { artistFollows, healthEvents, listenerStats, recordings, songRequests, stations } from "./schema";
-import { isIcecast, isVideoEngine, reconcile } from "./streams";
+import { isIcecast, isVideoEngine, reconcile, stationBitrate } from "./streams";
+import { recordUsage, usageDay, usageSample } from "./usage";
+import { isHlsEngine } from "./engines";
 import { videoStatus } from "./video";
 import { monitorRadio } from "./radio-monitor";
 import { autoRenewIfNeeded } from "./acme";
@@ -23,17 +25,29 @@ import { runDueStationEmail } from "./digest";
 import { pruneTuneOut } from "./tune-out";
 import type { StationRow } from "./types";
 
+/**
+ * How often the scheduler samples. The same number is the width of one usage
+ * sample: a poll that reported listeners and then claimed a different span
+ * would make every station's listener-hours wrong by the same factor.
+ */
+const TICK_MS = 60_000;
+const TICK_SECONDS = TICK_MS / 1000;
+
 /** Poll one station's engine stats endpoint for current listener count. */
 async function pollListeners(st: (typeof stations.$inferSelect)): Promise<number | null> {
   try {
-    // A video station's audience is the MediaMTX readers of its own path, read
-    // from the ingest's control API. Its port speaks RTMP/HLS and nothing else,
+    // A video station's audience is the readers of its own path on MediaMTX,
+    // SRS, Red5 Free, Red5 Pro or NGINX RTMP, read from that ingest's API. Its port speaks RTMP/HLS and nothing else,
     // so the branches below would record a failed poll — and a station that is
     // watched by a hundred people would read as nobody listening.
     if (st.kind === "video" || isVideoEngine(st.engine)) {
-      return (await videoStatus(st.streamKey)).viewers;
+      return (await videoStatus(st.streamKey, st.engine)).viewers;
     }
-    // Icecast 2 and Icecast KH both answer /status-json.xsl, mounts and all.
+    // HLS has no listener count of its own: the origin sees only the ffmpeg
+    // packager, while viewers request segments from the panel. Recording 1 would
+    // make every HLS station look like it has one permanent listener.
+    if (isHlsEngine(st.engine)) return null;
+    // Icecast 2, Icecast KH and RSAS all answer /status-json.xsl, mounts and all.
     if (isIcecast(st.engine)) {
       const res = await fetch(`http://127.0.0.1:${st.port}/status-json.xsl`, {
         signal: AbortSignal.timeout(4000),
@@ -115,6 +129,18 @@ async function pollOnce(): Promise<void> {
     const prevPeak = last[0]?.peak ?? 0;
     const peak = Math.max(prevPeak, listeners);
     await db().insert(listenerStats).values({ stationId: st.id, listeners, peak });
+    // Listener-hours and estimated transfer: the same sample, integrated over the
+    // tick (src/lib/usage.ts). A video station's ingest reports no bitrate at
+    // all, so its seconds are counted and its bytes are not invented.
+    await recordUsage(
+      st.id,
+      usageSample(
+        listeners,
+        TICK_SECONDS,
+        st.kind === "video" ? 0 : stationBitrate(st as unknown as StationRow)
+      ),
+      usageDay()
+    );
   }
 }
 
@@ -326,7 +352,7 @@ export function startScheduler(): void {
     } finally { ticking = false; }
   };
 
-  g.__lsiSched = setInterval(tick, 60_000);
+  g.__lsiSched = setInterval(tick, TICK_MS);
   // First pass shortly after boot (engines from previous run may need restart)
   setTimeout(tick, 5_000).unref?.();
 }

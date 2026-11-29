@@ -70,7 +70,7 @@ function ListRow({
   );
 }
 
-export function LandingEditor() {
+export function LandingEditor({ maxEngines }: { maxEngines: number }) {
   const [content, setContent] = useState<LandingContent | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [ok, setOk] = useState(false);
@@ -227,7 +227,7 @@ export function LandingEditor() {
                 onRemove={() => set("engines", content.engines.filter((_, j) => j !== i))}
               />
             ))}
-            {content.engines.length < 8 ? (
+            {content.engines.length < maxEngines ? (
               <button
                 type="button"
                 className="btn btn-ghost"

@@ -394,7 +394,7 @@ export function buildPayload(source: TransferSource, opts: { includeSecrets?: bo
     // The package names the engine *family* (src/lib/engines.ts,
     // transferEngineValue): an Icecast KH station exports as Icecast, because the
     // host that opens the package may have only the distribution's Icecast 2 —
-    // and a video station exports as MediaMTX, which is not a choice there.
+    // and a video station exports the ingest it was built on (MediaMTX, SRS, Red5 Free, Red5 Pro or NGINX RTMP).
     engine: transferEngineValue(st.engine, st.kind),
     kind: st.kind === "video" ? "video" : "audio",
     mount: cleanText(st.mount, 60) || "/stream",

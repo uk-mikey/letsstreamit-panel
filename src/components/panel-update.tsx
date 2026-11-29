@@ -26,6 +26,7 @@ type Report = {
   latestVersion: string | null;
   updateAvailable: boolean;
   notes: string | null;
+  runningNotes: string;
   publishedAt: string | null;
   checkedAt: string | null;
   error: string | null;
@@ -174,6 +175,13 @@ export function PanelUpdate() {
             v{report.latestVersion} is out{report.publishedAt ? ` — ${when(report.publishedAt)}` : ""}.
           </p>
           {report.notes ? <p className="mt-1 text-sm text-muted">{report.notes}</p> : null}
+        </div>
+      ) : null}
+
+      {!report.updateAvailable ? (
+        <div className="mt-4 rounded-lg border border-edge bg-raised p-3">
+          <p className="text-sm font-medium">v{report.currentVersion} — this build</p>
+          <p className="mt-1 text-sm text-muted">{report.runningNotes}</p>
         </div>
       ) : null}
 

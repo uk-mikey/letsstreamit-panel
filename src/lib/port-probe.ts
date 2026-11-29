@@ -38,7 +38,13 @@ import {
   type PortCheckSummary,
 } from "./port-check";
 import { getPortRange, getSetting } from "./settings";
-import { RTMP_PORT } from "./video";
+import {
+  NGINX_RTMP_PORT,
+  RED5_FREE_RTMP_PORT,
+  RED5_RTMP_PORT,
+  RTMP_PORT,
+  SRS_RTMP_PORT,
+} from "./video";
 
 /** How many ports of a range are probed before the sweep stops. */
 export const SWEEP_CAP = 512;
@@ -176,7 +182,7 @@ export type InstallPortsReport = {
   panel: { ports: number[]; listening: number[] };
   stations: { min: number; max: number; probed: number; busy: number[]; capped: boolean };
   ftp: { enabled: boolean; port: number; passiveMin: number; passiveMax: number; listening: boolean } | null;
-  video: { port: number; listening: boolean } | null;
+  video: Array<{ port: number; label: string; listening: boolean }>;
   /** The panel's own listener state, for the wizard's port rows. */
   listeners: PanelPortsReport;
 };
@@ -223,7 +229,17 @@ export async function checkInstallPorts(choice?: unknown): Promise<InstallPortsR
     listening: ftpEnabled && (ftpStatus().running || (await probeListening(ftpPort))),
   };
 
-  const video = { port: RTMP_PORT, listening: await probeListening(RTMP_PORT) };
+  // Every video ingest has a public RTMP port, and a host with several
+  // installed needs all of them open. The labels are what the port rows say, so
+  // MediaMTX's 1935, SRS's 1936, Red5 Pro's 1937, Red5 Free's 1939 and
+  // nginx's 1938 cannot be mistaken for each other.
+  const video = await Promise.all([
+    { port: RTMP_PORT, label: "MediaMTX RTMP", listening: await probeListening(RTMP_PORT) },
+    { port: SRS_RTMP_PORT, label: "SRS RTMP", listening: await probeListening(SRS_RTMP_PORT) },
+    { port: RED5_RTMP_PORT, label: "Red5 Pro RTMP", listening: await probeListening(RED5_RTMP_PORT) },
+    { port: RED5_FREE_RTMP_PORT, label: "Red5 Free RTMP", listening: await probeListening(RED5_FREE_RTMP_PORT) },
+    { port: NGINX_RTMP_PORT, label: "NGINX RTMP", listening: await probeListening(NGINX_RTMP_PORT) },
+  ]);
   const firewall = firewallState();
 
   const input: PortCheckInput = {

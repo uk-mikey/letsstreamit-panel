@@ -7,6 +7,7 @@ import { flag, guardAbuse } from "@/lib/fingerprint";
 import { clientIp } from "@/lib/turnstile";
 import { capture } from "@/lib/analytics";
 import { readJsonBody } from "@/lib/request-body";
+import { requestQueue } from "@/lib/request-eta";
 
 /**
  * Song requests (F11). POST is public — listeners request from the station
@@ -69,7 +70,14 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
   } catch {
     /* plugins are optional */
   }
-  return Response.json({ request: row }, { status: 201 });
+  // Tell the listener where their request lands: an approved-request queue with
+  // an estimate, not a promise. `pending` requests are not in it — approval is
+  // the owner's decision (Fans → requests).
+  const queue = await requestQueue(st.id);
+  return Response.json(
+    { request: row, queue: { waiting: queue.waiting, etaMinutes: queue.etaMinutes } },
+    { status: 201 }
+  );
 }
 
 export async function GET(_req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
@@ -87,5 +95,8 @@ export async function GET(_req: NextRequest, ctx: { params: Promise<{ id: string
     .where(eq(songRequests.stationId, st.id))
     .orderBy(desc(songRequests.createdAt))
     .limit(100);
-  return Response.json({ requests });
+  // The same estimate the listener sees, per row, so the owner's list answers
+  // "how long has this been waiting" as well as "what is waiting".
+  const eta = new Map((await requestQueue(st.id)).entries.map((entry) => [entry.id, entry.etaMinutes]));
+  return Response.json({ requests: requests.map((row) => ({ ...row, etaMinutes: eta.get(row.id) ?? null })) });
 }

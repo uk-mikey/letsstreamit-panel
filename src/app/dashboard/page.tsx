@@ -9,7 +9,8 @@ import { StationActions, CreateStationForm } from "@/components/station-controls
 import { ImportStationForm } from "@/components/station-transfer";
 import { MigrationImportForm } from "@/components/migration-import";
 import { tuneInRelative } from "@/lib/tune-in";
-import { isIcecast } from "@/lib/streams";
+import { engineStatuses, isIcecast } from "@/lib/streams";
+import { videoEngineStatuses } from "@/lib/video";
 import { engineLabel } from "@/lib/engines";
 
 export const dynamic = "force-dynamic";
@@ -18,6 +19,10 @@ export default async function DashboardPage() {
   const user = await requireUser();
   // Engine/plan limits are the panel administrator's to set, not an owner's.
   const canEditLimits = user.role === "admin";
+  // What the New station form can honestly offer: the binary is probed here,
+  // on the server, rather than assumed from the engine id.
+  const engineStatus = engineStatuses();
+  const videoStatuses = videoEngineStatuses();
   // Own stations plus the ones this account joins as a DJ (src/lib/crew.ts).
   const crewIds = await crewStationIds(user.id);
   const rows = await db()
@@ -52,11 +57,15 @@ export default async function DashboardPage() {
             <div className="mx-auto h-14 w-14 rounded-2xl bg-gradient-to-br from-ember to-flame" />
             <h2 className="mt-4 text-xl font-bold">Create your first station</h2>
             <p className="mx-auto mt-2 max-w-md text-sm text-muted">
-              Pick a radio engine (Icecast 2, Icecast KH or a Shoutcast DNAS) or a live-video
+              Pick a radio engine (Icecast 2, Icecast KH, RSAS or a Shoutcast DNAS) or a live-video
               station, and we&apos;ll allocate a port, mount point and source password automatically.
             </p>
             <div className="mx-auto mt-6 max-w-md">
-              <CreateStationForm canEditLimits={canEditLimits} />
+              <CreateStationForm
+                canEditLimits={canEditLimits}
+                engineStatus={engineStatus}
+                videoEngineStatuses={videoStatuses}
+              />
             </div>
           </div>
           <ImportStationForm />
@@ -69,7 +78,11 @@ export default async function DashboardPage() {
           <div className="card p-6">
             <h2 className="font-bold">New station</h2>
             <p className="mb-4 mt-1 text-sm text-muted">Ports are auto-allocated from the admin range.</p>
-            <CreateStationForm canEditLimits={canEditLimits} />
+            <CreateStationForm
+              canEditLimits={canEditLimits}
+              engineStatus={engineStatus}
+              videoEngineStatuses={videoStatuses}
+            />
           </div>
 
           {/* Cross-publishing the other way: a package from another panel. */}

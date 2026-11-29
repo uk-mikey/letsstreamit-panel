@@ -1,0 +1,17 @@
+-- Spots vs live shows (src/lib/spot-policy.ts).
+--
+-- A spot could only ever air while the AutoDJ is the source listeners hear, but
+-- the rotation writer counted one the moment it queued the file. During a live
+-- show that meant a proof-of-play row for every interval the show lasted, plus a
+-- `last_played_at` that pushed the real airing out of reach — sponsors were
+-- billed for spots nobody heard, and the spot then stayed quiet for an interval
+-- after the DJ left.
+--
+-- `live_policy` is the owner's answer for a due spot while a show is on air:
+--   'wait'  (default) leave it alone; it airs after the show, counted then
+--   'break' queue nothing until live insertion exists (src/lib/spot-policy.ts)
+--   'skip'  give this interval up to the show, so nothing bursts out at the end
+--
+-- The default is the conservative one: no existing station starts airing spots
+-- over, or around, a live show because it upgraded.
+ALTER TABLE spots ADD COLUMN IF NOT EXISTS live_policy text NOT NULL DEFAULT 'wait';

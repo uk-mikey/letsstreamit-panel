@@ -59,7 +59,7 @@ export default async function StatusPage() {
           Live health of the control plane and every streaming engine on it — updated on every load.
         </p>
 
-        <div className="mt-8 grid gap-4 sm:grid-cols-3">
+        <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <div className="card p-5">
             <div className="text-[11px] font-semibold uppercase tracking-wider text-muted">Database</div>
             <div className="mt-1.5 text-lg font-bold">
@@ -88,10 +88,19 @@ export default async function StatusPage() {
             </div>
             <p className="mt-1 text-xs text-muted">engines supervised by this panel</p>
           </div>
+          <div className="card p-5">
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-muted">Server IP</div>
+            <div className="mt-1.5 break-all font-mono text-lg font-bold">{snapshot.panel.ip}</div>
+            <p className="mt-1 text-xs text-muted">port {snapshot.panel.port} · public address of this panel</p>
+          </div>
         </div>
 
         <h2 className="mt-10 text-lg font-bold">Stations</h2>
-        {snapshot.stations.length === 0 ? (
+        {snapshot.panel.database !== "up" ? (
+          <p className="mt-2 text-sm text-muted">
+            The database is unreachable, so station ports cannot be listed right now.
+          </p>
+        ) : snapshot.stations.length === 0 ? (
           <p className="mt-2 text-sm text-muted">No stations on this panel yet.</p>
         ) : (
           <div className="card mt-3 overflow-x-auto p-0">

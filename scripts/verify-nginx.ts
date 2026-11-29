@@ -210,6 +210,51 @@ check(
   installer.includes("SMTP_HOST") && /wrote the mail server settings/.test(installer)
 );
 
+section("The generated live-video ingest never runs workers as root");
+
+// The RTMP ingest parses whatever an encoder sends, so its workers must not have
+// full privileges. The panel used to name `user root;` to let those workers
+// write the panel-owned HLS tree; it now hands the tree to the worker account
+// instead, which is the same write access without the privilege.
+const videoSource = fs.readFileSync(path.join(process.cwd(), "src/lib/video.ts"), "utf8");
+const nginxConfig = /function buildNginxConfig\(\)[\s\S]*?\n}\n/.exec(videoSource)?.[0] ?? "";
+// The history is worth a comment ("this used to say `user root;`"), so the
+// check looks at code with comments removed — otherwise it fails on the
+// explanation of the very fix it is testing.
+const videoCode = videoSource
+  .replace(/\/\*[\s\S]*?\*\//g, "")
+  .split("\n")
+  .map((line) => line.replace(/\/\/.*$/, ""))
+  .join("\n");
+check("the ingest config is generated in src/lib/video.ts", nginxConfig.length > 0);
+check(
+  "it never names root as the worker account",
+  !/user\s+root;/.test(videoCode),
+  videoCode.split("\n").filter((line) => /user\s+root;/.test(line))
+);
+check(
+  "it names the account it found in /etc/passwd",
+  nginxConfig.includes("`user ${worker.name};`") &&
+    /function accountEntry\(/.test(videoSource) &&
+    videoSource.includes('readFileSync("/etc/passwd"'),
+  nginxConfig.split("\n").filter((line) => line.includes("user "))
+);
+check(
+  "the HLS and temp trees are handed to that account, by numeric id",
+  /chown", \["-R", `\$\{worker\.uid\}:\$\{worker\.gid\}`, dir\]/.test(videoSource) &&
+    videoSource.includes("NGINX_HLS_DIR") &&
+    videoSource.includes("NGINX_TMP_DIR"),
+  "ownNginxDirsFor does not chown both trees"
+);
+check(
+  "a tree the worker still cannot write is reported instead of going on air",
+  /Could not hand \$\{dir\} to the nginx worker account/.test(videoSource)
+);
+check(
+  "a non-root panel omits the directive rather than naming another user",
+  /process\.getuid\?\.\(\) === 0 \? nginxWorkerAccount\(\) : undefined/.test(nginxConfig)
+);
+
 section("The panel says which name it is serving");
 
 check(

@@ -10,6 +10,7 @@ import { stationTheme, stationThemeStyle } from "@/lib/themes";
 import { getCurrentUser } from "@/lib/auth";
 import { listForUser } from "@/lib/listen-later";
 import { ListenLaterButton } from "@/components/listen-later-button";
+import { TranscriptSearch } from "@/components/transcript-search";
 
 export const dynamic = "force-dynamic";
 
@@ -101,6 +102,8 @@ export default async function EpisodesPage({ params }: { params: Promise<{ slug:
           </ul>
         </section>
       ) : null}
+
+      <TranscriptSearch stationId={st.id} slug={slug} />
 
       <section className="space-y-4">
         <h2 className="text-xl font-bold">Recorded shows</h2>

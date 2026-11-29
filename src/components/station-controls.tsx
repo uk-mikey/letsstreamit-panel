@@ -8,8 +8,8 @@ import { DISK_CHOICES_MB, formatDiskMb, HD_BITRATE, HD_HINT } from "@/lib/statio
 // can read it): the create form, the admin dashboard and the installer all name
 // the same engines, and none of them can offer a choice the server would not
 // store. `AUDIO_ENGINE_CHOICES` is every server a radio can be built on;
-// `VIDEO_ENGINE_CHOICE` is the one a live-video station always runs on.
-import { AUDIO_ENGINE_CHOICES, VIDEO_ENGINE_CHOICE } from "@/lib/engines";
+// `VIDEO_ENGINE_CHOICES` is the MediaMTX/SRS/Red5 Free/Red5 Pro/NGINX RTMP set a live-video station can use.
+import { AUDIO_ENGINE_CHOICES, VIDEO_ENGINE_CHOICES, type EngineStatus } from "@/lib/engines";
 
 // Presets offered when creating a radio: how many listeners may tune in at once.
 export const LISTEN_SLOT_CHOICES = [25, 50, 100, 250, 500, 1000, 2500, 5000];
@@ -23,31 +23,60 @@ export const DISK_ALLOCATION_DEFAULT = "";
 // The streaming engines a radio can be created on. Shoutcast DNAS 2 and the
 // legacy 1.9.8 (Classic) are two different servers from two different binary
 // trees, so they are two separate choices rather than one "Shoutcast" — and
-// Icecast KH is a third binary (Karl Heyes' fork) that shares Icecast 2's config
-// and status pages but not its executable. The list itself is owned by
-// src/lib/engines.ts so this form, the admin engine roll call and the installer
-// cannot drift apart; it is re-exported here for the callers that already import
-// it from this module.
+// Icecast KH and RSAS are further binaries that share Icecast's mounts and status
+// pages but not its executable (and, for RSAS, not its config vocabulary); HLS is
+// an Icecast origin plus ffmpeg rather than a server binary of its own. The
+// list itself is owned by src/lib/engines.ts so this form, the admin engine roll
+// call and the installer cannot drift apart; it is re-exported here for the
+// callers that already import it from this module.
 export const ENGINES = AUDIO_ENGINE_CHOICES;
 
 // The two products this form creates, as the two choices an operator actually
 // makes. They are separate because almost nothing is shared between them: a
 // radio picks a streaming server, a mount and an encode, while a live-video
-// station has one ingest path (OBS → MediaMTX → HLS) and no mount of its own.
+// station picks an ingest (MediaMTX, SRS, Red5 Free, Red5 Pro or NGINX RTMP) and has no mount of its own.
 // Keeping them in one "station type" dropdown hid that — the engine picker was
 // still on screen and merely greyed out for video.
 const STATION_KINDS = [
   {
     value: "audio",
     label: "Audio station",
-    desc: "Icecast, Icecast KH or Shoutcast, with a mount point and an AutoDJ.",
+    desc: "Icecast, Icecast KH, RSAS, HLS or Shoutcast, with a mount point and an AutoDJ.",
   },
   {
     value: "video",
     label: "Live video station",
-    desc: "Publish from OBS over RTMP; the panel serves the HLS playback.",
+    desc: "Publish from OBS over RTMP to MediaMTX, SRS, Red5 Free or NGINX RTMP; the panel serves the HLS playback (Red5 Free is bridged with ffmpeg).",
   },
 ];
+
+/** The short status shown beside each engine in the picker. */
+function engineStatusShort(status: EngineStatus): string {
+  if (status.present) return "installed";
+  return status.trouble === "missing" ? "not installed" : "not runnable";
+}
+
+/** Why an engine cannot start, in the operator's terms. */
+function engineStatusReason(status: EngineStatus): string {
+  if (status.trouble === "missing") return `not installed at ${status.binary}`;
+  if (status.trouble === "not-executable") {
+    return `installed at ${status.binary} but not executable`;
+  }
+  if (status.trouble === "missing-loader") {
+    return `installed at ${status.binary} but its runtime loader${
+      status.interpreter ? ` (${status.interpreter})` : ""
+    } is missing`;
+  }
+  return "not runnable";
+}
+
+/** A full sentence for the inline warning beside the engine picker. */
+function engineUnavailableMessage(status: EngineStatus): string {
+  return (
+    `${status.label} is ${engineStatusReason(status)}. ` +
+    `You can still create this station, but it will not start until the engine is installed or repaired.`
+  );
+}
 
 /**
  * Create a station. `canEditLimits` is the panel administrator's flag: the
@@ -56,10 +85,32 @@ const STATION_KINDS = [
  * the same four fields for the same reason, and the Settings tab locks them the
  * same way once the station exists).
  */
-export function CreateStationForm({ canEditLimits }: { canEditLimits: boolean }) {
+export function CreateStationForm({
+  canEditLimits,
+  engineStatus = [],
+  videoEngineStatuses = [],
+}: {
+  canEditLimits: boolean;
+  engineStatus?: EngineStatus[];
+  videoEngineStatuses?: EngineStatus[];
+}) {
   const router = useRouter();
   const [name, setName] = useState("");
-  const [engine, setEngine] = useState("icecast");
+  // Open on an engine this server can actually run: a form that starts on
+  // Icecast 2 when only KH is installed makes the first click a dead end.
+  const firstAvailable = engineStatus.find(
+    (one) => one.present && ENGINES.some((choice) => choice.value === one.id)
+  );
+  const [engine, setEngine] = useState(firstAvailable?.id ?? "icecast");
+  // The same rule for video: start on an ingest this host can run. MediaMTX is
+  // the historical default when several are installed or statuses are unavailable.
+  const videoStatusById = new Map(videoEngineStatuses.map((one) => [one.id, one]));
+  const firstAvailableVideo = VIDEO_ENGINE_CHOICES.find(
+    (choice) => videoStatusById.get(choice.value)?.present
+  );
+  const [videoEngine, setVideoEngine] = useState(
+    firstAvailableVideo?.value ?? VIDEO_ENGINE_CHOICES[0].value
+  );
   const [kind, setKind] = useState("audio");
   const [mount, setMount] = useState("/stream");
   const [listenSlots, setListenSlots] = useState("100");
@@ -73,12 +124,29 @@ export function CreateStationForm({ canEditLimits }: { canEditLimits: boolean })
   const hdOn = hd === "yes";
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const statusById = new Map(engineStatus.map((one) => [one.id, one]));
+  const selectedStatus = statusById.get(engine);
+  const selectedVideoStatus = videoStatusById.get(videoEngine);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true);
     setError(null);
     const video = kind === "video";
+    // Selecting an unavailable engine must not silently create a station that
+    // can only fail at Start. Keep the choice available (the operator may be
+    // about to install or repair the engine), but require an explicit warning
+    // acknowledgement before the POST.
+    const unavailable = video ? selectedVideoStatus : selectedStatus;
+    if (unavailable && !unavailable.present) {
+      const proceed = window.confirm(
+        `${engineUnavailableMessage(unavailable)}\n\nCreate this station anyway?`
+      );
+      if (!proceed) {
+        setBusy(false);
+        return;
+      }
+    }
     // Only an administrator chooses the four limits; an owner's station is
     // created with the server defaults the disabled fields are showing.
     const limits = canEditLimits
@@ -98,10 +166,10 @@ export function CreateStationForm({ canEditLimits }: { canEditLimits: boolean })
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           name,
-          // What serves this station: the chosen radio engine, or MediaMTX for a
-          // video station — which is stored as the station's engine rather than
-          // left at an audio default nobody picked.
-          engine: video ? VIDEO_ENGINE_CHOICE.value : engine,
+          // What serves this station: the chosen radio engine, or the chosen
+          // video ingest — stored in the same column, never left at an audio
+          // default nobody picked.
+          engine: video ? videoEngine : engine,
           kind,
           // A video station is fed by RTMP and has no mount; the server forces
           // this anyway, and sending it keeps the form's meaning explicit.
@@ -186,14 +254,32 @@ export function CreateStationForm({ canEditLimits }: { canEditLimits: boolean })
           <div className="grid gap-3 sm:grid-cols-3">
             <Field
               label="Audio engine"
-              hint={ENGINES.find((opt) => opt.value === engine)?.hint ?? "Streaming server for this radio"}
+              hint={
+                selectedStatus && !selectedStatus.present ? (
+                  <span className="text-[#ff8a80]">
+                    {engineUnavailableMessage(selectedStatus)}
+                  </span>
+                ) : (
+                  <>
+                    {ENGINES.find((opt) => opt.value === engine)?.hint ??
+                      "Streaming server for this radio"}
+                    {selectedStatus?.present ? (
+                      <span className="text-[#57d98a]"> Installed on this server.</span>
+                    ) : null}
+                  </>
+                )
+              }
             >
               <select className="input" value={engine} onChange={(e) => setEngine(e.target.value)}>
-                {ENGINES.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
+                {ENGINES.map((opt) => {
+                  const status = statusById.get(opt.value);
+                  return (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                      {status ? ` — ${engineStatusShort(status)}` : ""}
+                    </option>
+                  );
+                })}
               </select>
             </Field>
             <Field label="Mount point" hint={dnas ? "Shoutcast uses /" : undefined}>
@@ -293,16 +379,50 @@ export function CreateStationForm({ canEditLimits }: { canEditLimits: boolean })
       ) : (
         <section className="space-y-3 rounded-lg border border-edge p-3">
           <h3 className="text-sm font-bold">Live video</h3>
-          {/* One ingest, one server: MediaMTX is not a choice, so it is stated
-              rather than offered. The mount, the encode and the AutoDJ belong to
-              a radio and are absent here instead of greyed out. */}
-          <Field label="Video engine" hint={VIDEO_ENGINE_CHOICE.hint}>
-            <input className="input" value={VIDEO_ENGINE_CHOICE.label} disabled readOnly />
+          {/* Every ingest does the same job (RTMP in, HLS out) on its own RTMP
+              port; the choice belongs to the station, like a radio's engine.
+              The mount, the encode and the AutoDJ belong to a radio and are
+              absent here instead of greyed out. */}
+          <Field
+            label="Video engine"
+            hint={
+              selectedVideoStatus && !selectedVideoStatus.present ? (
+                <span className="text-[#ff8a80]">
+                  {engineUnavailableMessage(selectedVideoStatus)}
+                </span>
+              ) : (
+                <>
+                  {VIDEO_ENGINE_CHOICES.find((opt) => opt.value === videoEngine)?.hint ??
+                    "RTMP ingest that writes the HLS the panel serves"}
+                  {selectedVideoStatus?.present ? (
+                    <span className="text-[#57d98a]"> Installed on this server.</span>
+                  ) : null}
+                </>
+              )
+            }
+          >
+            <select
+              className="input"
+              value={videoEngine}
+              onChange={(e) => setVideoEngine(e.target.value)}
+            >
+              {VIDEO_ENGINE_CHOICES.map((opt) => {
+                const status = videoStatusById.get(opt.value);
+                return (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                    {status ? ` — ${engineStatusShort(status)}` : ""}
+                  </option>
+                );
+              })}
+            </select>
           </Field>
           <p className="text-xs text-muted">
             Publish with OBS to this server&apos;s RTMP port using the station&apos;s stream key — both
             are shown on the station&apos;s Video tab as soon as it exists. Viewers watch the HLS
-            stream the panel serves, and viewer counts come from the ingest itself.
+            stream the panel serves, and the viewer count is the ingest&apos;s connected readers.
+            Red5 Free is open source and installed by the one-liner (RTMP bridged to HLS with ffmpeg);
+            Red5 Pro is a licensed server and must already be installed on this host.
           </p>
         </section>
       )}

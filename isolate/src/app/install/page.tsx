@@ -4,12 +4,12 @@ import { CopyButton, Logo } from "@/components/ui";
 import { setupAvailable } from "@/lib/setup";
 import { MobileMenu } from "@/components/mobile-menu";
 
-// Where the installer and the source tarball are served. `onair.letsstreamit.com`
-// is the address this page tells operators to use; the Freebuff host serves the
-// same files and stays as the backup install for when the primary domain does not
-// answer — and install.sh falls back to it on its own when a download fails.
+// Where the installer is served. `onair.letsstreamit.com` is the address this page
+// tells operators to use; the GitHub mirror carries the same script and stays as the
+// backup install *and* update for when the primary domain does not answer. The source tarball has
+// its own second host inside install.sh, since the mirror holds only the script.
 const INSTALL_HOST = "https://onair.letsstreamit.com";
-const BACKUP_HOST = "https://onair.letsstreamit.com";
+const BACKUP_HOST = "https://raw.githubusercontent.com/uk-mikey/letsstreamit-installer/main";
 
 const ONE_LINER = `curl -fsSL ${INSTALL_HOST}/install.sh | sh`;
 const BACKUP_ONE_LINER = `curl -fsSL ${BACKUP_HOST}/install.sh | sh`;
@@ -23,7 +23,8 @@ const PORTS_80 = `curl -fsSL ${INSTALL_HOST}/install.sh | PANEL_PORTS=80+3000 sh
 // in Admin → SSL, which is what makes https://your-domain/ work with no proxy at all.
 const PORTS_HTTPS = `curl -fsSL ${INSTALL_HOST}/install.sh | PANEL_PORTS=80+443+3000 DOMAIN=radio.example.com sh`;
 const SOURCE_ONE_LINER = `curl -fsSL ${INSTALL_HOST}/source | tar -xz && cd letsstreamit`;
-const UPDATE_ONE_LINER = `curl -fsSL ${INSTALL_HOST}/install.sh | sh -s -- update`;
+const UPDATE_ONE_LINER = `curl -fsSL ${INSTALL_HOST}/install.sh | sudo sh -s -- update`;
+const BACKUP_UPDATE_ONE_LINER = `curl -fsSL ${BACKUP_HOST}/install.sh | sudo sh -s -- update`;
 const UNINSTALL_PLAN = `curl -fsSL ${INSTALL_HOST}/install.sh | sh -s -- uninstall`;
 const UNINSTALL_ONE_LINER = `curl -fsSL ${INSTALL_HOST}/install.sh | UNINSTALL=yes sh -s -- uninstall`;
 
@@ -44,14 +45,14 @@ const STEPS: { n: number; title: string; body: React.ReactNode }[] = [
         A clean Linux server (or laptop for testing) with sudo access. Open the web port
         (<code className="code">3000</code>) plus your station port range (default{" "}
         <code className="code">8000–8999</code>) and FTP (<code className="code">2121</code>,{" "}
-        <code className="code">21100–21110</code>) if you enable FTP and point{" "}
-        <code className="code">FTP_BIND</code> at a reachable address (it is loopback-only by
-        default). On a cloud VPS
+        <code className="code">21100–21110</code>) if you enable FTP (it binds all interfaces when
+        enabled; set <code className="code">FTP_BIND=127.0.0.1</code> to keep it local). On a cloud VPS
         this is the provider&apos;s <strong>security group / firewall</strong>; the one-liner
         opens <code className="code">ufw</code> and <code className="code">firewalld</code>{' '}
-        automatically — the web port, the station range, the RTMP ingest and FTP&apos;s control
-        and passive ports, which is exactly what the panel&apos;s own port check measures on the
-        setup page (set <code className="code">OPEN_FTP=0</code> to leave FTP&apos;s ports to the
+        automatically — the web port, the station range, the video-ingest ports and FTP&apos;s
+        control and passive ports. The setup page&apos;s Port check covers the panel, stations,
+        FTP and every RTMP ingest (MediaMTX, SRS, Red5 Pro, Red5 Free and NGINX RTMP).
+        Set <code className="code">OPEN_FTP=0</code> to leave FTP&apos;s ports to the
         panel, or <code className="code">OPEN_FIREWALL=0</code> to manage the rules yourself). The panel serves itself on <code className="code">0.0.0.0:3000</code> —{' '}
         <strong>no reverse proxy is required</strong> for the default install — the one-liner
         still installs <code className="code">nginx</code> on every server, so switching to a
@@ -93,9 +94,14 @@ sudo apt install -y nginx         # reverse proxy (PROXY_MODE=nginx)`}</pre>
     body: (
       <>
         At least one engine is needed to actually broadcast. Icecast is the default and
-        recommended; Liquidsoap powers AutoDJ. Live video additionally needs ffmpeg and
-        MediaMTX (the RTMP → HLS ingest server the panel manages). The one-liner installs
-        all of them, plus Icecast KH and both Shoutcast generations — every engine except
+        recommended; Liquidsoap powers AutoDJ. Live video additionally needs ffmpeg and a
+        video ingest — MediaMTX, SRS, Red5 Free or NGINX RTMP (all RTMP → HLS servers
+        the panel manages per station; Red5 Free's HLS is produced by ffmpeg). Red5 Pro
+        is optional and licensed: the one-liner installs it only when you pass
+        RED5_ARCHIVE_URL to a distribution you downloaded from red5.net. NGINX RTMP uses
+        the nginx RTMP module. The one-liner installs MediaMTX, SRS, Red5 Free and the distro nginx RTMP
+        module where available, plus Icecast KH, Rocket Streaming Audio Server (RSAS), HLS audio
+        (an Icecast origin plus ffmpeg) and both Shoutcast generations — every engine except
         the distribution&apos;s own packages is optional, so a station on Icecast 2 or Shoutcast
         works no matter how those extra builds turn out.
         <pre className="codeblock">{`sudo apt install -y icecast2 liquidsoap ffmpeg
@@ -107,7 +113,19 @@ sudo apt install -y nginx         # reverse proxy (PROXY_MODE=nginx)`}</pre>
 #   libxml2, libxslt, Ogg, Vorbis and OpenSSL development packages — the installer
 #   adds them (see the Icecast KH section of install.sh). A build that fails only
 #   warns: Icecast 2, Shoutcast and live video are unaffected.
-# MediaMTX (live video): the installer downloads it to /usr/local/bin/mediamtx`}</pre>
+# RSAS: the official x86_64 Linux build goes to /opt/rsas/rsas with its status
+#   templates and webroot; RSAS_BIN / RSAS_HOME move it, RSAS_URL overrides the
+#   download. RSAS is skipped on other architectures.
+# MediaMTX (live video): the installer downloads it to /usr/local/bin/mediamtx
+# SRS (live video): the official SRS 6 prebuilt goes to /usr/local/bin/srs
+#   (x86_64 only; MediaMTX remains available on other architectures)
+# Red5 Free (live video): official open-source server at /opt/red5, RTMP-only;
+#   the panel bridges it to HLS with ffmpeg. RED5_FREE_RTMP_PORT defaults to 1939.
+# Red5 Pro (live video): optional licensed distribution; set RED5_ARCHIVE_URL to your
+#   red5.net zip, or install it at /usr/local/red5pro yourself
+# NGINX RTMP (live video): install nginx with libnginx-mod-rtmp (or point
+#   NGINX_RTMP_MODULE at an ngx_rtmp_module.so); RTMP 1938 (NGINX_RTMP_PORT),
+#   HLS loopback 8089 (NGINX_HLS_PORT)`}</pre>
       </>
     ),
   },
@@ -294,11 +312,12 @@ export default async function InstallPage() {
               <code className="code">/setup</code> loads the moment it finishes:
             </p>
             <div className="mt-3 flex flex-wrap gap-2">
-              {["PostgreSQL", "Icecast2", "Liquidsoap", "Shoutcast DNAS", "MediaMTX video", "ffmpeg", "nginx", "Node.js"].map((t) => (
+              {["PostgreSQL", "Icecast2", "Liquidsoap", "HLS audio (ffmpeg)", "Shoutcast DNAS", "MediaMTX video", "SRS video", "Red5 Free video", "NGINX RTMP", "ffmpeg", "nginx", "Node.js"].map((t) => (
                 <span key={t} className="badge badge-ok">
                   {t}
                 </span>
               ))}
+              <span className="badge badge-ember">Red5 Pro: optional, needs a licensed archive</span>
             </div>
           </div>
           <div className="flex items-center gap-3 bg-background px-6 py-5">
@@ -307,6 +326,13 @@ export default async function InstallPage() {
             </pre>
             <CopyButton value={ONE_LINER} label="Copy" />
           </div>
+          <p className="border-t border-edge bg-background px-6 py-3 text-[11px] leading-relaxed text-muted">
+            <strong className="text-foreground">Install counted.</strong> After a successful
+            install or update, the script posts this server&apos;s domain, panel version and public
+            IP to the project&apos;s hosted install ledger, which feeds the admin overview on{" "}
+            <code className="code">letsstreamit.com</code>. It never sends station, listener or
+            media data. Set <code className="code">INSTALL_REPORT=0</code> to opt out.
+          </p>
           {/* The same installer, from a second host: the page has to survive one
               of its two addresses being unreachable at the provider level. */}
           <div className="border-t border-edge bg-background px-6 py-4">
@@ -476,17 +502,26 @@ export default async function InstallPage() {
             <h2 className="mt-2 text-xl font-bold">Let your DJs go live on camera</h2>
             <p className="mt-1 text-sm text-muted">
               Create a station with type <strong className="text-foreground">Live video</strong>{" "}
-              and the panel runs a MediaMTX ingest server for it. Your DJ points OBS at the
-              station&apos;s server + stream key; viewers watch in the browser over the
-              panel&apos;s own HTTPS address. ffmpeg comes along so you can rehearse with a
-              test signal before going live.
+              and choose <strong className="text-foreground">MediaMTX</strong>,{" "}
+              <strong className="text-foreground">SRS</strong>,{" "}
+              <strong className="text-foreground">Red5 Free</strong> or{" "}
+              <strong className="text-foreground">NGINX RTMP</strong> as its ingest — or, optionally,{" "}
+              <strong className="text-foreground">Red5 Pro</strong> once you have installed a
+              licensed archive. Your DJ
+              points OBS at the station&apos;s server + stream key; viewers watch in the browser
+              over the panel&apos;s own HTTPS address. ffmpeg comes along so you can rehearse
+              with a test signal before going live.
             </p>
           </div>
           <div className="grid gap-3 px-6 py-5 text-xs leading-relaxed text-muted sm:grid-cols-2">
             <p>
               <strong className="text-foreground">In OBS</strong> — Settings → Stream →
-              Custom… Server <code className="code">rtmp://&lt;server&gt;:1935</code>, stream
-              key from the station page. H.264 + AAC, 1080p30 or 720p30 both fine.
+              Custom… Server <code className="code">rtmp://&lt;server&gt;:1935</code> for
+              MediaMTX, <code className="code">rtmp://&lt;server&gt;:1936/live</code> for SRS,
+              <code className="code">rtmp://&lt;server&gt;:1939/live</code> for Red5 Free,
+              the Red5 Pro URL printed on the station page (port <code className="code">1937</code>),
+              or <code className="code">rtmp://&lt;server&gt;:1938/live</code> for NGINX RTMP;
+              stream key from the station page. H.264 + AAC, 1080p30 or 720p30 both fine.
             </p>
             <p>
               <strong className="text-foreground">For viewers</strong> — nothing to install.
@@ -495,8 +530,10 @@ export default async function InstallPage() {
             </p>
             <p>
               <strong className="text-foreground">Ports</strong> — RTMP{" "}
-              <code className="code">1935</code> must be reachable by your DJ; the installer
-              opens it in ufw/firewalld for you.
+              <code className="code">1935</code> (MediaMTX), <code className="code">1936</code>{" "}
+              (SRS), <code className="code">1937</code> (Red5 Pro), <code className="code">1939</code>{" "}
+              (Red5 Free) or <code className="code">1938</code> (NGINX RTMP) must be reachable by your DJ;
+              the installer opens them in ufw/firewalld.
             </p>
             <p>
               <strong className="text-foreground">Test first</strong> — the station page has a
@@ -555,6 +592,22 @@ export default async function InstallPage() {
             </pre>
             <CopyButton value={UPDATE_ONE_LINER} label="Copy" />
           </div>
+          <div className="border-t border-edge bg-background px-6 py-4">
+            <p className="text-[11px] uppercase tracking-wide text-muted">
+              Backup update — same script, second host
+            </p>
+            <div className="mt-1 flex items-center gap-3">
+              <pre className="codeblock mt-0 min-w-0 flex-1 overflow-x-auto border-0 bg-transparent !py-0">
+                {BACKUP_UPDATE_ONE_LINER}
+              </pre>
+              <CopyButton value={BACKUP_UPDATE_ONE_LINER} label="Copy" />
+            </div>
+            <p className="mt-1 text-[11px] leading-relaxed text-muted">
+              Use it if <code className="code">{INSTALL_HOST.replace("https://", "")}</code> does not
+              answer. It is the same script in <code className="code">update</code> mode; the source
+              download still uses the addresses inside it.
+            </p>
+          </div>
         </section>
 
         {/* Uninstall */}
@@ -566,9 +619,9 @@ export default async function InstallPage() {
               The same script in <code className="code">uninstall</code> mode, run as
               root on the server: it stops the panel and every station engine, drops the{" "}
               <code className="code">letsstreamit</code> database and role, and deletes
-              the data directory (media, station runtime, TLS certs), the engines it built
-              itself — both bundled Shoutcast binaries and the Icecast KH source build, which
-              lives in /opt because no distribution packages it — the generated nginx site
+              the data directory (media, station runtime, TLS certs), the engines it put in
+              /opt itself — both bundled Shoutcast binaries, the Icecast KH source build and
+              RSAS — the generated nginx site
               config and the app folder. System packages — PostgreSQL, Icecast, Liquidsoap,
               nginx, Node.js — are left installed for anything else using them:
             </p>
@@ -652,9 +705,12 @@ export default async function InstallPage() {
             </table>
           </div>
           <p className="mt-3 text-xs text-muted">
-            Station ports, the FTP range and RTMP <code className="code">1935</code> (video
-            ingest) must be reachable from the internet for remote listeners, uploads and DJs
-            broadcasting; the web UI itself only needs one port.
+            Station ports, the FTP range and RTMP <code className="code">1935</code>/{" "}
+            <code className="code">1936</code>/<code className="code">1937</code>/
+            <code className="code">1939</code>/<code className="code">1938</code> (MediaMTX, SRS,
+            Red5 Pro, Red5 Free and NGINX RTMP video ingests) must be reachable from the internet for remote
+            listeners, uploads and DJs broadcasting;
+            the web UI itself only needs one port.
           </p>
         </section>
 

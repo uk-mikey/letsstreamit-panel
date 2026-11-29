@@ -79,10 +79,11 @@ export function ReleaseCheck({ version }: { version: string }) {
             ) : upToDate ? (
               <span className="badge badge-ok">up to date</span>
             ) : (
-              // The update itself is started in Admin → Server settings; the
-              // badge is the way there, so "available" is never a dead end.
+              // The update itself is started in Admin → Server settings →
+              // Update; the badge is the way there, so "available" is never a
+              // dead end.
               <Link
-                href="/admin/settings#panel-update"
+                href="/admin/settings/update"
                 className="badge badge-ember"
                 title={report?.notes ?? "A newer release of the panel is available."}
               >

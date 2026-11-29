@@ -107,8 +107,9 @@ Two honest limits:
   a station that is already on air at its next start — the panel says so in the
   reply rather than restarting somebody's live broadcast.
 - **The engine and mount are how a station is built.** `engine` is one of
-  `icecast`, `icecast-kh`, `shoutcast` or `shoutcast1` (a video order is always
-  served by MediaMTX, whatever the plan names), and `mount` is the Icecast mount
+  `icecast`, `icecast-kh`, `shoutcast` or `shoutcast1` (a video order is served by
+  the station's video engine, MediaMTX, SRS, Red5 Pro or NGINX RTMP; the plan's audio engine
+  does not apply), and `mount` is the Icecast mount
   (DNAS has none of its own). An order that names an engine keeps it; otherwise
   the plan decides. A plan *change* applies the other limits but leaves an
   existing station on the engine it was created on — the reply says so when the

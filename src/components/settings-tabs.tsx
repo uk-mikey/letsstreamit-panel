@@ -4,16 +4,17 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 /**
- * Tab bar for the server settings area — Server, SSL, Cloudflare, Turnstile,
- * Email, Debug and Backups each live on their own route (/admin/settings/…).
- * Provisioning and the billing modules moved to Admin → Integrations, where
- * every credential the panel holds is edited.
+ * Tab bar for the server settings area — Server, Update, SSL, Cloudflare,
+ * Turnstile, Email, Debug and Backups each live on their own route
+ * (/admin/settings/…). Provisioning and the billing modules moved to Admin →
+ * Integrations, where every credential the panel holds is edited.
  */
 export function SettingsTabs() {
   const pathname = usePathname();
 
   const tabs: { label: string; href: string }[] = [
     { label: "Server", href: "/admin/settings" },
+    { label: "Update", href: "/admin/settings/update" },
     { label: "SSL", href: "/admin/settings/ssl" },
     { label: "Cloudflare", href: "/admin/settings/cloudflare" },
     { label: "Turnstile", href: "/admin/settings/turnstile" },

@@ -1,5 +1,6 @@
 import { requireAdmin } from "@/lib/auth";
 import { LandingEditor } from "@/components/landing-editor";
+import { MAX_ENGINES } from "@/lib/landing";
 
 export const dynamic = "force-dynamic";
 
@@ -15,7 +16,7 @@ export default async function AdminLandingPage() {
           immediately.
         </p>
       </div>
-      <LandingEditor />
+      <LandingEditor maxEngines={MAX_ENGINES} />
     </div>
   );
 }

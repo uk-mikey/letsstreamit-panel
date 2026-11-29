@@ -2,16 +2,21 @@
 # LetsStreamIt — one-line installer
 #
 #   curl -fsSL https://onair.letsstreamit.com/install.sh | sh
-#   curl -fsSL https://onair.letsstreamit.com/install.sh | sh -s -- update
+#   curl -fsSL https://onair.letsstreamit.com/install.sh | sudo sh -s -- update
 #   curl -fsSL https://onair.letsstreamit.com/install.sh | UNINSTALL=yes sh -s -- uninstall
 #
-# The same script and source tarball are also served from a second host, as the
-# backup install for when the primary domain does not answer:
-#   curl -fsSL https://onair.letsstreamit.com/install.sh | sh
+# The same script is also published on GitHub, as the backup install for when the
+# primary domain does not answer:
+#   curl -fsSL https://raw.githubusercontent.com/uk-mikey/letsstreamit-installer/main/install.sh | sudo sh
 #
-# Bundles: PostgreSQL · Icecast2 · Icecast KH (built from source) · Liquidsoap ·
-#          Shoutcast DNAS 2 · Shoutcast DNAS 1.9.8 (legacy, 32-bit) ·
-#          MediaMTX (live video) · ffmpeg · nginx · Node.js 20+ (npm)
+# Bundles: PostgreSQL · Icecast2 · Icecast KH (built from source) ·
+#          Rocket Streaming Audio Server (RSAS) · HLS audio (Icecast origin + ffmpeg) ·
+#          Liquidsoap · Shoutcast DNAS 2 · Shoutcast DNAS 1.9.8 (legacy, 32-bit) ·
+#          MediaMTX, SRS, Red5 Free and NGINX RTMP (live video) · ffmpeg · nginx · Node.js 20+ (npm)
+# Optional: Red5 Free (live video) is the open-source RTMP server installed into
+#           /opt/red5 and bridged to HLS with ffmpeg. Red5 Pro is licensed; it is
+#           installed only when RED5_ARCHIVE_URL points at an archive you
+#           downloaded from red5.net.
 # Provisions the database, builds the app, starts the panel (systemd unit when
 # available, background + log otherwise) and waits until /setup responds, so the
 # setup page loads as soon as the script finishes.
@@ -19,7 +24,8 @@
 # Modes:
 #   install (default)   full, idempotent install
 #   update              refresh source, reinstall deps, rebuild, restart panel,
-#                       and re-check the Shoutcast binaries (DNAS 2 + 1.9.8)
+#                       and re-check the downloaded engines (both Shoutcast
+#                       binaries, Icecast KH, RSAS and SRS)
 #   uninstall           stop the panel + engines, drop the database and delete the
 #                       data/app directories. Without UNINSTALL=yes it only prints
 #                       the plan; combine with DRY_RUN=1 to preview every action.
@@ -32,10 +38,25 @@
 #                               the panel serves its own source, no git involved;
 #                               the Freebuff host serves the same tarball and is
 #                               used automatically when the primary one fails)
+#   MIRROR_FLOOR=installed      what a backup mirror may carry: "installed"
+#                               (default) takes an archive older than this
+#                               installer's release, with a warning, provided it
+#                               is not older than the panel already installed;
+#                               "release" refuses anything below the release.
 #   MANIFEST_URL=https://…      hosted manifest to install/update from — its
 #                               source URL and version are used, so a self-hosted
 #                               feed needs no SOURCE_URL. Every panel serves its
 #                               own at /hosted.manifest.json (or /api/version).
+#   INSTALL_REPORT=0            opt out of the install counter. After a successful
+#                               install or update the script posts this server's
+#                               domain, panel version and public IP to the hosted
+#                               install ledger at
+#                               https://trustworthy-chameleon-50.convex.site/install/report,
+#                               which feeds Admin → Overview on letsstreamit.com.
+#                               No station, user, listener or media data is sent.
+#                               The run prints a short server code for support.
+#   INSTALL_REPORT_URL=https://…  override the report endpoint (testing, or a
+#                               different central ledger).
 #   PANEL_PORT=3000             port the panel listens on internally
 #   PANEL_PORTS=3000            which ports the panel answers on, decided up
 #                               front. Beside the internal PANEL_PORT the panel
@@ -88,7 +109,38 @@
 #   TUNNEL_TOKEN=eyJ…           Cloudflare Tunnel token (required for tunnel mode)
 #   TUNNEL_URL=https://…        public URL the tunnel serves (optional; shown in
 #                               the summary when set)
-#   VIDEO_RTMP_PORT=1935         RTMP ingest port DJs publish to with OBS
+#   VIDEO_SRT_PORT=8890          MediaMTX SRT ingest port (UDP) — one listener beside
+#                                RTMP; SRT retransmits lost packets, so a DJ on a
+#                                lossy uplink keeps their picture
+#   SRS_RTMP_PORT=1936           SRS RTMP ingest port (the two engines can run
+#                                side by side, so they use different ports)
+#   SRS_VERSION=6.0-r3           SRS release to download (the official x86_64
+#                                prebuilt; SRS is skipped on other architectures)
+#   SRS_BIN=/usr/local/bin/srs   binary the panel runs; set SRS_BIN in the
+#                                panel too when this is moved
+#   RED5_FREE_HOME=/opt/red5      official open-source Red5 server (RTMP-only; the
+#                                panel bridges it to HLS with ffmpeg)
+#   RED5_FREE_VERSION=2.0.53     open-source Red5 release to download
+#   RED5_FREE_ARCHIVE_URL=https://…  override the Red5 Free release tarball
+#   RED5_FREE_RTMP_PORT=1939      Red5 Free RTMP ingest port DJs publish to with OBS
+#   RED5_FREE_HTTP_PORT=5082      Red5 Free HTTP listener; loopback-only
+#   RED5_HOME=/usr/local/red5pro optional licensed Red5 Pro distribution (it must contain
+#                                red5.sh and LICENSE.KEY; the panel reads the same
+#                                variable)
+#   RED5_ARCHIVE_URL=https://…|/path/to/red5pro.zip
+#                                optional licensed Red5 Pro .zip to unpack there.
+#                                Accepts a URL, a local path or file://. The
+#                                server is commercial and the archive is not
+#                                public: download it from red5.net and pass its
+#                                location (or leave this unset and install it
+#                                yourself)
+#   RED5_RTMP_PORT=1937           Red5 Pro RTMP ingest port DJs publish to with OBS
+#   RED5_HTTP_PORT=5081           Red5 Pro HTTP/HLS/API listener; loopback-only
+#   NGINX_BIN=/usr/sbin/nginx     nginx binary with the RTMP module
+#   NGINX_RTMP_MODULE=…           explicit ngx_rtmp_module.so; the installer
+#                                 finds the distro package's module by default
+#   NGINX_RTMP_PORT=1938          NGINX RTMP ingest port DJs publish to with OBS
+#   NGINX_HLS_PORT=8089           NGINX RTMP HLS listener; loopback-only
 #   STATION_PORT_MIN=8000        the ports stations are allocated (the panel's
 #   STATION_PORT_MAX=8999        own default — Admin → Server settings → Station
 #                                port range). DJs publish to a station's port and
@@ -101,9 +153,9 @@
 #                                control port and the passive range a transfer
 #                                makes its data connection on. 0 skips both — the
 #                                panel's FTP listener is off until it is switched on
-#                                in Admin → Server settings, and it binds loopback
-#                                (FTP_BIND) until that is changed, so on many hosts
-#                                nothing outside could reach it yet either way.
+#                                in Admin → Server settings, and when enabled it binds
+#                                all interfaces (set FTP_BIND=127.0.0.1 to keep it local),
+#                                so opening these ports is enough for remote clients.
 #   FTP_PORT=2121                the panel's FTP control port (settings key
 #   FTP_PASSIVE_MIN=21100        ftp_port), and the passive range it hands out
 #   FTP_PASSIVE_MAX=21110        (ftp_passive_min/max). Only the firewall rules
@@ -119,6 +171,12 @@
 #                               latest release of github.com/karlheyes/icecast-kh)
 #   IKH_URL=https://…           full source archive for Icecast KH — overrides
 #                               IKH_REF when both are set
+#   RSAS_VERSION=1.0.7          Rocket Streaming Audio Server release
+#   RSAS_URL=https://…          full RSAS Linux tarball — overrides RSAS_VERSION
+#   RSAS_HOME=/opt/rsas         RSAS binary and web assets (RSAS_BIN defaults to
+#                               $RSAS_HOME/rsas; the panel reads the same paths)
+#   RSAS_BIN=/opt/rsas/rsas     binary the panel runs; set RSAS_WEBROOT in the
+#                               panel too when RSAS_HOME is moved
 #   SERVER_IP=1.2.3.4           address shown in the setup URL (auto-detected
 #                               from the host / a public-IP lookup otherwise)
 #   SMTP_HOST=smtp.example.com  outbound mail (optional). With SMTP_HOST set the
@@ -136,13 +194,40 @@ APP_DIR_EXPLICIT="${APP_DIR:-}"
 APP_DIR="${APP_DIR:-$PWD}"
 SOURCE_URL="${SOURCE_URL:-}"
 DEFAULT_SOURCE_URL="https://onair.letsstreamit.com/source"
-# The same tarball, from a second host. Only reached when a download from
-# DEFAULT_SOURCE_URL fails and the operator did not name a SOURCE_URL of their
-# own — an address they typed is theirs to fix, not ours to route around.
-BACKUP_SOURCE_URL="https://onair.letsstreamit.com/source"
+# What a backup mirror may serve. "installed" (default) accepts an archive older
+# than SCRIPT_RELEASE — one warning, then the install continues — as long as it
+# is not older than the panel already on this host. "release" refuses anything
+# below SCRIPT_RELEASE, exactly like the primary host.
+MIRROR_FLOOR="${MIRROR_FLOOR:-installed}"
+# The same tarball, from mirrors tried in order. Only reached when a download
+# from DEFAULT_SOURCE_URL fails and the operator did not name a SOURCE_URL of
+# their own — an address they typed is theirs to fix, not ours to route around.
+#
+# Each line is a full URL; add a mirror by adding a line. Both archives mirrored
+# here carry the 1.1.5 source this installer ships, so they satisfy the release
+# floor and install with no warning. MIRROR_FLOOR is the knob for the day one of
+# them falls behind: "installed" (default) takes an older archive with one
+# warning, provided it is not older than the panel already on the host, and
+# "release" holds mirrors to the primary host's floor instead.
+#
+# Google Drive serves the bytes to curl; OneDrive answers a non-browser client
+# with HTTP 403, so that entry only helps someone downloading the tarball by hand.
+BACKUP_SOURCE_URLS="
+https://drive.usercontent.google.com/download?id=1k1iaD80IH2ULnV8iEWjeBaznXunM--cx&export=download&confirm=t
+https://1drv.ms/u/c/a465a359eb6dceb4/IQAlOB0rn-7YRIjQwE8nnFwMAS7Z-5xjDo5MVDNteANl05A
+"
 # The install commands this script prints: primary first, backup after it.
 INSTALL_URL="https://onair.letsstreamit.com/install.sh"
-BACKUP_INSTALL_URL="https://onair.letsstreamit.com/install.sh"
+# The backup is the GitHub mirror, which carries the script only — the source
+# tarball keeps its own mirror list in BACKUP_SOURCE_URLS below.
+BACKUP_INSTALL_URL="https://raw.githubusercontent.com/uk-mikey/letsstreamit-installer/main/install.sh"
+# The release this installer ships: the source tree the primary host serves.
+# check_archive_version refuses any archive older than this from the primary host
+# and from any SOURCE_URL an operator names. A mirror may be older while
+# MIRROR_FLOOR=installed (the default) — it says so and proceeds — and the
+# installed-version comparison still runs, so nothing is ever downgraded. Bump
+# with each release; scripts/verify-installer.ts pins this to package.json.
+SCRIPT_RELEASE="1.1.5"
 # A hosted manifest (src/lib/hosted-manifest.ts) can supply the source URL and the
 # version being installed; an explicit SOURCE_URL always wins over it.
 MANIFEST_URL="${MANIFEST_URL:-}"
@@ -151,6 +236,13 @@ if [ -n "$SOURCE_URL" ]; then SOURCE_GIVEN=1; fi
 MANIFEST_VERSION=""
 MANIFEST_SOURCE=""
 MANIFEST_UPDATE=""
+# The sha256 a release document pins its source tarball with, or "" for a bare
+# {version} feed that carries none.
+MANIFEST_SHA256=""
+# The install counter: one report per install/update, deduplicated by the id in
+# <APP_DIR>/.install-id. On by default; INSTALL_REPORT=0 is the opt-out.
+INSTALL_REPORT="${INSTALL_REPORT:-1}"
+INSTALL_REPORT_URL="${INSTALL_REPORT_URL:-https://trustworthy-chameleon-50.convex.site/install/report}"
 DRY_RUN="${DRY_RUN:-0}"
 UNINSTALL="${UNINSTALL:-no}"
 SKIP_BUILD="${SKIP_BUILD:-0}"
@@ -173,6 +265,10 @@ SC_URL="http://download.nullsoft.com/shoutcast/tools/sc_serv2_linux_x64-latest.t
 SC_DIR="/opt/shoutcast"
 SC1_URL="${SC1_URL:-https://mirror.lchost.net/download.nullsoft.com/shoutcast/tools/sc_serv_1.9.8_Linux.tar.gz}"
 SC1_DIR="/opt/shoutcast1"
+# The 1.9.8 tarball's sc_serv has PT_INTERP=/lib/ld-linux.so.2 (verified with
+# `file` and `readelf`). That exact path is what the kernel opens; checking a
+# "compatible" 32-bit path would pass while the old binary still cannot start.
+SC1_LOADER_PATH="/lib/ld-linux.so.2"
 # Icecast KH — Karl Heyes' fork of Icecast 2, and the only engine here that no
 # distribution packages: it is built from source into its own prefix so it can
 # sit beside the distribution's Icecast 2, and probed at that path
@@ -182,8 +278,35 @@ SC1_DIR="/opt/shoutcast1"
 IKH_REF="${IKH_REF:-icecast-2.4.0-kh22}"
 IKH_URL="${IKH_URL:-https://github.com/karlheyes/icecast-kh/archive/refs/tags/$IKH_REF.tar.gz}"
 IKH_DIR="/opt/icecast-kh"
+# Rocket Streaming Audio Server (RSAS) — Rocket Broadcaster's official Linux
+# build is a static x86_64 tarball. It is unpacked into its own prefix so the
+# panel can probe it (BIN.rsas in src/lib/streams.ts) without a package or a
+# system service. The release keeps its status templates beside webroot, which
+# is what `<webroot>/../templates` in RSAS's status renderer expects.
+RSAS_VERSION="${RSAS_VERSION:-1.0.7}"
+RSAS_URL="${RSAS_URL:-https://www.rocketbroadcaster.com/streaming-audio-server/downloads/ubuntu-14.04/rsas-$RSAS_VERSION-linux_amd64.tar.gz}"
+RSAS_HOME="${RSAS_HOME:-/opt/rsas}"
+RSAS_BIN="${RSAS_BIN:-$RSAS_HOME/rsas}"
+RSAS_STATUS=""
 MTX_VERSION="v1.21.1"
 VIDEO_RTMP_PORT="${VIDEO_RTMP_PORT:-1935}"
+VIDEO_SRT_PORT="${VIDEO_SRT_PORT:-8890}"
+SRS_VERSION="${SRS_VERSION:-6.0-r3}"
+SRS_BIN="${SRS_BIN:-/usr/local/bin/srs}"
+SRS_RTMP_PORT="${SRS_RTMP_PORT:-1936}"
+RED5_HOME="${RED5_HOME:-/usr/local/red5pro}"
+RED5_FREE_HOME="${RED5_FREE_HOME:-/opt/red5}"
+RED5_FREE_VERSION="${RED5_FREE_VERSION:-2.0.53}"
+RED5_FREE_ARCHIVE_URL="${RED5_FREE_ARCHIVE_URL:-https://github.com/Red5/red5-server/releases/download/v$RED5_FREE_VERSION/red5-server-$RED5_FREE_VERSION.tar.gz}"
+RED5_FREE_RTMP_PORT="${RED5_FREE_RTMP_PORT:-1939}"
+RED5_FREE_HTTP_PORT="${RED5_FREE_HTTP_PORT:-5082}"
+RED5_ARCHIVE_URL="${RED5_ARCHIVE_URL:-}"
+RED5_RTMP_PORT="${RED5_RTMP_PORT:-1937}"
+RED5_HTTP_PORT="${RED5_HTTP_PORT:-5081}"
+NGINX_BIN="${NGINX_BIN:-/usr/sbin/nginx}"
+NGINX_RTMP_MODULE="${NGINX_RTMP_MODULE:-}"
+NGINX_RTMP_PORT="${NGINX_RTMP_PORT:-1938}"
+NGINX_HLS_PORT="${NGINX_HLS_PORT:-8089}"
 # The ports the panel's own port check measures (src/lib/port-check.ts) and the
 # defaults the panel holds for them (src/lib/settings.ts: port_min/port_max
 # 8000/8999, ftp_port 2121, ftp_passive_min/max 21100/21110). Every one of them is
@@ -252,6 +375,95 @@ json_nested() {
     head -n 1
 }
 
+# ---------------------------------------------------------------------------
+# Install counter
+#
+# Every install gets one random 32-hex id, persisted in <APP_DIR>/.install-id.
+# `update` reuses it, so the central Admin → Overview counts machines, not curl
+# runs. The report is best-effort and never affects the exit status: an
+# unreachable ledger must not make a healthy install look failed. The ledger
+# caps how many new rows it accepts; the server address is display data only.
+# ---------------------------------------------------------------------------
+install_id() {
+  ID_FILE="$APP_DIR/.install-id"
+  ID=""
+  if [ -s "$ID_FILE" ]; then
+    ID="$(tr -d '[:space:]' < "$ID_FILE" 2>/dev/null || true)"
+  fi
+  case "$ID" in
+    *[!0-9a-f]*) ID="" ;;
+  esac
+  [ "${#ID}" -eq 32 ] || ID=""
+  if [ -z "$ID" ] && command -v openssl >/dev/null 2>&1; then
+    ID="$(openssl rand -hex 16 2>/dev/null || true)"
+  fi
+  if [ -z "$ID" ] && [ -r /dev/urandom ]; then
+    ID="$(od -An -N16 -tx1 /dev/urandom 2>/dev/null | tr -d '[:space:]' || true)"
+  fi
+  case "$ID" in
+    *[!0-9a-f]*) return 1 ;;
+  esac
+  [ "${#ID}" -eq 32 ] || return 1
+  if [ ! -s "$ID_FILE" ] || [ "$(cat "$ID_FILE" 2>/dev/null || true)" != "$ID" ]; then
+    TMP_ID="$(mktemp 2>/dev/null)" || return 1
+    printf '%s\n' "$ID" > "$TMP_ID" || { rm -f "$TMP_ID"; return 1; }
+    if [ -n "$SUDO" ]; then
+      $SUDO mv "$TMP_ID" "$ID_FILE" 2>/dev/null || { rm -f "$TMP_ID"; return 1; }
+    else
+      mv "$TMP_ID" "$ID_FILE" 2>/dev/null || { rm -f "$TMP_ID"; return 1; }
+    fi
+  fi
+  printf '%s' "$ID"
+}
+
+server_code() {
+  printf 'LSS-%s' "$(printf '%s' "$1" | cut -c1-8 | tr 'a-f' 'A-F')"
+}
+
+report_install() {
+  [ "${INSTALL_REPORT:-1}" = "0" ] && return 0
+  [ "$DRY_RUN" = "1" ] && return 0
+
+  ID="$(install_id)" || {
+    info "Install tracking: skipped (could not save a server id in $APP_DIR)"
+    return 0
+  }
+  CODE="$(server_code "$ID")"
+  VERSION=""
+  if [ -f "$APP_DIR/package.json" ]; then
+    VERSION="$(json_string "$APP_DIR/package.json" version)"
+  fi
+  # The ledger validates again. Stripping now keeps the JSON well-formed even
+  # if DOMAIN was set to a URL with a path. The public lookup is deliberate:
+  # SERVER_IP is the panel's own address and is usually a private LAN address,
+  # which the ledger drops rather than showing to an admin.
+  REPORT_DOMAIN="$(printf '%s' "${DOMAIN:-}" | sed 's/[^A-Za-z0-9.-]//g' | cut -c1-253)"
+  REPORT_LABEL="$REPORT_DOMAIN"
+  if [ -z "$REPORT_LABEL" ] && command -v hostname >/dev/null 2>&1; then
+    REPORT_LABEL="$(hostname 2>/dev/null | sed 's/[^A-Za-z0-9.-]//g' | cut -c1-253)"
+  fi
+  REPORT_IP=""
+  if command -v curl >/dev/null 2>&1; then
+    REPORT_IP="$(curl -fsS --max-time 5 https://api.ipify.org 2>/dev/null || true)"
+  fi
+  REPORT_IP="$(printf '%s' "$REPORT_IP" | sed 's/[^0-9A-Fa-f:.]//g' | cut -c1-64)"
+  case "$REPORT_IP" in
+    *.*|*:*) ;;
+    *) REPORT_IP="" ;;
+  esac
+  if [ -z "$REPORT_IP" ] && [ "${SERVER_IP:-}" != "<server>" ]; then
+    REPORT_IP="$(printf '%s' "${SERVER_IP:-}" | sed 's/[^0-9A-Fa-f:.]//g' | cut -c1-64)"
+  fi
+  BODY="$(printf '{"fingerprint":"%s","label":"%s","version":"%s","ip":"%s"}' "$ID" "$REPORT_LABEL" "$VERSION" "$REPORT_IP")"
+
+  if curl -fsS --max-time 8 -X POST -H 'Content-Type: application/json' \
+      --data-binary "$BODY" "$INSTALL_REPORT_URL" </dev/null >/dev/null 2>&1; then
+    info "Server code : $CODE (install tracking; INSTALL_REPORT=0 opts out)"
+  else
+    info "Install tracking: skipped (could not reach $INSTALL_REPORT_URL)"
+  fi
+}
+
 read_manifest() {
   [ -n "$MANIFEST_URL" ] || return 0
   MANIFEST_FILE="$(mktemp)"
@@ -267,6 +479,13 @@ read_manifest() {
     MANIFEST_SOURCE="$(json_string "$MANIFEST_FILE" source)"
   fi
   MANIFEST_UPDATE="$(json_nested "$MANIFEST_FILE" update command)"
+  MANIFEST_SHA256="$(json_nested "$MANIFEST_FILE" source sha256)"
+  # Only a full 64-hex digest is a checksum; anything else is a manifest that
+  # meant something else by the key, and a wrong hash would refuse every archive.
+  case "$MANIFEST_SHA256" in
+    *[!0-9A-Fa-f]*) MANIFEST_SHA256="" ;;
+  esac
+  [ "${#MANIFEST_SHA256}" -eq 64 ] || MANIFEST_SHA256=""
   rm -f "$MANIFEST_FILE"
 
   if [ -n "$MANIFEST_VERSION" ]; then
@@ -494,6 +713,39 @@ install_shoutcast() {
 # libc6-i386 is amd64-only, so on an ARM host there is nothing to add — the
 # i386 binary cannot run there anyway and asking apt for the package would only
 # produce a scary failure.
+#
+# The package manager can report success while the loader is still absent (a
+# partial mirror, a package already "installed" without its files, or an
+# unsupported distro). The check after the install is therefore on the exact
+# path the 1.9.8 ELF asks for, and the failure prints the command that fixes it
+# rather than leaving a station that fails only when someone presses Start.
+sc1_loader_fix() {
+  SC1_FIX_SUDO="${SUDO:+$SUDO }"
+  case "$PM" in
+    apt-get) printf '%sapt-get update && %sapt-get install -y libc6-i386' "$SC1_FIX_SUDO" "$SC1_FIX_SUDO" ;;
+    dnf)    printf '%sdnf install -y glibc.i686' "$SC1_FIX_SUDO" ;;
+    yum)    printf '%syum install -y glibc.i686' "$SC1_FIX_SUDO" ;;
+    zypper) printf '%szypper -n install glibc-32bit' "$SC1_FIX_SUDO" ;;
+    pacman) printf '%spacman -S --noconfirm lib32-glibc' "$SC1_FIX_SUDO" ;;
+    apk)    printf 'Alpine has no 32-bit glibc package; use a glibc-based x86_64 host or container' ;;
+    *)      printf 'install 32-bit glibc: libc6-i386 (apt), glibc.i686 (dnf/yum), glibc-32bit (zypper) or lib32-glibc (pacman)' ;;
+  esac
+}
+
+sc1_verify_loader() {
+  if [ "$DRY_RUN" = "1" ]; then
+    info "would verify the 1.9.8 ELF loader at $SC1_LOADER_PATH"
+    return 0
+  fi
+  if [ -x "$SC1_LOADER_PATH" ]; then
+    info "verified: 1.9.8 ELF loader present at $SC1_LOADER_PATH"
+    return 0
+  fi
+  warn "Shoutcast DNAS 1.9.8 cannot start: its 32-bit ELF loader $SC1_LOADER_PATH is missing after installing 32-bit glibc."
+  warn "fix it with: $(sc1_loader_fix)"
+  return 1
+}
+
 install_32bit_glibc() {
   case "$(uname -m)" in
     x86_64|amd64|i?86) ;;
@@ -502,7 +754,9 @@ install_32bit_glibc() {
   say "32-bit glibc (runtime for the legacy Shoutcast 1.9.8 engine)"
   case "$PM" in
     apt-get)
-      xb "$SUDO env DEBIAN_FRONTEND=noninteractive apt-get install -y libc6-i386 </dev/null" \
+      # Refresh the package index first: a minimal or long-lived image may have
+      # no lists, and without this `apt-get install libc6-i386` cannot find it.
+      xb "$SUDO env DEBIAN_FRONTEND=noninteractive apt-get update </dev/null && $SUDO env DEBIAN_FRONTEND=noninteractive apt-get install -y libc6-i386 </dev/null" \
         || warn "libc6-i386 install failed — the 1.9.8 binary needs 32-bit glibc to run"
       ;;
     dnf|yum)
@@ -514,6 +768,9 @@ install_32bit_glibc() {
     apk)    info "Alpine has no 32-bit glibc — the 1.9.8 binary will not run here" ;;
     *)      info "no 32-bit glibc package known for ${PM:-this system} — the 1.9.8 binary may not run here" ;;
   esac
+  # Best-effort like the engine itself, but never silent: a missing loader is
+  # reported now, with the package command, even if sc_serv is installed later.
+  sc1_verify_loader || true
 }
 
 install_shoutcast1() {
@@ -711,6 +968,335 @@ install_icecast_kh() {
   fi
 }
 
+# RSAS: the official static Linux build, unpacked beside its status templates.
+# Best-effort like the other optional engines: an unsupported architecture or a
+# failed download only warns, because every station on Icecast 2, Icecast KH,
+# DNAS or 1.9.8 keeps streaming without it.
+install_rsas() {
+  say "Rocket Streaming Audio Server (RSAS)"
+  RSAS_STATUS=""
+  case "$(uname -m)" in
+    x86_64|amd64) ;;
+    *)
+      warn "no official RSAS Linux build for $(uname -m) — the engine stays unavailable (other audio engines are unaffected)"
+      RSAS_STATUS="not available for $(uname -m)"
+      return 0
+      ;;
+  esac
+  if [ -x "$RSAS_BIN" ] && [ -d "$RSAS_HOME/templates" ] && [ -d "$RSAS_HOME/webroot" ]; then
+    info "already installed: $RSAS_BIN"
+    RSAS_STATUS="installed: $RSAS_BIN"
+    return 0
+  fi
+  if [ "$DRY_RUN" = "1" ]; then
+    x "mkdir -p $RSAS_HOME $RSAS_HOME/templates $RSAS_HOME/webroot"
+    x "curl -fsSL --retry 2 -o /tmp/rsas.tar.gz $RSAS_URL"
+    x "tar -xzf /tmp/rsas.tar.gz -C /tmp && install -m755 <extracted>/rsas $RSAS_BIN && cp -R <extracted>/templates/. $RSAS_HOME/templates/ && cp -R <extracted>/css/. $RSAS_HOME/webroot/css/"
+    info "dry-run: would install RSAS from $RSAS_URL into $RSAS_HOME"
+    return 0
+  fi
+  TMPR="$(mktemp -d)"
+  if curl -fsSL --retry 2 -o "$TMPR/rsas.tar.gz" "$RSAS_URL" </dev/null; then
+    if tar -xzf "$TMPR/rsas.tar.gz" -C "$TMPR"; then
+      RSAS_SRC="$(find "$TMPR" -type f -name rsas | head -n 1 || true)"
+      if [ -n "$RSAS_SRC" ]; then
+        RSAS_ROOT="$(dirname "$RSAS_SRC")"
+        # Optional engine: a failed copy warns, then the checks below report
+        # what is actually missing, instead of taking the whole installer down.
+        xb "$SUDO mkdir -p \"$RSAS_HOME\" \"$RSAS_HOME/templates\" \"$RSAS_HOME/webroot\""
+        xb "$SUDO install -m 755 \"$RSAS_SRC\" \"$RSAS_BIN\""
+        if [ -d "$RSAS_ROOT/templates" ]; then
+          xb "$SUDO cp -R \"$RSAS_ROOT/templates/.\" \"$RSAS_HOME/templates/\""
+        fi
+        for rsas_asset in css images js; do
+          if [ -d "$RSAS_ROOT/$rsas_asset" ]; then
+            xb "$SUDO mkdir -p \"$RSAS_HOME/webroot/$rsas_asset\""
+            xb "$SUDO cp -R \"$RSAS_ROOT/$rsas_asset/.\" \"$RSAS_HOME/webroot/$rsas_asset/\""
+          fi
+        done
+        if [ -x "$RSAS_BIN" ] && [ -d "$RSAS_HOME/templates" ] && [ -d "$RSAS_HOME/webroot" ]; then
+          info "installed: $RSAS_BIN (RSAS $RSAS_VERSION, web assets in $RSAS_HOME)"
+          RSAS_STATUS="installed: $RSAS_BIN"
+        elif [ ! -x "$RSAS_BIN" ]; then
+          warn "RSAS installer finished but produced no binary at $RSAS_BIN"
+          RSAS_STATUS="install finished with no binary"
+        else
+          warn "RSAS binary is installed at $RSAS_BIN but its templates/webroot could not be copied — its public status page will be unavailable"
+          RSAS_STATUS="installed without web assets"
+        fi
+      else
+        warn "rsas binary not found inside the RSAS archive — the engine stays unavailable"
+        RSAS_STATUS="no rsas binary in the archive"
+      fi
+    else
+      warn "could not unpack the RSAS archive — the engine stays unavailable (other audio engines are unaffected)"
+      RSAS_STATUS="could not unpack the archive"
+    fi
+  else
+    warn "could not download RSAS from $RSAS_URL — the engine stays unavailable (other audio engines are unaffected)"
+    RSAS_STATUS="could not download $RSAS_URL"
+  fi
+  rm -rf "$TMPR"
+}
+
+# SRS (Simple Realtime Server) is the second video ingest. It ships an official
+# prebuilt for x86_64 Linux only; other architectures keep MediaMTX and get a
+# warning rather than a half-installed server. The archive is the upstream
+# release layout, so the binary is found by path instead of trusting a flat zip.
+#
+# SRS ships as a .zip, but unzip is not present on every minimal host. The old
+# inline step only looked for unzip/python3 and silently skipped SRS when both
+# were absent, so a fresh install could finish with "SRS missing" in the panel.
+# ensure_unzip() installs it here, which also repairs existing installs on the
+# update path; python3 remains the fallback when the package cannot be added.
+ensure_unzip() {
+  command -v unzip >/dev/null 2>&1 && return 0
+  say "unzip (SRS release archive)"
+  case "$PM" in
+    apt-get) xb "$SUDO env DEBIAN_FRONTEND=noninteractive apt-get install -y unzip </dev/null" ;;
+    dnf|yum) xb "$SUDO $PM install -y unzip </dev/null" ;;
+    pacman) xb "$SUDO pacman -S --noconfirm unzip </dev/null" ;;
+    apk)     xb "$SUDO apk add --no-cache unzip </dev/null" ;;
+    zypper)  xb "$SUDO zypper -n install unzip </dev/null" ;;
+    *)       return 1 ;;
+  esac
+  command -v unzip >/dev/null 2>&1
+}
+
+install_srs() {
+  say "SRS (Simple Realtime Server)"
+  if [ -x "$SRS_BIN" ]; then
+    info "SRS already installed: $SRS_BIN"
+    return 0
+  fi
+  case "${ARCH:-$(uname -m)}" in
+    x86_64|amd64) ;;
+    *)
+      warn "no official SRS prebuilt for ${ARCH:-$(uname -m)} — MediaMTX video still works"
+      return 0
+      ;;
+  esac
+  SRS_URL="https://github.com/ossrs/srs/releases/download/v$SRS_VERSION/SRS-CentOS7-x86_64-$SRS_VERSION.zip"
+  SRS_DIR="$(dirname "$SRS_BIN")"
+  if [ "$DRY_RUN" = "1" ]; then
+    x "curl -fsSL --retry 2 -o /tmp/srs.zip $SRS_URL"
+    x "mkdir -p $SRS_DIR && unzip -q /tmp/srs.zip -d /tmp/srs && install -m755 /tmp/srs/SRS-CentOS7-x86_64-$SRS_VERSION/usr/local/srs/objs/srs $SRS_BIN"
+    info "dry-run: would install SRS ($SRS_VERSION) → $SRS_BIN"
+    return 0
+  fi
+  ensure_unzip || true
+  SRS_TMP="$(mktemp -d)"
+  if curl -fsSL --retry 2 -o "$SRS_TMP/srs.zip" "$SRS_URL" </dev/null; then
+    if command -v unzip >/dev/null 2>&1; then
+      unzip -q -o "$SRS_TMP/srs.zip" -d "$SRS_TMP" || warn "could not unpack the SRS archive"
+    elif command -v python3 >/dev/null 2>&1; then
+      python3 -m zipfile -e "$SRS_TMP/srs.zip" "$SRS_TMP" || warn "could not unpack the SRS archive"
+    else
+      warn "neither unzip nor python3 is available — SRS skipped"
+    fi
+    SRS_SRC="$(find "$SRS_TMP" -type f -path '*/usr/local/srs/objs/srs' | head -n 1 || true)"
+    if [ -n "$SRS_SRC" ]; then
+      # The install and the executable bit are checked, not assumed: as a
+      # non-root update this used to fail with "permission denied" and then
+      # report "srs binary not found inside the archive", which is the wrong
+      # fault. The panel reads the path itself, so only say nothing is there
+      # when the archive really lacks it.
+      if x "$SUDO mkdir -p \"$SRS_DIR\"" \
+        && x "$SUDO install -m 755 \"$SRS_SRC\" $SRS_BIN" \
+        && [ -x "$SRS_BIN" ]; then
+        info "installed SRS ($SRS_VERSION) → $SRS_BIN"
+      else
+        warn "could not install SRS at $SRS_BIN — run the installer as root, or set SRS_BIN to a writable path"
+      fi
+    else
+      warn "srs binary not found inside the archive — SRS skipped"
+    fi
+  else
+    warn "could not download SRS from $SRS_URL — MediaMTX video still works"
+  fi
+  rm -rf "$SRS_TMP"
+}
+
+# Both Red5 distributions are Java servers. Java 21 is the minimum the current
+# open-source server documents and the licensed Pro 14 line requires; keeping
+# the check in one function means the update path repairs either install.
+ensure_java_21() {
+  RED5_JAVA_FOR="${1:-Red5}"
+  JAVA_MAJOR=""
+  if command -v java >/dev/null 2>&1; then
+    JAVA_MAJOR="$(java -version 2>&1 | sed -n 's/.*version "\([0-9][0-9]*\).*/\1/p' | head -n 1)"
+  fi
+  [ "${JAVA_MAJOR:-0}" -ge 21 ] && return 0
+  [ "$DRY_RUN" = "1" ] && { x "install Java 21 (needed by $RED5_JAVA_FOR)"; return 0; }
+  case "$PM" in
+    apt-get) xb "$SUDO env DEBIAN_FRONTEND=noninteractive apt-get install -y openjdk-21-jre-headless </dev/null" || warn "Java 21 install failed — $RED5_JAVA_FOR will not start without it" ;;
+    dnf|yum) xb "$SUDO $PM install -y java-21-openjdk-headless </dev/null" || warn "Java 21 install failed — $RED5_JAVA_FOR will not start without it" ;;
+    pacman)  xb "$SUDO pacman -S --noconfirm jre21-openjdk-headless </dev/null" || warn "Java 21 install failed — $RED5_JAVA_FOR will not start without it" ;;
+    apk)     xb "$SUDO apk add --no-cache openjdk21-jre-headless </dev/null" || warn "Java 21 install failed — $RED5_JAVA_FOR will not start without it" ;;
+    zypper)  xb "$SUDO zypper -n install java-21-openjdk-headless </dev/null" || warn "Java 21 install failed — $RED5_JAVA_FOR will not start without it" ;;
+    *)       warn "no Java 21 package for '$PM' — $RED5_JAVA_FOR will not start without a JRE" ;;
+  esac
+}
+
+# Red5 Pro is complete only when the panel can use it: its launcher, licence,
+# config and the live webapp the panel patches. Checking only red5.sh let update
+# skip a tree that was missing one of them.
+red5_pro_installed() {
+  [ -x "$RED5_HOME/red5.sh" ] &&
+    [ -f "$RED5_HOME/LICENSE.KEY" ] &&
+    [ -f "$RED5_HOME/conf/red5.properties" ] &&
+    [ -f "$RED5_HOME/webapps/live/WEB-INF/red5-web.xml" ] &&
+    [ -f "$RED5_HOME/webapps/live/WEB-INF/red5-web.properties" ]
+}
+
+# Copy or download the licensed archive into $1. RED5_ARCHIVE_URL is usually a
+# URL, but the archive is downloaded on the operator's workstation, so a local
+# path (or file://) has to work too — curl cannot open one.
+fetch_red5_archive() {
+  case "$RED5_ARCHIVE_URL" in
+    file://*) RED5_SOURCE="${RED5_ARCHIVE_URL#file://}" ;;
+    *://*)    RED5_SOURCE="" ;;
+    *)        RED5_SOURCE="$RED5_ARCHIVE_URL" ;;
+  esac
+  if [ -n "$RED5_SOURCE" ]; then
+    if [ ! -f "$RED5_SOURCE" ]; then
+      warn "Red5 Pro archive not found at $RED5_SOURCE — Red5 Pro skipped"
+      return 1
+    fi
+    if ! cp "$RED5_SOURCE" "$1"; then
+      warn "could not copy the Red5 Pro archive from $RED5_SOURCE"
+      return 1
+    fi
+    info "using Red5 Pro archive $RED5_SOURCE"
+    return 0
+  fi
+  if ! curl -fsSL --retry 2 -o "$1" "$RED5_ARCHIVE_URL" </dev/null; then
+    warn "could not download Red5 Pro from $RED5_ARCHIVE_URL"
+    return 1
+  fi
+  return 0
+}
+
+# Red5 Pro is licensed. The installer can only unpack an archive the operator is
+# entitled to use; without RED5_ARCHIVE_URL it leaves the optional engine alone.
+# Kept as a function because both install and update must repair it — the old
+# inline block ran only on a fresh install, so an existing server never got the
+# missing Red5 Pro binary.
+install_red5_pro() {
+  say "Red5 Pro (optional)"
+  if red5_pro_installed; then
+    info "Red5 Pro already installed: $RED5_HOME"
+    return 0
+  fi
+  if [ -z "$RED5_ARCHIVE_URL" ]; then
+    info "Red5 Pro: not installed (licensed distribution; set RED5_ARCHIVE_URL to unpack your red5.net archive, or install it at $RED5_HOME)"
+    return 0
+  fi
+  if [ -x "$RED5_HOME/red5.sh" ]; then
+    warn "Red5 Pro at $RED5_HOME is incomplete (needs LICENSE.KEY, conf and the live webapp) — reinstalling"
+  fi
+  if [ "$DRY_RUN" = "1" ]; then
+    case "$RED5_ARCHIVE_URL" in
+      file://*) x "cp ${RED5_ARCHIVE_URL#file://} /tmp/red5.zip" ;;
+      *://*)    x "curl -fsSL --retry 2 -o /tmp/red5.zip $RED5_ARCHIVE_URL" ;;
+      *)        x "cp $RED5_ARCHIVE_URL /tmp/red5.zip" ;;
+    esac
+    x "unzip -q /tmp/red5.zip -d /tmp/red5 && cp -a /tmp/red5/*/. $RED5_HOME/"
+    info "dry-run: would install Red5 Pro → $RED5_HOME"
+    return 0
+  fi
+  ensure_java_21 "Red5 Pro"
+  ensure_unzip || true
+  if ! command -v unzip >/dev/null 2>&1; then
+    warn "unzip is required to install Red5 Pro — Red5 Pro skipped"
+    return 0
+  fi
+  RED5_TMP="$(mktemp -d)"
+  if fetch_red5_archive "$RED5_TMP/red5.zip"; then
+    if unzip -q "$RED5_TMP/red5.zip" -d "$RED5_TMP/unpacked"; then
+      RED5_SRC="$(find "$RED5_TMP/unpacked" -maxdepth 4 -type f -name red5.sh | head -n 1 || true)"
+      if [ -n "$RED5_SRC" ]; then
+        RED5_ROOT="$(dirname "$RED5_SRC")"
+        x "$SUDO mkdir -p $RED5_HOME"
+        x "$SUDO cp -a \"$RED5_ROOT/.\" $RED5_HOME/"
+        x "$SUDO chmod +x $RED5_HOME/red5.sh" 2>/dev/null || true
+        if [ -f "$RED5_HOME/LICENSE.KEY" ]; then
+          info "installed Red5 Pro → $RED5_HOME"
+        else
+          warn "Red5 Pro unpacked without LICENSE.KEY — add your license or Red5 will refuse to start"
+        fi
+      else
+        warn "red5.sh not found inside the Red5 archive — Red5 Pro skipped"
+      fi
+    else
+      warn "could not unpack the Red5 archive"
+    fi
+  fi
+  rm -rf "$RED5_TMP"
+}
+
+# A Red5 Free tree is usable only when the panel can find everything it needs:
+# the panel's own red5FreeConfigIssue() requires the same launcher, config and
+# live webapp. Checking only red5.sh let update skip a half-unpacked /opt/red5
+# that the panel still refused to start.
+red5_free_installed() {
+  [ -x "$RED5_FREE_HOME/red5.sh" ] &&
+    [ -f "$RED5_FREE_HOME/conf/red5.properties" ] &&
+    [ -d "$RED5_FREE_HOME/webapps/live" ]
+}
+
+# Red5 Free is the official open-source Red5 server. It is RTMP-only: the panel
+# turns each station's stream into HLS with ffmpeg. The upstream release is a
+# tar.gz, so this path also works on the minimal hosts where unzip is absent.
+install_red5_free() {
+  say "Red5 Free (open-source media server)"
+  if red5_free_installed; then
+    info "Red5 Free already installed: $RED5_FREE_HOME"
+    return 0
+  fi
+  if [ -x "$RED5_FREE_HOME/red5.sh" ]; then
+    warn "Red5 Free at $RED5_FREE_HOME is incomplete (needs conf/red5.properties and webapps/live) — reinstalling"
+  fi
+  if [ "$DRY_RUN" = "1" ]; then
+    x "curl -fsSL --retry 2 -o /tmp/red5-free.tar.gz $RED5_FREE_ARCHIVE_URL"
+    x "tar -xzf /tmp/red5-free.tar.gz -C /tmp/red5-free && cp -a /tmp/red5-free/*/. $RED5_FREE_HOME/"
+    info "dry-run: would install Red5 Free ($RED5_FREE_VERSION) → $RED5_FREE_HOME"
+    return 0
+  fi
+  ensure_java_21 "Red5 Free"
+  # The open-source Red5 archive is a tar.gz; repair a minimal host that does
+  # not have tar before trying to unpack it.
+  ensure_tar
+  RED5_FREE_TMP="$(mktemp -d)"
+  if curl -fsSL --retry 2 -o "$RED5_FREE_TMP/red5-free.tar.gz" "$RED5_FREE_ARCHIVE_URL" </dev/null; then
+    if tar -xzf "$RED5_FREE_TMP/red5-free.tar.gz" -C "$RED5_FREE_TMP"; then
+      RED5_FREE_SRC="$(find "$RED5_FREE_TMP" -maxdepth 4 -type f -name red5.sh | head -n 1 || true)"
+      if [ -n "$RED5_FREE_SRC" ]; then
+        RED5_FREE_ROOT="$(dirname "$RED5_FREE_SRC")"
+        # Verify the tree after copying it. A non-root update cannot create
+        # /opt/red5; the old sequence printed "installed Red5 Free" anyway, so
+        # the update looked successful while the panel still reported
+        # "/opt/red5/red5.sh: no binary at …".
+        if x "$SUDO mkdir -p $RED5_FREE_HOME" \
+          && x "$SUDO cp -a \"$RED5_FREE_ROOT/.\" $RED5_FREE_HOME/" \
+          && { x "$SUDO chmod +x $RED5_FREE_HOME/red5.sh" 2>/dev/null || true; } \
+          && red5_free_installed; then
+          info "installed Red5 Free ($RED5_FREE_VERSION) → $RED5_FREE_HOME"
+        else
+          warn "could not install Red5 Free at $RED5_FREE_HOME — run the installer as root, or check that the archive has red5.sh, conf/red5.properties and webapps/live"
+        fi
+      else
+        warn "red5.sh not found inside the Red5 Free archive — Red5 Free skipped"
+      fi
+    else
+      warn "could not unpack the Red5 Free archive"
+    fi
+  else
+    warn "could not download Red5 Free from $RED5_FREE_ARCHIVE_URL"
+  fi
+  rm -rf "$RED5_FREE_TMP"
+}
+
 # ---------------------------------------------------------------------------
 # Mode: [install] (default) or update
 #
@@ -897,6 +1483,41 @@ ensure_tar() {
   info "tar OK: $(command -v tar 2>/dev/null || echo tar)"
 }
 
+# nginx-rtmp is the fourth video ingest. The distro nginx package does not
+# include the RTMP module on every distribution, so install the matching module
+# package where it exists. A custom Nginx Plus / hand-built module can be named
+# with NGINX_RTMP_MODULE; if neither is present, the engine stays unavailable.
+nginx_rtmp_module_present() {
+  if [ -n "${NGINX_RTMP_MODULE:-}" ] && [ -f "$NGINX_RTMP_MODULE" ]; then return 0; fi
+  for f in /usr/lib/nginx/modules/ngx_rtmp_module.so \
+           /usr/lib64/nginx/modules/ngx_rtmp_module.so \
+           /usr/share/nginx/modules/ngx_rtmp_module.so \
+           /etc/nginx/modules/ngx_rtmp_module.so \
+           /usr/local/nginx/modules/ngx_rtmp_module.so; do
+    [ -f "$f" ] && return 0
+  done
+  return 1
+}
+
+ensure_nginx_rtmp() {
+  if nginx_rtmp_module_present; then
+    info "nginx RTMP module already installed"
+    return 0
+  fi
+  say "nginx RTMP module"
+  case "$PM" in
+    apt-get) xb "$SUDO env DEBIAN_FRONTEND=noninteractive apt-get install -y libnginx-mod-rtmp </dev/null" ;;
+    dnf|yum) xb "$SUDO $PM install -y nginx-mod-rtmp </dev/null" ;;
+    apk)     xb "$SUDO apk add --no-cache nginx-mod-rtmp </dev/null" ;;
+    *)       warn "no nginx RTMP module package for '${PM:-none}' — set NGINX_RTMP_MODULE to a module .so or install it manually" ;;
+  esac
+  if nginx_rtmp_module_present; then
+    info "nginx RTMP module ready"
+  else
+    warn "nginx RTMP module not found — the NGINX RTMP video engine will be unavailable until it is installed"
+  fi
+}
+
 # Install nginx on every server so a reverse proxy is always available — the
 # panel does not need one (PROXY_MODE=none serves directly), but PROXY_MODE=nginx
 # only writes a site config, and admins often want nginx there to terminate TLS
@@ -905,6 +1526,7 @@ ensure_tar() {
 ensure_nginx() {
   if command -v nginx >/dev/null 2>&1; then
     info "nginx already installed: $(command -v nginx)"
+    ensure_nginx_rtmp
     return 0
   fi
   say "nginx (reverse proxy)"
@@ -924,6 +1546,7 @@ ensure_nginx() {
   if ! command -v nginx >/dev/null 2>&1; then
     warn "nginx could not be installed — the panel still serves on port $PANEL_PORT; PROXY_MODE=nginx needs it"
   fi
+  ensure_nginx_rtmp
   info "nginx: $(command -v nginx 2>/dev/null || echo 'not found')"
 }
 
@@ -936,16 +1559,158 @@ ensure_nginx() {
 # panel without .next cannot start, and silently skipping it produces exactly
 # the broken install this function now prevents.
 # ---------------------------------------------------------------------------
-# Download a source tarball to $1, falling back to the backup host once when the
-# primary one does not answer. Used everywhere a tarball is fetched, so an
-# install (or an update) keeps working through a DNS or TLS fault on one host.
+# ---------------------------------------------------------------------------
+# Version guard
+#
+# An update unpacks the archive over the installed tree, so an older archive
+# silently downgrades a working panel — and a fresh install has nothing
+# installed to compare against, so it takes whatever a lagging mirror serves.
+# A failed download is recoverable — the caller keeps the current source — a
+# downgrade mid-update is not. Refuse anything older than the release this
+# installer ships (SCRIPT_RELEASE), and on an update also anything older than
+# what is installed. Both refusals compare the archive's own package.json. The
+# bytes themselves are checked too, against the sha256 the release document pins
+# (check_archive_checksum), because a host can serve the right version number
+# over different code.
+# ---------------------------------------------------------------------------
+first_dotted() { printf '%s' "$1" | cut -d. -f"$2"; }
+
+# True when dotted numeric version $1 is greater than $2.
+version_newer() {
+  [ -n "$1" ] && [ -n "$2" ] || return 1
+  NEWER_I=1
+  while [ "$NEWER_I" -le 3 ]; do
+    NEWER_A="$(first_dotted "$1" "$NEWER_I")"
+    NEWER_B="$(first_dotted "$2" "$NEWER_I")"
+    NEWER_A="${NEWER_A:-0}"
+    NEWER_B="${NEWER_B:-0}"
+    case "$NEWER_A$NEWER_B" in *[!0-9]*) return 1 ;; esac
+    [ "$NEWER_A" -gt "$NEWER_B" ] && return 0
+    [ "$NEWER_A" -lt "$NEWER_B" ] && return 1
+    NEWER_I=$((NEWER_I + 1))
+  done
+  return 1
+}
+
+# The version a downloaded tarball carries (its package.json), or nothing.
+archive_version() {
+  [ -f "$1" ] || return 1
+  ARCHIVE_ENTRY="$(tar -tzf "$1" 2>/dev/null | grep -E '(^|/)package\.json$' | head -n 1 || true)"
+  [ -n "$ARCHIVE_ENTRY" ] || return 1
+  ARCHIVE_JSON="$(mktemp)"
+  if ! tar -xzOf "$1" "$ARCHIVE_ENTRY" > "$ARCHIVE_JSON" 2>/dev/null; then
+    rm -f "$ARCHIVE_JSON"
+    return 1
+  fi
+  ARCHIVE_VERSION="$(json_string "$ARCHIVE_JSON" version)"
+  rm -f "$ARCHIVE_JSON"
+  printf '%s' "$ARCHIVE_VERSION"
+}
+
+# 0 = the archive may be installed, 1 = refuse it (older than the release floor
+# or older than what is installed). $3="1" marks the call as a backup mirror,
+# which may sit below the release floor when MIRROR_FLOOR=installed.
+check_archive_version() {
+  [ "$DRY_RUN" = "1" ] && return 0
+  GUARD_ARCHIVE="$(archive_version "$1" || true)"
+  [ -n "$GUARD_ARCHIVE" ] || return 0
+  # Release floor. The primary host, and any SOURCE_URL an operator names, must
+  # not serve anything older than this installer. A backup mirror may, while
+  # MIRROR_FLOOR=installed — an older working panel beats a failed install. The
+  # installed-version comparison below still refuses to go backwards, so this can
+  # only fill a fresh install or move a host forward.
+  if version_newer "$SCRIPT_RELEASE" "$GUARD_ARCHIVE"; then
+    if [ "${3:-0}" = "1" ] && [ "${MIRROR_FLOOR:-installed}" != "release" ]; then
+      warn "mirror $2 carries $GUARD_ARCHIVE, older than the $SCRIPT_RELEASE this installer ships — accepting it because the primary host is unreachable (set MIRROR_FLOOR=release to refuse)"
+    else
+      warn "refusing the archive from $2: it carries $GUARD_ARCHIVE but this installer ships $SCRIPT_RELEASE — installs must not go backwards"
+      return 1
+    fi
+  fi
+  [ -f "$APP_DIR/package.json" ] || { info "source version $GUARD_ARCHIVE (fresh install)"; return 0; }
+  GUARD_INSTALLED="$(json_string "$APP_DIR/package.json" version)"
+  [ -n "$GUARD_INSTALLED" ] || return 0
+  if [ "$GUARD_ARCHIVE" = "$GUARD_INSTALLED" ]; then
+    info "source version $GUARD_ARCHIVE (already installed)"
+    return 0
+  fi
+  if version_newer "$GUARD_ARCHIVE" "$GUARD_INSTALLED"; then
+    info "source version $GUARD_ARCHIVE (installed $GUARD_INSTALLED)"
+    return 0
+  fi
+  if version_newer "$GUARD_INSTALLED" "$GUARD_ARCHIVE"; then
+    warn "refusing the archive from $2: it carries $GUARD_ARCHIVE but $GUARD_INSTALLED is installed — an update must not go backwards"
+    return 1
+  fi
+  warn "$2 carries version '$GUARD_ARCHIVE', which cannot be compared with the installed $GUARD_INSTALLED — using it"
+  return 0
+}
+
+# The SHA-256 of a file, from whichever of the three usual tools this host has.
+file_sha256() {
+  [ -f "$1" ] || return 1
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum "$1" 2>/dev/null | cut -d' ' -f1
+  elif command -v shasum >/dev/null 2>&1; then
+    shasum -a 256 "$1" 2>/dev/null | cut -d' ' -f1
+  elif command -v openssl >/dev/null 2>&1; then
+    openssl dgst -sha256 "$1" 2>/dev/null | sed 's/.*= *//'
+  else
+    return 1
+  fi
+}
+
+# 0 = the archive is the one the release document pins, 1 = refuse it.
+#
+# The version guard says "not older"; this says "exactly the bytes the release
+# published". Both matter once the panel updates itself from a feed: an archive
+# served by a host that has been tampered with, or that is not the release at
+# all, must not be unpacked over a working panel. A feed with no source object
+# carries no digest — that is a hand-written manifest, which is documented and
+# still allowed, while a feed that does pin one is held to it.
+check_archive_checksum() {
+  [ "$DRY_RUN" = "1" ] && return 0
+  [ -n "$MANIFEST_SHA256" ] || return 0
+  # An operator who named their own SOURCE_URL is not fetching the manifest's build.
+  [ "$SOURCE_GIVEN" = "1" ] && return 0
+  CHECKSUM_ACTUAL="$(file_sha256 "$1" || true)"
+  if [ -z "$CHECKSUM_ACTUAL" ]; then
+    warn "could not take a sha256 of the archive (no sha256sum, shasum or openssl) — installing it unverified"
+    return 0
+  fi
+  if [ "$CHECKSUM_ACTUAL" != "$MANIFEST_SHA256" ]; then
+    warn "refusing the archive from $2: its sha256 is $CHECKSUM_ACTUAL but the manifest pins $MANIFEST_SHA256"
+    return 1
+  fi
+  info "source checksum matches the manifest"
+  return 0
+}
+
+# Download a source tarball to $1, falling back to the mirrors in
+# BACKUP_SOURCE_URLS when the primary one does not answer — or answers with an
+# archive below the release floor, older than the installed panel, or whose
+# sha256 is not the one the release document pins, all of which the guards above
+# refuse. Mirrors may sit below the release floor (see MIRROR_FLOOR) but never
+# below the installed panel.
 download_source() {
   DEST="$1"
-  x "curl -fsSL --retry 2 -o \"$DEST\" \"$SOURCE_URL\" </dev/null" && return 0
-  if [ "$SOURCE_GIVEN" = "0" ] && [ -n "$BACKUP_SOURCE_URL" ] && [ "$BACKUP_SOURCE_URL" != "$SOURCE_URL" ]; then
-    warn "could not reach $SOURCE_URL — trying the backup host"
-    info "backup: $BACKUP_SOURCE_URL"
-    x "curl -fsSL --retry 2 -o \"$DEST\" \"$BACKUP_SOURCE_URL\" </dev/null" && return 0
+  if x "curl -fsSL --retry 2 -o \"$DEST\" \"$SOURCE_URL\" </dev/null" &&
+     check_archive_version "$DEST" "$SOURCE_URL" &&
+     check_archive_checksum "$DEST" "$SOURCE_URL"; then
+    return 0
+  fi
+  if [ "$SOURCE_GIVEN" = "0" ] && [ -n "$BACKUP_SOURCE_URLS" ]; then
+    for MIRROR in $BACKUP_SOURCE_URLS; do
+      [ "$MIRROR" = "$SOURCE_URL" ] && continue
+      warn "could not use $SOURCE_URL — trying a mirror"
+      info "mirror: $MIRROR"
+      if x "curl -fsSL --connect-timeout 15 --retry 2 -o \"$DEST\" \"$MIRROR\" </dev/null" &&
+         check_archive_version "$DEST" "$MIRROR" 1 &&
+         check_archive_checksum "$DEST" "$MIRROR"; then
+        return 0
+      fi
+    done
+    warn "no mirror provided a usable archive — a mirror must carry $SCRIPT_RELEASE or newer"
   fi
   return 1
 }
@@ -983,14 +1748,16 @@ ensure_build_memory() {
 # Run the production build (with swap in place). Non-zero if npm fails.
 build_app() {
   ensure_build_memory
-  # 'next build' compiles src/app/globals.css, and that means loading Tailwind's
-  # PostCSS plugin from node_modules. With NODE_ENV=production in the caller's
-  # environment, npm omits devDependencies — where releases before 1.1.1 kept
-  # that plugin — and the build dies with "Cannot find module
-  # '@tailwindcss/postcss'". Put the build toolchain back rather than failing an
-  # otherwise healthy install.
-  if [ ! -d "$APP_DIR/node_modules/@tailwindcss/postcss" ]; then
-    info "the CSS build toolchain is missing — installing build dependencies"
+  # The build needs the dev toolchain, not just the runtime dependencies: `tsx`
+  # runs the prebuild source-archive step and `typescript` type-checks
+  # `next build`. With NODE_ENV=production in the caller's environment — the
+  # panel's one-click updater inherits it — npm omits devDependencies, so a
+  # plain `npm install` leaves `tsx` out and the build dies with
+  # "sh: 1: tsx: not found". `@tailwindcss/postcss` is checked too because
+  # releases before 1.1.1 kept it in devDependencies. Put the whole build
+  # toolchain back rather than failing an otherwise healthy install.
+  if [ ! -d "$APP_DIR/node_modules/tsx" ] || [ ! -d "$APP_DIR/node_modules/@tailwindcss/postcss" ]; then
+    info "the build toolchain is missing — installing build dependencies"
     x "cd \"$APP_DIR\" && \"$NPM_BIN\" install --include=dev </dev/null" || return 1
   fi
   x "cd \"$APP_DIR\" && \"$NPM_BIN\" run build"
@@ -1098,15 +1865,15 @@ release_web_ports() {
 # The ports that must be reachable from the internet for the chosen exposure
 # mode. Direct mode needs PANEL_PORT (and 80 when PANEL_PORTS asks for it); a proxy
 # mode needs only 80 (and 443 for TLS); a tunnel needs no inbound port for the
-# panel at all. The station range, FTP and the RTMP ingest are added by the two
-# functions below — they are needed whatever the panel is exposed through.
+# panel at all. The station range, FTP and both RTMP ingests are added by the
+# two functions below — they are needed whatever the panel is exposed through.
 public_ports() {
   case "$PROXY_MODE" in
-    none)   printf '%s %s' "$(panel_ports_direct)" "$VIDEO_RTMP_PORT" ;;
-    nginx)  printf '%s %s' "80" "$VIDEO_RTMP_PORT" ;;
-    caddy)  printf '%s %s %s' "80" "443" "$VIDEO_RTMP_PORT" ;;
-    tunnel) printf '%s' "$VIDEO_RTMP_PORT" ;;   # panel needs no inbound port
-    *)      printf '%s %s' "$(panel_ports_direct)" "$VIDEO_RTMP_PORT" ;;
+    none)   printf '%s %s %s %s %s %s' "$(panel_ports_direct)" "$VIDEO_RTMP_PORT" "$SRS_RTMP_PORT" "$RED5_RTMP_PORT" "$RED5_FREE_RTMP_PORT" "$NGINX_RTMP_PORT" ;;
+    nginx)  printf '%s %s %s %s %s %s' "80" "$VIDEO_RTMP_PORT" "$SRS_RTMP_PORT" "$RED5_RTMP_PORT" "$RED5_FREE_RTMP_PORT" "$NGINX_RTMP_PORT" ;;
+    caddy)  printf '%s %s %s %s %s %s %s' "80" "443" "$VIDEO_RTMP_PORT" "$SRS_RTMP_PORT" "$RED5_RTMP_PORT" "$RED5_FREE_RTMP_PORT" "$NGINX_RTMP_PORT" ;;
+    tunnel) printf '%s %s %s %s %s' "$VIDEO_RTMP_PORT" "$SRS_RTMP_PORT" "$RED5_RTMP_PORT" "$RED5_FREE_RTMP_PORT" "$NGINX_RTMP_PORT" ;;   # panel needs no inbound port
+    *)      printf '%s %s %s %s %s %s' "$(panel_ports_direct)" "$VIDEO_RTMP_PORT" "$SRS_RTMP_PORT" "$RED5_RTMP_PORT" "$RED5_FREE_RTMP_PORT" "$NGINX_RTMP_PORT" ;;
   esac
 }
 
@@ -1121,7 +1888,7 @@ valid_port() {
 }
 
 # The ports to open as single rules: the panel's own exposure (mode-dependent),
-# the RTMP ingest, and FTP's control port unless FTP was skipped.
+# both RTMP ingests, and FTP's control port unless FTP was skipped.
 firewall_single_ports() {
   PORTS="$(public_ports)"
   if [ "$OPEN_FTP" = "1" ] && valid_port "$FTP_PORT"; then
@@ -1163,11 +1930,27 @@ firewall_list() {
   printf '%s' "$LIST"
 }
 
+# The UDP ports to open. Only MediaMTX's SRT listener needs one: every other
+# rule this install makes is TCP, and a firewall rule for the wrong transport is
+# the same as no rule at all — SRT is UDP, so 8890/tcp would open nothing.
+firewall_udp_ports() {
+  UDP=""
+  if valid_port "$VIDEO_SRT_PORT"; then
+    UDP="$VIDEO_SRT_PORT"
+  else
+    warn "VIDEO_SRT_PORT=$VIDEO_SRT_PORT is not a port — SRT is not opened here; set the port MediaMTX listens on and re-run"
+  fi
+  printf '%s' "$UDP"
+}
+
 # Best-effort: open every port this install needs on the host firewall — the
-# panel's own ports, the station range, FTP (control + passive) and the RTMP
-# ingest, which is exactly what the panel's port check measures the host firewall
-# for (src/lib/port-check.ts). A row that reads "not allowed through the host
-# firewall" on the first page an operator sees is a rule this step could not add.
+# panel's own ports, the station range, FTP (control + passive) and every RTMP
+# ingest (MediaMTX, SRS, NGINX RTMP, plus Red5 Pro's port for operators who
+# install a licensed archive). The panel's port check reports the host firewall
+# for the MediaMTX and SRS RTMP ports (src/lib/port-check.ts); the NGINX RTMP and
+# optional Red5 Pro ports are opened here but not probed there. A row that reads
+# "not allowed through the host firewall" on the first page an operator sees is
+# a rule this step could not add.
 # Cloud provider security groups / NAT are outside the script's reach, so only ufw
 # and firewalld are covered; anything else is named in the summary with the ports
 # to allow by hand. `OPEN_FIREWALL=0` leaves the rules to whoever manages them.
@@ -1177,12 +1960,14 @@ open_firewall() {
     info "OPEN_FIREWALL=0 — no rules added; allow these yourself:"
     info "  single ports: $(firewall_single_ports)"
     info "  ranges:       $(firewall_ranges)"
-    FIREWALL_LINE="OPEN_FIREWALL=0 — nothing was changed; allow $(firewall_list)/tcp yourself"
+    info "  UDP (SRT):    $(firewall_udp_ports)"
+    FIREWALL_LINE="OPEN_FIREWALL=0 — nothing was changed; allow $(firewall_list)/tcp and $(firewall_udp_ports)/udp yourself"
     return 0
   fi
 
   PORTS="$(firewall_single_ports)"
   RANGES="$(firewall_ranges)"
+  UDP_PORTS="$(firewall_udp_ports)"
   if [ -z "$PORTS$RANGES" ]; then
     if [ "$PROXY_MODE" = "tunnel" ]; then
       say "Firewall"
@@ -1199,8 +1984,11 @@ open_firewall() {
     for r in $RANGES; do
       x "$SUDO ufw allow $r/tcp" || warn "could not add a ufw rule for $r/tcp"
     done
-    info "allowed $(firewall_list)/tcp in ufw"
-    FIREWALL_LINE="ufw: allowed $(firewall_list)/tcp"
+    for p in $UDP_PORTS; do
+      x "$SUDO ufw allow $p/udp" || warn "could not add a ufw rule for $p/udp"
+    done
+    info "allowed $(firewall_list)/tcp and $UDP_PORTS/udp in ufw"
+    FIREWALL_LINE="ufw: allowed $(firewall_list)/tcp and $UDP_PORTS/udp"
   elif command -v firewall-cmd >/dev/null 2>&1 && $SUDO firewall-cmd --state >/dev/null 2>&1; then
     say "Firewall (firewalld)"
     for p in $PORTS; do
@@ -1211,9 +1999,12 @@ open_firewall() {
       RANGE_FW="$(printf '%s' "$r" | tr ':' '-')"
       x "$SUDO firewall-cmd --permanent --add-port=$RANGE_FW/tcp" || warn "could not add a firewalld rule for $RANGE_FW/tcp"
     done
+    for p in $UDP_PORTS; do
+      x "$SUDO firewall-cmd --permanent --add-port=$p/udp" || warn "could not add a firewalld rule for $p/udp"
+    done
     x "$SUDO firewall-cmd --reload" || warn "firewalld reload failed"
-    info "allowed $(firewall_list)/tcp in firewalld"
-    FIREWALL_LINE="firewalld: allowed $(firewall_list)/tcp"
+    info "allowed $(firewall_list)/tcp and $UDP_PORTS/udp in firewalld"
+    FIREWALL_LINE="firewalld: allowed $(firewall_list)/tcp and $UDP_PORTS/udp"
   else
     # Not a pass: with no host firewall to read, the provider's security group is
     # the only thing between this host and the internet, and the port check will
@@ -1610,6 +2401,19 @@ start_panel() {
   if { [ "$(id -u)" = "0" ] || [ -n "$SUDO" ]; } &&
      command -v systemctl >/dev/null 2>&1 && [ -d /run/systemd/system ]; then
     UNIT="/etc/systemd/system/letsstreamit.service"
+    # Per-station engine caps need a cgroup subtree the panel may write to.
+    # `Delegate=yes` hands it over; `DelegateSubgroup=` puts the panel's own
+    # processes in a leaf, which is what lets the station cgroups below carry
+    # memory/cpu/pids limits (a cgroup with processes in it cannot enable domain
+    # controllers). It exists from systemd 254; on older versions
+    # src/lib/engine-limits.ts moves the panel's own processes into a leaf
+    # itself, and the Health tab reports which of the two worked.
+    SYSTEMD_MAJOR="$(systemctl --version 2>/dev/null | sed -n '1s/^systemd \([0-9][0-9]*\).*/\1/p')"
+    if [ -n "$SYSTEMD_MAJOR" ] && [ "$SYSTEMD_MAJOR" -ge 254 ] 2>/dev/null; then
+      DELEGATE_SUBGROUP="DelegateSubgroup=panel"
+    else
+      DELEGATE_SUBGROUP="# DelegateSubgroup=panel needs systemd 254+"
+    fi
     UNIT_BODY="$(printf '%s\n' \
       "[Unit]" \
       "Description=LetsStreamIt radio control panel" \
@@ -1625,6 +2429,10 @@ start_panel() {
       "ExecStart=$NPM_BIN run start" \
       "Restart=on-failure" \
       "RestartSec=3" \
+      "# Hand the panel its own cgroup subtree so it can cap each station's" \
+      "# engines (memory/cpu/pids) without root, see src/lib/engine-limits.ts." \
+      "Delegate=yes" \
+      "$DELEGATE_SUBGROUP" \
       "" \
       "[Install]" \
       "WantedBy=multi-user.target")"
@@ -1668,10 +2476,12 @@ if [ "$MODE" = "uninstall" ]; then
     info "  2. stop engines     — pids recorded under ${DATA_DIR:-/var/lib/letsstreamit}"
     info "  3. drop database    — '$DB_NAME' + role '$DB_USER'"
     info "  4. delete data      — ${DATA_DIR:-/var/lib/letsstreamit} (media, stations, TLS certs)"
-    info "  5. delete Shoutcast — $SC_DIR and $SC1_DIR (DNAS 2 and the legacy 1.9.8)"
+    info "  5. delete engines  — $SC_DIR, $SC1_DIR, $IKH_DIR and $RSAS_HOME (downloaded/build engines)"
     info "  6. delete the app   — $APP_DIR (source, node_modules, .env.local, logs)"
     info "  7. delete proxy     — nginx/Caddy site config + the nginx memory drop-in created by PROXY_MODE (if any)"
-    info "System packages (PostgreSQL, Icecast2, Liquidsoap, nginx, ffmpeg, MediaMTX, Node.js, Caddy) are left installed."
+    info "System packages (PostgreSQL, Icecast2, Liquidsoap, nginx, ffmpeg, MediaMTX, SRS, NGINX RTMP, Node.js, Caddy) are left installed."
+    info "Red5 Pro is left untouched only if you installed a licensed archive at $RED5_HOME."
+    info "Red5 Free is left at $RED5_FREE_HOME (remove it manually if you no longer want the open-source server)."
     info ""
     info "Preview:  curl -fsSL $INSTALL_URL | DRY_RUN=1 UNINSTALL=yes sh -s -- uninstall"
     info "Remove:   curl -fsSL $INSTALL_URL | UNINSTALL=yes sh -s -- uninstall"
@@ -1749,9 +2559,9 @@ if [ "$MODE" = "uninstall" ]; then
     info "none found"
   fi
 
-  # 5) Engine binaries the installer put in /opt — both Shoutcast servers and the
-  #    Icecast KH build (the distribution's Icecast 2 is a package and stays).
-  for d in "$SC_DIR" "$SC1_DIR" "$IKH_DIR"; do
+  # 5) Engine binaries the installer put in /opt — both Shoutcast servers, the
+  #    Icecast KH build and RSAS (the distribution's Icecast 2 is a package and stays).
+  for d in "$SC_DIR" "$SC1_DIR" "$IKH_DIR" "$RSAS_HOME"; do
     if [ -d "$d" ]; then x "$SUDO rm -rf \"$d\""; fi
   done
 
@@ -1807,8 +2617,11 @@ if [ "$MODE" = "uninstall" ]; then
   esac
 
   say "Uninstall complete"
-  info "Removed: panel service, station engines, database '$DB_NAME', data directory, app directory."    info "Kept: system packages (PostgreSQL, Icecast2, Liquidsoap, nginx, ffmpeg, MediaMTX, Node.js) — remove them with"
+  info "Removed: panel service, station engines, database '$DB_NAME', data directory, app directory."
+  info "Kept: system packages (PostgreSQL, Icecast2, Liquidsoap, nginx, ffmpeg, MediaMTX, SRS, NGINX RTMP, Node.js) — remove them with"
   info "your package manager if nothing else on the server needs them."
+  info "Red5 Pro is kept only if you installed a licensed archive at $RED5_HOME."
+  info "Red5 Free is kept at $RED5_FREE_HOME (remove it manually if you no longer want the open-source server)."
   exit 0
 fi
 
@@ -1817,6 +2630,19 @@ fi
 # ---------------------------------------------------------------------------
 if [ "$MODE" = "update" ]; then
   say "Updating LetsStreamIt ($APP_DIR)"
+  # An update writes /usr/local/bin (SRS), /opt (Red5 Free and the other
+  # download engines), the app directory and the service unit — the same places
+  # a fresh install writes. Without this guard a non-root update finished with
+  # "Update complete" while those writes had failed with "permission denied",
+  # leaving the panel's Environment card saying "no binary at
+  # /usr/local/bin/srs" and "/opt/red5/red5.sh". Sudo with a non-interactive
+  # rule is enough; a password cannot be typed into a piped script, so that
+  # case is refused with the command that works.
+  if [ "$DRY_RUN" != "1" ] && [ "$(id -u)" -ne 0 ]; then
+    if [ -z "$SUDO" ] || ! $SUDO -n true 2>/dev/null; then
+      die "root privileges required to update — rerun as: curl -fsSL $INSTALL_URL | sudo sh -s -- update"
+    fi
+  fi
   ensure_node
 
   ensure_tar
@@ -1825,12 +2651,16 @@ if [ "$MODE" = "update" ]; then
 
   # Engines that are downloads rather than distribution packages. Idempotent:
   # each one says "already installed" and returns when its binary is present.
-  # This is how a server installed before the legacy 1.9.8 became part of the
-  # install picks the binary up — updating the app alone would leave Admin →
+  # This is how a server installed before the legacy 1.9.8 or SRS became part of
+  # the install picks the binary up — updating the app alone would leave Admin →
   # Server settings → Environment reporting it missing.
   install_shoutcast
   install_shoutcast1
   install_icecast_kh
+  install_rsas
+  install_srs
+  install_red5_pro
+  install_red5_free
   install_liquidsoap
 
   JUST_FETCHED=0
@@ -1876,10 +2706,28 @@ if [ "$MODE" = "update" ]; then
   wait_for_panel
 
   report_version
-  UPDATE_LINE="${MANIFEST_UPDATE:-curl -fsSL $INSTALL_URL | sh -s -- update}"
+  report_install update
+  UPDATE_LINE="${MANIFEST_UPDATE:-curl -fsSL $INSTALL_URL | sudo sh -s -- update}"
   say "Update complete"
   info "Panel: $(public_scheme)://$(public_host)$(public_port_suffix)/setup"
   info "Update again: $UPDATE_LINE"
+  # The two engines this release can newly provision are named here on purpose:
+  # "Update complete" followed by an Environment card that says "no binary at …"
+  # is the report these lines answer. Either the path the panel will read, or a
+  # warning that points back at the engine's own step above. A dry run installs
+  # nothing, so it would only produce two false "still missing" lines.
+  if [ "$DRY_RUN" != "1" ]; then
+    if [ -x "$SRS_BIN" ]; then
+      info "SRS        : $SRS_BIN"
+    else
+      warn "SRS is still missing at $SRS_BIN — the SRS step above says why (download, unzip, or root permissions)"
+    fi
+    if red5_free_installed; then
+      info "Red5 Free  : $RED5_FREE_HOME/red5.sh"
+    else
+      warn "Red5 Free is still missing at $RED5_FREE_HOME/red5.sh — the Red5 Free step above says why (download, Java 21, or root permissions)"
+    fi
+  fi
   exit 0
 fi
 
@@ -1903,31 +2751,31 @@ say "Base packages + PostgreSQL"
 case "$PM" in
   apt-get)
     xb "$SUDO apt-get update -y"
-    x "$SUDO env DEBIAN_FRONTEND=noninteractive apt-get install -y curl ca-certificates tar gzip bash xz-utils postgresql </dev/null" \
+    x "$SUDO env DEBIAN_FRONTEND=noninteractive apt-get install -y curl ca-certificates tar gzip bash xz-utils unzip postgresql </dev/null" \
       || die "base package install failed"
     ;;
   dnf)
-    x "$SUDO dnf install -y curl ca-certificates tar gzip bash xz postgresql postgresql-server </dev/null" \
+    x "$SUDO dnf install -y curl ca-certificates tar gzip bash xz unzip postgresql postgresql-server </dev/null" \
       || die "base package install failed"
     xb "$SUDO postgresql-setup --initdb"
     ;;
   yum)
     xb "$SUDO yum install -y epel-release </dev/null"
-    x "$SUDO yum install -y curl ca-certificates tar gzip bash xz postgresql postgresql-server </dev/null" \
+    x "$SUDO yum install -y curl ca-certificates tar gzip bash xz unzip postgresql postgresql-server </dev/null" \
       || die "base package install failed"
     xb "$SUDO postgresql-setup --initdb"
     ;;
   pacman)
-    x "$SUDO pacman -Sy --noconfirm curl ca-certificates tar gzip bash xz postgresql </dev/null" \
+    x "$SUDO pacman -Sy --noconfirm curl ca-certificates tar gzip bash xz unzip postgresql </dev/null" \
       || die "base package install failed"
     xb "$SUDO -u postgres initdb -D /var/lib/postgresql/data"
     ;;
   apk)
-    x "$SUDO apk add --no-cache curl ca-certificates tar gzip bash xz postgresql postgresql-client </dev/null" \
+    x "$SUDO apk add --no-cache curl ca-certificates tar gzip bash xz unzip postgresql postgresql-client </dev/null" \
       || die "base package install failed"
     ;;
   zypper)
-    x "$SUDO zypper -n install curl ca-certificates tar gzip bash xz postgresql postgresql-server </dev/null" \
+    x "$SUDO zypper -n install curl ca-certificates tar gzip bash xz unzip postgresql postgresql-server </dev/null" \
       || die "base package install failed"
     ;;
 esac
@@ -1971,12 +2819,14 @@ case "$PM" in
 esac
 
 # Both Shoutcast binaries — the x86_64 DNAS 2 and the legacy 1.9.8 — plus Icecast
-# KH, which is a source build. All three are defined above so `update`
-# provisions them too. Liquidsoap is checked after them because it is the one
-# engine whose *version* matters: an old one plays the station, badly.
+# KH, which is a source build, and RSAS, which is an official static download.
+# All four are defined above so `update` provisions them too. Liquidsoap is
+# checked after them because it is the one engine whose *version* matters: an
+# old one plays the station, badly.
 install_shoutcast
 install_shoutcast1
 install_icecast_kh
+install_rsas
 install_liquidsoap
 
 # ---------------------------------------------------------------------------
@@ -1985,7 +2835,7 @@ install_liquidsoap
 # Both are best-effort: audio stations work fine without them, so a failure
 # warns instead of aborting.
 # ---------------------------------------------------------------------------
-say "Live video (ffmpeg, MediaMTX)"
+say "Live video (ffmpeg, MediaMTX, SRS, Red5 Free; optional Red5 Pro with a licensed archive; NGINX RTMP when the module is installed)"
 case "$PM" in
   apt-get)
     xb "$SUDO env DEBIAN_FRONTEND=noninteractive apt-get install -y ffmpeg </dev/null" \
@@ -2036,6 +2886,16 @@ else
     fi
   fi
 fi
+
+# SRS is installed through the same idempotent function the update path calls,
+# so an existing server repairs a missing /usr/local/bin/srs without a reinstall.
+install_srs
+
+# The licensed and free Red5 servers are both optional, both Java, and both
+# installed through functions the update path also calls — so a panel installed
+# before the engine was added can repair either missing server on update.
+install_red5_pro
+install_red5_free
 
 # ---------------------------------------------------------------------------
 # Node.js runtime (also verifies node + npm resolve anywhere)
@@ -2269,13 +3129,35 @@ lq_bin="$(command -v liquidsoap || true)"
 nginx_bin="$(command -v nginx || true)"
 ffmpeg_bin="$(command -v ffmpeg || true)"
 mtx_bin="$(command -v mediamtx || true)"
+srs_bin=""
+if [ -x "$SRS_BIN" ]; then srs_bin="$SRS_BIN"; fi
+red5_bin=""
+if red5_pro_installed; then red5_bin="$RED5_HOME/red5.sh"; fi
+red5_free_bin=""
+if red5_free_installed; then red5_free_bin="$RED5_FREE_HOME/red5.sh"; fi
 node_bin="$(command -v node || true)"
 npm_bin="$(command -v npm || true)"
 info "PostgreSQL : ${psql_bin:-not found}"
 info "Icecast2   : ${ice_bin:-not found}"
+if [ -x "$RSAS_BIN" ] && [ -d "$RSAS_HOME/templates" ] && [ -d "$RSAS_HOME/webroot" ]; then
+  info "RSAS       : $RSAS_BIN (Rocket Streaming Audio Server)"
+elif [ -n "${RSAS_STATUS:-}" ]; then
+  info "RSAS       : not available — $RSAS_STATUS"
+else
+  info "RSAS       : not installed"
+fi
 info "Liquidsoap : ${lq_bin:-not found}"
 if [ -x "$SC_DIR/sc_serv" ]; then info "Shoutcast  : $SC_DIR/sc_serv (DNAS 2)"; else info "Shoutcast  : not found"; fi
-if [ -x "$SC1_DIR/sc_serv" ]; then info "Shoutcast1 : $SC1_DIR/sc_serv (legacy 1.9.8, needs 32-bit glibc)"; else info "Shoutcast1 : not found"; fi
+if [ -x "$SC1_DIR/sc_serv" ]; then
+  if [ -x "$SC1_LOADER_PATH" ]; then
+    info "Shoutcast1 : $SC1_DIR/sc_serv (legacy 1.9.8, 32-bit loader present)"
+  else
+    info "Shoutcast1 : $SC1_DIR/sc_serv (legacy 1.9.8) — UNUSABLE: missing $SC1_LOADER_PATH"
+    info "             fix: $(sc1_loader_fix)"
+  fi
+else
+  info "Shoutcast1 : not found"
+fi
 # Icecast KH is the one engine that is neither packaged nor downloaded whole, so
 # it is also the one whose absence needs a reason: "not installed" on this line
 # with the build log path beside it is what turns "the installer did not make
@@ -2288,19 +3170,37 @@ else
   info "Icecast KH : not installed"
 fi
 info "nginx      : ${nginx_bin:-not installed} (reverse proxy, unused unless PROXY_MODE=nginx)"
-info "ffmpeg     : ${ffmpeg_bin:-not installed} (video test signal)"
+nginx_rtmp_bin=""
+for f in /usr/lib/nginx/modules/ngx_rtmp_module.so \
+         /usr/lib64/nginx/modules/ngx_rtmp_module.so \
+         /usr/share/nginx/modules/ngx_rtmp_module.so \
+         /etc/nginx/modules/ngx_rtmp_module.so \
+         /usr/local/nginx/modules/ngx_rtmp_module.so; do
+  [ -f "$f" ] && nginx_rtmp_bin="$f" && break
+done
+if [ -n "${NGINX_RTMP_MODULE:-}" ] && [ -f "$NGINX_RTMP_MODULE" ]; then nginx_rtmp_bin="$NGINX_RTMP_MODULE"; fi
+info "NGINX RTMP : ${nginx_rtmp_bin:-module not found} (RTMP $NGINX_RTMP_PORT → HLS on $NGINX_HLS_PORT)"
+info "ffmpeg     : ${ffmpeg_bin:-not installed} (video test signal, HLS audio packager)"
+if [ -n "$ice_bin" ] && [ -n "$ffmpeg_bin" ]; then
+  info "HLS audio  : available (Icecast origin + ffmpeg)"
+else
+  info "HLS audio  : unavailable — needs Icecast2 and ffmpeg"
+fi
 info "MediaMTX   : ${mtx_bin:-not installed} (RTMP $VIDEO_RTMP_PORT → HLS for video stations)"
+info "SRS        : ${srs_bin:-not installed} (RTMP $SRS_RTMP_PORT → HLS for video stations)"
+info "Red5 Pro   : ${red5_bin:-not installed — optional, requires a licensed archive (RED5_ARCHIVE_URL)} (RTMP $RED5_RTMP_PORT → HLS on $RED5_HTTP_PORT)"
+info "Red5 Free  : ${red5_free_bin:-not installed — open-source RTMP server (RED5_FREE_HOME)} (RTMP $RED5_FREE_RTMP_PORT → HLS via ffmpeg)"
 info "Node.js    : ${node_bin:-not found} ($(node -v 2>/dev/null || echo '?'))"
 info "npm        : ${npm_bin:-not found}"
 resolve_server_ip
 PUBLIC_URL="$(public_scheme)://$(public_host)$(public_port_suffix)"
 # Every port beyond the panel's own that this install needs, named for the
-# summary. Each one is opened on the host firewall above (unless OPEN_FIREWALL=0)
-# and each one is a row in the panel's own port check, so this line and the setup
-# wizard cannot describe the same host differently.
-OTHER_PORTS="$STATION_PORT_MIN-$STATION_PORT_MAX (stations), $VIDEO_RTMP_PORT (video, RTMP from OBS)"
+# summary. Each one is opened on the host firewall above (unless OPEN_FIREWALL=0).
+# The panel's port check has rows for the station range, FTP and every video
+# ingest, including the optional Red5 Pro port opened here.
+OTHER_PORTS="$STATION_PORT_MIN-$STATION_PORT_MAX (stations), $VIDEO_RTMP_PORT (MediaMTX, RTMP from OBS), $VIDEO_SRT_PORT/udp (MediaMTX, SRT from OBS), $SRS_RTMP_PORT (SRS, RTMP from OBS), $RED5_RTMP_PORT (Red5 Pro, optional licensed archive; RTMP from OBS), $RED5_FREE_RTMP_PORT (Red5 Free, RTMP from OBS), $NGINX_RTMP_PORT (NGINX RTMP, RTMP from OBS)"
 if [ "$OPEN_FTP" = "1" ]; then
-  OTHER_PORTS="$OTHER_PORTS, $FTP_PORT + $FTP_PASSIVE_MIN-$FTP_PASSIVE_MAX (FTP, loopback-only until FTP_BIND is set)"
+  OTHER_PORTS="$OTHER_PORTS, $FTP_PORT + $FTP_PASSIVE_MIN-$FTP_PASSIVE_MAX (FTP, all interfaces when enabled)"
 fi
 info "Panel      : 0.0.0.0:$PANEL_PORT → $PUBLIC_URL/setup"
 if [ "$PROXY_MODE" = "none" ] && [ "$PANEL_PORT" != "80" ] && panel_port_80_wanted; then
@@ -2324,6 +3224,7 @@ fi
 # pointing another machine at it makes that machine update from here.
 info "Manifest   : ${MANIFEST_URL:-$PUBLIC_URL/hosted.manifest.json}"
 report_version
+report_install install
 case "$PROXY_MODE" in
   nginx) info "Proxy      : nginx on :80 → 127.0.0.1:$PANEL_PORT" ;;
   caddy) info "Proxy      : Caddy on :80/:443 (auto TLS) → 127.0.0.1:$PANEL_PORT" ;;
@@ -2336,11 +3237,11 @@ if [ "$SERVER_IP" = "<server>" ] && [ -z "$DOMAIN" ]; then
   info "   (replace <server> with this machine's IP: run 'hostname -I' on the server)"
 fi
 info "2. Create your first station — engines are listed under Admin → Server settings."
-info "3. Update later:     ${MANIFEST_UPDATE:-curl -fsSL $INSTALL_URL | sh -s -- update}"
+info "3. Update later:     ${MANIFEST_UPDATE:-curl -fsSL $INSTALL_URL | sudo sh -s -- update}"
 # Only when no manifest named the update command: otherwise the line above is
 # already this install's own feed, and a second address would be noise.
 if [ -z "$MANIFEST_UPDATE" ]; then
-  info "   backup host:      curl -fsSL $BACKUP_INSTALL_URL | sh -s -- update"
+  info "   backup host:      curl -fsSL $BACKUP_INSTALL_URL | sudo sh -s -- update"
 fi
 info "Panel service: systemctl status letsstreamit   (log file: $PANEL_LOG without systemd)"
 if [ "$PROXY_MODE" = "none" ]; then
