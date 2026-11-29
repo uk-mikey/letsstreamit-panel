@@ -5,9 +5,9 @@ host in case the LetsStreamIt domains are unavailable. `install.sh` here is a
 byte-identical copy of `public/install.sh` in the panel source; keep the two in sync.
 
 - **Repository:** `uk-mikey/letsstreamit-installer` (default branch `main`)
-- **File:** `install.sh` — 3,274 lines, 157,761 bytes
+- **File:** `install.sh` — 3,320 lines, 160,612 bytes
 - **Release:** 1.1.5
-- **SHA-256:** `8b82327fa8874fa6b2c821e8b9e90f013fbf3f1543b2c9640eaf26d10df124f6`
+- **SHA-256:** `baf100eede5bde5c19bb53393c9109ef1d43d13b42ed59f894093fc26cf6c760`
 
 ## Install
 
@@ -28,7 +28,7 @@ curl -fsSL https://raw.githubusercontent.com/uk-mikey/letsstreamit-installer/mai
 ```sh
 curl -fsSL -o install.sh https://raw.githubusercontent.com/uk-mikey/letsstreamit-installer/main/install.sh
 sha256sum install.sh
-# expected: 8b82327fa8874fa6b2c821e8b9e90f013fbf3f1543b2c9640eaf26d10df124f6
+# expected: baf100eede5bde5c19bb53393c9109ef1d43d13b42ed59f894093fc26cf6c760
 ```
 
 ## Download hosts
@@ -55,7 +55,19 @@ The tarball fallback tries these in order when a download from `DEFAULT_SOURCE_U
 All three hosts carry the 1.1.5 source this script ships, so the fallback installs the current
 release with no warning. The GitHub release asset is tried first: it is a plain CDN download with
 no quota and no share-link redirects. Google Drive answers anonymously but can hit its daily quota,
-and OneDrive share links are the flakiest for scripts. `MIRROR_FLOOR` is the knob for the day a
+and OneDrive share links are the flakiest for scripts.
+
+A version string proves nothing about the bytes, so `install.sh` also pins the archive's
+`sha256` in `SOURCE_SHA256` (next to `SCRIPT_RELEASE`). Every download — primary host and
+mirror alike — must match it, or the install stops before anything is unpacked and prints
+the digest it expected, the one it got and the file's size. A truncated download, a
+provider's HTML error page saved as a `.tar.gz`, or a rebuilt tarball still claiming
+`1.1.5` is refused this way. An archive from an older release, accepted only while
+`MIRROR_FLOOR=installed`, has no pin and is installed with an explicit warning that its
+bytes are unverified. Installing your own build? Pass `SOURCE_SHA256=<its digest>`, or
+`SOURCE_SHA256=skip` to turn the check off.
+
+`MIRROR_FLOOR` is the knob for the day a
 mirror falls behind: `installed` (default) accepts an older archive with one warning naming both
 versions, provided it is not older than the panel already on the host; `release` holds mirrors to
 the strict floor.

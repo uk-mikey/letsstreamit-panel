@@ -233,6 +233,14 @@ BACKUP_INSTALL_URL="https://raw.githubusercontent.com/uk-mikey/letsstreamit-inst
 # installed-version comparison still runs, so nothing is ever downgraded. Bump
 # with each release; scripts/verify-installer.ts pins this to package.json.
 SCRIPT_RELEASE="1.1.5"
+# The exact bytes of the archive that release publishes: what every host in
+# BACKUP_SOURCE_URLS serves, and what the primary host is expected to serve.
+# check_archive_sha refuses anything else, so a truncated download, a provider's
+# HTML error page saved as a .tar.gz, or a different tarball wearing the same
+# version string is never unpacked over a panel — the version guard cannot see
+# any of those. Bump with each release, next to the archive's filename.
+if [ -n "${SOURCE_SHA256:-}" ]; then SOURCE_SHA256_GIVEN=1; else SOURCE_SHA256_GIVEN=0; fi
+SOURCE_SHA256="${SOURCE_SHA256:-e4b7a83f8dc1f3f9b058bae882acc491785f815d4b1b11ba33736dad29742102}"
 # A hosted manifest (src/lib/hosted-manifest.ts) can supply the source URL and the
 # version being installed; an explicit SOURCE_URL always wins over it.
 MANIFEST_URL="${MANIFEST_URL:-}"
@@ -1691,17 +1699,54 @@ check_archive_checksum() {
   return 0
 }
 
+# 0 = the archive is byte-for-byte the release this installer ships, 1 = refuse.
+#
+# check_archive_version compares version strings; this compares bytes. Those are
+# different questions: a truncated download, a provider's HTML error page saved
+# under a .tar.gz name, or a rebuilt tarball that still says $SCRIPT_RELEASE all
+# pass a version check when they can be read at all. None of them may be unpacked
+# over a panel, so a mismatch stops the install with the digests printed.
+check_archive_sha() {
+  [ "$DRY_RUN" = "1" ] && return 0
+  case "${SOURCE_SHA256:-}" in ""|skip|none) return 0 ;; esac
+  # An operator who named their own SOURCE_URL is not fetching this release — unless
+  # they also pinned its digest, in which case their pin is the standard.
+  if [ "$SOURCE_GIVEN" = "1" ] && [ "${SOURCE_SHA256_GIVEN:-0}" = "0" ]; then return 0; fi
+  SHA_ACTUAL="$(file_sha256 "$1" || true)"
+  if [ -z "$SHA_ACTUAL" ]; then
+    warn "could not take a sha256 of the archive from $2 (no sha256sum, shasum or openssl) — installing it unverified"
+    return 0
+  fi
+  if [ "$SHA_ACTUAL" = "$SOURCE_SHA256" ]; then
+    info "source checksum matches the $SCRIPT_RELEASE release"
+    return 0
+  fi
+  # A mirror may still carry an earlier release while MIRROR_FLOOR=installed, and no
+  # digest is pinned for those. Say so plainly rather than call the bytes verified.
+  SHA_VER="$(archive_version "$1" || true)"
+  if [ -n "$SHA_VER" ] && [ "$SHA_VER" != "$SCRIPT_RELEASE" ]; then
+    warn "the archive from $2 says $SHA_VER, not $SCRIPT_RELEASE — no sha256 is pinned for an older release, so its bytes are unverified"
+    return 0
+  fi
+  warn "refusing the archive from $2: it is not the $SCRIPT_RELEASE source this installer ships"
+  warn "  expected sha256 $SOURCE_SHA256"
+  warn "  got      sha256 $SHA_ACTUAL ($(wc -c < "$1" 2>/dev/null | tr -d ' ') bytes)"
+  warn "  nothing was unpacked. Re-run the install, or download $SCRIPT_RELEASE again from the release page."
+  warn "  Installing a build of your own? Pass SOURCE_SHA256=<its digest>, or SOURCE_SHA256=skip to turn this check off."
+  return 1
+}
+
 # Download a source tarball to $1, falling back to the mirrors in
 # BACKUP_SOURCE_URLS when the primary one does not answer — or answers with an
 # archive below the release floor, older than the installed panel, or whose
-# sha256 is not the one the release document pins, all of which the guards above
-# refuse. Mirrors may sit below the release floor (see MIRROR_FLOOR) but never
+# sha256 is not the pinned one, all of which the guards above refuse. Mirrors may sit below the release floor (see MIRROR_FLOOR) but never
 # below the installed panel.
 download_source() {
   DEST="$1"
   if x "curl -fsSL --retry 2 -o \"$DEST\" \"$SOURCE_URL\" </dev/null" &&
      check_archive_version "$DEST" "$SOURCE_URL" &&
-     check_archive_checksum "$DEST" "$SOURCE_URL"; then
+     check_archive_checksum "$DEST" "$SOURCE_URL" &&
+     check_archive_sha "$DEST" "$SOURCE_URL"; then
     return 0
   fi
   if [ "$SOURCE_GIVEN" = "0" ] && [ -n "$BACKUP_SOURCE_URLS" ]; then
@@ -1711,11 +1756,12 @@ download_source() {
       info "mirror: $MIRROR"
       if x "curl -fsSL --connect-timeout 15 --retry 2 -o \"$DEST\" \"$MIRROR\" </dev/null" &&
          check_archive_version "$DEST" "$MIRROR" 1 &&
-         check_archive_checksum "$DEST" "$MIRROR"; then
+         check_archive_checksum "$DEST" "$MIRROR" &&
+         check_archive_sha "$DEST" "$MIRROR"; then
         return 0
       fi
     done
-    warn "no mirror provided a usable archive — a mirror must carry $SCRIPT_RELEASE or newer"
+    warn "no mirror provided a usable archive — a mirror must carry $SCRIPT_RELEASE or newer, byte-for-byte"
   fi
   return 1
 }
