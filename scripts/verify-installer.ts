@@ -162,10 +162,28 @@ check(
   /backup host:.*\| sudo sh -s -- update/.test(installer),
   bannerHost
 );
+// The install commands and source hosts are a fixed, documented set: the primary
+// domain for both, the GitHub raw copy for the script, and three hosts for the tarball.
+const backupUrlBlock = /^BACKUP_SOURCE_URLS="([\s\S]*?)"$/m.exec(installer)?.[1] ?? "";
+const backupUrls = backupUrlBlock
+  .split("\n")
+  .map((line) => line.trim())
+  .filter((line) => line.startsWith("https://"));
 check(
-  "the replaced host is no longer offered as an install address",
-  !installer.includes("letsstreamit.com/install.sh"),
-  installer.match(/^.*freebuff\.app\/install\.sh.*$/gm)
+  "the installer offers the documented install commands",
+  installer.includes('INSTALL_URL="https://onair.letsstreamit.com/install.sh"') &&
+    installer.includes(
+      'BACKUP_INSTALL_URL="https://raw.githubusercontent.com/uk-mikey/letsstreamit-installer/main/install.sh"'
+    ),
+  installer.match(/^.*INSTALL_URL=.*$/gm)
+);
+check(
+  "and the documented source hosts: the release asset, Drive and OneDrive",
+  backupUrls.length === 3 &&
+    backupUrls[0].includes("github.com/uk-mikey/letsstreamit-panel/releases/download/") &&
+    backupUrls[1].includes("drive.usercontent.google.com/download") &&
+    backupUrls[2].startsWith("https://1drv.ms/"),
+  backupUrls
 );
 
 section("Installer · no install path fetches a build older than the release the script ships");

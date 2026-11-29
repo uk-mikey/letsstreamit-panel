@@ -1288,7 +1288,7 @@ async function live() {
 
   // MusicBrainz, through the client, exactly as a station page drives it.
   const savedEnv = process.env.MUSICBRAINZ_USER_AGENT;
-  process.env.MUSICBRAINZ_USER_AGENT = "LetsStreamIt/1.0 (https://onair.letsstreamit.com)";
+  process.env.MUSICBRAINZ_USER_AGENT = "LetsStreamIt/1.0 (https://letsstreamit.com)";
   resetMusicbrainzCache();
   const first = await withRateLimitRetry(() => searchRecording("Boards of Canada", "Roygbiv"));
   const track: MbTrack | null = first.value;

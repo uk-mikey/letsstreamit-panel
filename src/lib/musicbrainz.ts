@@ -96,7 +96,7 @@ export async function musicbrainzUserAgent(): Promise<string> {
   if (env) return env;
   const saved = await storedSetting("musicbrainz_user_agent");
   if (saved) return saved;
-  return "LetsStreamIt/1.0 (https://onair.letsstreamit.com)";
+  return "LetsStreamIt/1.0 (https://letsstreamit.com)";
 }
 
 /** AcoustID lookup key: env wins, then the saved value (optional). */

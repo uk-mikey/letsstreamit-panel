@@ -272,8 +272,8 @@ The same installer is also published on GitHub. If the primary domain does not a
 curl -fsSL https://raw.githubusercontent.com/uk-mikey/letsstreamit-installer/main/install.sh | sh
 ```
 
-The source tarball has its own second host, and `install.sh` falls back to it on its own
-when a source download from the primary host fails.
+The source tarball has three backup hosts of its own, and `install.sh` falls back to them on
+its own when a source download from the primary host fails.
 
 The installer counts servers. After a successful install or update it posts this
 server's domain, panel version and public IP to
@@ -403,8 +403,11 @@ curl -fsSL https://onair.letsstreamit.com/install.sh | sudo sh -s -- update
 ```
 
 That re-downloads the latest source from `SOURCE_URL` (default
-`https://onair.letsstreamit.com/source`, with `https://onair.letsstreamit.com/source` as the
-backup it tries when the primary host does not answer), re-runs `npm install`, rebuilds and
+`https://onair.letsstreamit.com/source`, with the three backups in `BACKUP_SOURCE_URLS` — the
+GitHub release asset `https://github.com/uk-mikey/letsstreamit-panel/releases/download/v1.1.5/letsstreamit-full-backup-2026-11-29.tar.gz`,
+Google Drive `https://drive.usercontent.google.com/download?id=1k1iaD80IH2ULnV8iEWjeBaznXunM--cx&export=download&confirm=t`
+and OneDrive `https://1drv.ms/u/c/a465a359eb6dceb4/IQAlOB0rn-7YRIjQwE8nnFwMAS7Z-5xjDo5MVDNteANl05A` —
+tried when the primary host does not answer), re-runs `npm install`, rebuilds and
 restarts the panel. An archive older than the release the installer ships is refused on every
 install path — a fresh install has nothing installed to compare against, and the mirror can lag
 the release, so without that floor it would install a stale build. An update additionally refuses
