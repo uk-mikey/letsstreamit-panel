@@ -7,7 +7,7 @@ byte-identical copy of `public/install.sh` in the panel source; keep the two in 
 - **Repository:** `uk-mikey/letsstreamit-installer` (default branch `main`)
 - **File:** `install.sh` — 3,215 lines, 156,003 bytes
 - **Release:** 1.1.6
-- **SHA-256:** `e320bf5fe5cc5b19d88e072bf91bfe29484aad29bac66fb6fd36ff027ed1e61c`
+- **SHA-256:** `02ab9d8ec5404760f4a88f416fda3f9badaf0c61c370777e5a0ea2f602b258b9`
 
 ## Install
 
@@ -28,7 +28,7 @@ curl -fsSL https://raw.githubusercontent.com/uk-mikey/letsstreamit-installer/mai
 ```sh
 curl -fsSL -o install.sh https://raw.githubusercontent.com/uk-mikey/letsstreamit-installer/main/install.sh
 sha256sum install.sh
-# expected: e320bf5fe5cc5b19d88e072bf91bfe29484aad29bac66fb6fd36ff027ed1e61c
+# expected: 02ab9d8ec5404760f4a88f416fda3f9badaf0c61c370777e5a0ea2f602b258b9
 ```
 
 ## Download hosts
@@ -48,8 +48,8 @@ The tarball fallback tries these in order when a download from `DEFAULT_SOURCE_U
 
 | Host | URL | Fetchable by `curl` |
 | --- | --- | --- |
-| GitHub release (tried first) | `https://github.com/uk-mikey/letsstreamit-panel/releases/download/v1.1.6/letsstreamit-full-backup-2026-11-30.tar.gz` | yes — 1,723,373 bytes, `bc1fca9c…` |
-| Google Drive | `https://drive.usercontent.google.com/download?id=1xrA98rP67SzkgwD0aVkNRyDChxDY4CJJ&export=download&confirm=t` | yes — 1,723,373 bytes, `bc1fca9c…` |
+| GitHub release (tried first) | `https://github.com/uk-mikey/letsstreamit-panel/releases/download/v1.1.6/letsstreamit-full-backup-2026-11-30.tar.gz` | yes — 1,723,388 bytes, `6a9d1dff…` |
+| Google Drive | `https://drive.usercontent.google.com/download?id=1xrA98rP67SzkgwD0aVkNRyDChxDY4CJJ&export=download&confirm=t` | yes — 1,723,388 bytes, `6a9d1dff…` |
 | OneDrive | `https://1drv.ms/u/c/a465a359eb6dceb4/IQBZlzkAVMpyTZMrkfXGeLznAS4kko9vZNHQTHeB6PmyOTE` | no — HTTP 403 "The request is blocked"; browser only |
 
 All three hosts carry the 1.1.6 source this script ships, so the fallback installs the current
@@ -66,6 +66,8 @@ provider's HTML error page saved as a `.tar.gz`, or a rebuilt tarball still clai
 `MIRROR_FLOOR=installed`, has no pin and is installed with an explicit warning that its
 bytes are unverified. Installing your own build? Pass `SOURCE_SHA256=<its digest>`, or
 `SOURCE_SHA256=skip` to turn the check off.
+
+The `install.sh` embedded in the source archive cannot contain its own digest, so that copy uses `SOURCE_SHA256=skip`; use the published installer above when you want the archive hash enforced.
 
 `MIRROR_FLOOR` is the knob for the day a
 mirror falls behind: `installed` (default) accepts an older archive with one warning naming both
