@@ -47,3 +47,4 @@ next-env.d.ts
 /.open-next/
 /.wrangler/
 /public/source.tar.gz
+/.backup-staging/

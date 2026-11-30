@@ -526,6 +526,24 @@ npx tsx scripts/verify-update.ts            # 48 checks → ALL CHECKS PASSED
 npx tsx scripts/verify-installer.ts         # 8 checks → ALL CHECKS PASSED
 ```
 
+**Release preflight.** Before uploading a release archive, run
+`npm run verify:release`. It builds the archive with `SOURCE_SHA256=skip` in its
+embedded installer, runs the embedded and published installers' own version and
+checksum guards against that archive, and requires `public/install.sh`, the
+installer mirror and `isolate/public/install.sh` to pin the same bytes. The
+verified archive is left at `.backup-staging/<archive-name>`; upload that exact
+file. The default run is read-only: on changed sources it prints the new digest
+and fails while the pin is stale. Add `--write-pin` to build, write that digest
+into all three installers, rebuild and verify in one pass:
+
+```bash
+npm run verify:release -- --write-pin   # pin the new digest, then verify
+npm run verify:release                  # read-only check for CI and re-runs
+```
+
+Archive mtimes are normalized and the embedded copy drops the pin, so writing
+the pin does not change the archive bytes.
+
 `verify-update.ts` drives the updater's state machine against a temporary directory with an
 injected runner (running, finished, failed, killed — no installer runs), asserts that only
 the canonical update line's URL is ever taken from a feed, and asserts the changelog merge:
