@@ -96,7 +96,7 @@ sudo apt install -y nginx         # reverse proxy (PROXY_MODE=nginx)`}</pre>
         At least one engine is needed to actually broadcast. Icecast is the default and
         recommended; Liquidsoap powers AutoDJ. Live video additionally needs ffmpeg and a
         video ingest — MediaMTX, SRS, Red5 Free or NGINX RTMP (all RTMP → HLS servers
-        the panel manages per station; Red5 Free's HLS is produced by ffmpeg). Red5 Pro
+        the panel manages per station; Red5 Free&apos;s HLS is produced by ffmpeg). Red5 Pro
         is optional and licensed: the one-liner installs it only when you pass
         RED5_ARCHIVE_URL to a distribution you downloaded from red5.net. NGINX RTMP uses
         the nginx RTMP module. The one-liner installs MediaMTX, SRS, Red5 Free and the distro nginx RTMP
@@ -326,13 +326,6 @@ export default async function InstallPage() {
             </pre>
             <CopyButton value={ONE_LINER} label="Copy" />
           </div>
-          <p className="border-t border-edge bg-background px-6 py-3 text-[11px] leading-relaxed text-muted">
-            <strong className="text-foreground">Install counted.</strong> After a successful
-            install or update, the script posts this server&apos;s domain, panel version and public
-            IP to the project&apos;s hosted install ledger, which feeds the admin overview on{" "}
-            <code className="code">letsstreamit.com</code>. It never sends station, listener or
-            media data. Set <code className="code">INSTALL_REPORT=0</code> to opt out.
-          </p>
           {/* The same installer, from a second host: the page has to survive one
               of its two addresses being unreachable at the provider level. */}
           <div className="border-t border-edge bg-background px-6 py-4">

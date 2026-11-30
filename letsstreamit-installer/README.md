@@ -5,9 +5,9 @@ host in case the LetsStreamIt domains are unavailable. `install.sh` here is a
 byte-identical copy of `public/install.sh` in the panel source; keep the two in sync.
 
 - **Repository:** `uk-mikey/letsstreamit-installer` (default branch `main`)
-- **File:** `install.sh` — 3,320 lines, 160,643 bytes
-- **Release:** 1.1.5
-- **SHA-256:** `8101667e3088e17c4d7e262ae152dcdba863b1b41bbf6b9fcb95097ed6943b7b`
+- **File:** `install.sh` — 3,215 lines, 156,003 bytes
+- **Release:** 1.1.6
+- **SHA-256:** `e320bf5fe5cc5b19d88e072bf91bfe29484aad29bac66fb6fd36ff027ed1e61c`
 
 ## Install
 
@@ -28,7 +28,7 @@ curl -fsSL https://raw.githubusercontent.com/uk-mikey/letsstreamit-installer/mai
 ```sh
 curl -fsSL -o install.sh https://raw.githubusercontent.com/uk-mikey/letsstreamit-installer/main/install.sh
 sha256sum install.sh
-# expected: c35854e822512715ed64f5af630b84b8659283f78179544c311222727df2886f
+# expected: e320bf5fe5cc5b19d88e072bf91bfe29484aad29bac66fb6fd36ff027ed1e61c
 ```
 
 ## Download hosts
@@ -48,11 +48,11 @@ The tarball fallback tries these in order when a download from `DEFAULT_SOURCE_U
 
 | Host | URL | Fetchable by `curl` |
 | --- | --- | --- |
-| GitHub release (tried first) | `https://github.com/uk-mikey/letsstreamit-panel/releases/download/v1.1.5/letsstreamit-full-backup-2026-11-29.tar.gz` | yes — 1,715,848 bytes, `b1cf3ef7…` |
-| Google Drive | `https://drive.usercontent.google.com/download?id=1aSQWBQB7nJkcGdEhHUKquyyesDjwORZo&export=download&confirm=t` | yes — 1,715,848 bytes, `b1cf3ef7…` |
-| OneDrive | `https://1drv.ms/u/c/a465a359eb6dceb4/IQAlOB0rn-7YRIjQwE8nnFwMAS7Z-5xjDo5MVDNteANl05A` | no — HTTP 403 "The request is blocked"; browser only |
+| GitHub release (tried first) | `https://github.com/uk-mikey/letsstreamit-panel/releases/download/v1.1.6/letsstreamit-full-backup-2026-11-30.tar.gz` | yes — 1,723,373 bytes, `bc1fca9c…` |
+| Google Drive | `https://drive.usercontent.google.com/download?id=1xrA98rP67SzkgwD0aVkNRyDChxDY4CJJ&export=download&confirm=t` | yes — 1,723,373 bytes, `bc1fca9c…` |
+| OneDrive | `https://1drv.ms/u/c/a465a359eb6dceb4/IQBZlzkAVMpyTZMrkfXGeLznAS4kko9vZNHQTHeB6PmyOTE` | no — HTTP 403 "The request is blocked"; browser only |
 
-All three hosts carry the 1.1.5 source this script ships, so the fallback installs the current
+All three hosts carry the 1.1.6 source this script ships, so the fallback installs the current
 release with no warning. The GitHub release asset is tried first: it is a plain CDN download with
 no quota and no share-link redirects. Google Drive answers anonymously but can hit its daily quota,
 and OneDrive share links are the flakiest for scripts.
@@ -62,7 +62,7 @@ A version string proves nothing about the bytes, so `install.sh` also pins the a
 mirror alike — must match it, or the install stops before anything is unpacked and prints
 the digest it expected, the one it got and the file's size. A truncated download, a
 provider's HTML error page saved as a `.tar.gz`, or a rebuilt tarball still claiming
-`1.1.5` is refused this way. An archive from an older release, accepted only while
+`1.1.6` is refused this way. An archive from an older release, accepted only while
 `MIRROR_FLOOR=installed`, has no pin and is installed with an explicit warning that its
 bytes are unverified. Installing your own build? Pass `SOURCE_SHA256=<its digest>`, or
 `SOURCE_SHA256=skip` to turn the check off.
@@ -74,14 +74,12 @@ the strict floor.
 
 The safety property that remains: an archive older than the panel already on the host is still
 refused, so a mirror can never downgrade a machine, and the primary host and any `SOURCE_URL`
-you name are held to the 1.1.5 floor exactly as before. `MIRROR_FLOOR=release` restores the
+you name are held to the 1.1.6 floor exactly as before. `MIRROR_FLOOR=release` restores the
 strict floor for mirrors too.
 
 ## Notes
 
 - A normal install needs root: pipe into `sudo sh`.
-- Opt out of the install counter with `INSTALL_REPORT=0`; override its endpoint with
-  `INSTALL_REPORT_URL=…`.
 - No credentials are embedded in the script. `TUNNEL_TOKEN` is read from your environment
   and is only needed for `PROXY_MODE=tunnel`.
 - Every option (`APP_DIR`, `SOURCE_URL`, `PANEL_PORT`, `PROXY_MODE`, engine selections) is

@@ -23,6 +23,7 @@ import {
   rotationModeLabel,
 } from "@/lib/rotation-shared";
 import { LinerStudio } from "@/components/liner-studio";
+import { HeadingIcon } from "@/components/heading-icon";
 
 export const dynamic = "force-dynamic";
 
@@ -172,7 +173,10 @@ export default async function RotationPage({ params }: { params: Promise<{ id: s
   return (
     <div className="space-y-6">
       <div className="card p-6">
-        <h2 className="font-bold">Rotation rules</h2>
+        <h2 className="flex items-center gap-2 font-bold">
+          <HeadingIcon icon="🔁" />
+          Rotation rules
+        </h2>
         <p className="mt-1 text-sm text-muted">
           Dayparted rules decide what the AutoDJ plays and when. Weight is how much airplay the rule
           gets against the others; the pick decides <em>how</em> it chooses from its playlist. The
@@ -313,7 +317,10 @@ export default async function RotationPage({ params }: { params: Promise<{ id: s
 
       <div className="grid gap-6 lg:grid-cols-2">
         <div className="card p-6">
-          <h2 className="font-bold">Sponsor &amp; jingle spots</h2>
+          <h2 className="flex items-center gap-2 font-bold">
+            <HeadingIcon icon="📣" />
+            Sponsor &amp; jingle spots
+          </h2>
           <p className="mt-1 text-sm text-muted">
             Spots drop into the rotation on a timer (e.g. a sponsor read every 30 minutes).
           </p>
@@ -388,7 +395,10 @@ export default async function RotationPage({ params }: { params: Promise<{ id: s
         </div>
 
         <div className="card p-6">
-          <h2 className="font-bold">Voice tracks</h2>
+          <h2 className="flex items-center gap-2 font-bold">
+            <HeadingIcon icon="🎙️" />
+            Voice tracks
+          </h2>
           <p className="mt-1 text-sm text-muted">
             DJ drops and station IDs that air every N music tracks. Upload the audio in Media first.
           </p>
@@ -444,7 +454,10 @@ export default async function RotationPage({ params }: { params: Promise<{ id: s
       <LinerStudio stationId={st.id} />
 
       <div className="card p-6">
-        <h2 className="font-bold">Upcoming queue</h2>
+        <h2 className="flex items-center gap-2 font-bold">
+          <HeadingIcon icon="⏭️" />
+          Upcoming queue
+        </h2>
         <p className="mt-1 text-sm text-muted">
           The next {queue.length} entries the AutoDJ will play (rules, spots, voice tracks and
           approved requests applied).

@@ -11,10 +11,11 @@ import {
 import { setSetting } from "@/lib/settings";
 import {
   appName,
-  appUrl,
+  appUrlInfo,
   emailTemplates,
   mailSettingsForAdmin,
   mailTransport,
+  normalizeAppUrl,
   previewVars,
   resetEmailTemplate,
   saveEmailTemplate,
@@ -54,6 +55,10 @@ type Status = {
   saved: Awaited<ReturnType<typeof mailSettingsForAdmin>>;
   appName: string;
   appUrl: string;
+  /** The saved panel address, without the environment's value. */
+  appUrlSaved: string;
+  /** True when APP_URL is set and overrides the saved address. */
+  appUrlFromEnv: boolean;
   adminEmail: string;
   templates: EmailTemplates;
   /** Ids whose saved text differs from the shipped default. */
@@ -71,15 +76,18 @@ async function status(admin: { email: string; name: string }): Promise<Status> {
   const preview: Record<string, Record<string, string>> = {};
   for (const id of ids) {
     warnings[id] = templateWarnings(id, templates[id]);
-    preview[id] = previewVars(id, { name: admin.name, email: admin.email });
+    preview[id] = await previewVars(id, { name: admin.name, email: admin.email });
   }
+  const address = await appUrlInfo();
   return {
     transport: await mailTransport(),
     // What the panel sends with when it is only kept in the database: the form
     // needs it to show the saved values, and never the password.
     saved: await mailSettingsForAdmin(),
     appName: appName(),
-    appUrl: appUrl(),
+    appUrl: address.url,
+    appUrlSaved: address.saved,
+    appUrlFromEnv: address.fromEnv,
     adminEmail: admin.email,
     templates,
     // Computed from the *stored* map, not the merged one: a template that has
@@ -109,6 +117,8 @@ type Body = {
   password?: string;
   clearPassword?: boolean;
   from?: string;
+  /** Public panel address used in links (blank = fall back to localhost). */
+  appUrl?: string;
 };
 
 /**
@@ -129,12 +139,16 @@ async function saveTransport(body: Body): Promise<void> {
   const from = (body.from ?? "").trim();
   if (from && !/^[^@\s]+@[^@\s]+$|^.+<[^@\s]+@[^@\s]+>$/.test(from))
     throw new Error("The From address should be an address, optionally with a display name (Radio <hi@example.com>).");
+  const panelUrl = normalizeAppUrl(body.appUrl ?? "");
 
   await setSetting("smtp_host", host);
   await setSetting("smtp_port", port ? String(port) : "");
   await setSetting("smtp_secure", body.secure ? "1" : "");
   await setSetting("smtp_user", (body.user ?? "").trim());
   await setSetting("email_from", from);
+  // `undefined` means an older caller that does not know about the field;
+  // clearing it requires an explicit empty string from the form.
+  if (body.appUrl !== undefined) await setSetting("app_url", panelUrl);
   const password = (body.password ?? "").trim();
   if (body.clearPassword) await setSetting("smtp_pass", "");
   else if (password) await setSetting("smtp_pass", password);

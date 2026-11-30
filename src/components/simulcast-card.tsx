@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Alert } from "@/components/ui";
+import { HeadingIcon } from "@/components/heading-icon";
 
 type Source = { id: string; name: string; slug: string | null; status: string; kind: string };
 type Payload = {
@@ -71,7 +72,10 @@ export function SimulcastCard({ stationId }: { stationId: string }) {
 
   return (
     <div className="card p-6">
-      <h2 className="font-bold">Simulcast a network show</h2>
+      <h2 className="flex items-center gap-2 font-bold">
+        <HeadingIcon icon="🛰️" />
+        Simulcast a network show
+      </h2>
       <p className="mt-1 text-sm text-muted">
         Carry another station on this account through this station&rsquo;s own mount, so its tune-in
         links, apps and sponsor spots keep working. The AutoDJ must be stopped first — two sources

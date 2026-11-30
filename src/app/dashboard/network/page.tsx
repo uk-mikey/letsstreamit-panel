@@ -4,6 +4,7 @@ import { requireUser } from "@/lib/auth";
 import { canManageStation, stationAccess } from "@/lib/stations";
 import { accessibleStations, applyTemplate, networkOverview, type TemplateKind } from "@/lib/network";
 import { formatBytes } from "@/lib/media-guard";
+import { HeadingIcon } from "@/components/heading-icon";
 
 export const dynamic = "force-dynamic";
 
@@ -48,7 +49,10 @@ export default async function NetworkPage() {
     <div className="space-y-6">
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Network</h1>
+          <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight">
+            <span aria-hidden className="text-xl leading-none">🌐</span>
+            Network
+          </h1>
           <p className="mt-1 max-w-2xl text-sm text-muted">
             Every station you can reach — owned or crewed — and the numbers that only make sense
             across all of them.
@@ -84,7 +88,10 @@ export default async function NetworkPage() {
           </div>
 
           <div className="card p-6">
-            <h2 className="font-bold">Stations</h2>
+            <h2 className="flex items-center gap-2 font-bold">
+              <HeadingIcon icon="📻" />
+              Stations
+            </h2>
             <div className="mt-4 overflow-x-auto">
               <table className="data w-full">
                 <thead>
@@ -128,7 +135,10 @@ export default async function NetworkPage() {
           </div>
 
           <div className="card p-6">
-            <h2 className="font-bold">Copy a template</h2>
+            <h2 className="flex items-center gap-2 font-bold">
+              <HeadingIcon icon="📋" />
+              Copy a template
+            </h2>
             <p className="mt-1 max-w-2xl text-sm text-muted">
               Take one station&rsquo;s weekly schedule or rotation rules and apply them to the others.
               The target&rsquo;s own rows of that kind are replaced; a rotation rule that points at a

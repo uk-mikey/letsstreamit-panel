@@ -275,13 +275,6 @@ curl -fsSL https://raw.githubusercontent.com/uk-mikey/letsstreamit-installer/mai
 The source tarball has three backup hosts of its own, and `install.sh` falls back to them on
 its own when a source download from the primary host fails.
 
-The installer counts servers. After a successful install or update it posts this
-server's domain, panel version and public IP to
-`https://trustworthy-chameleon-50.convex.site/install/report`, the hosted install
-ledger behind **Admin → Overview** on `letsstreamit.com`. One id per app directory
-means an update refreshes that server instead of counting another install; no
-station, user, listener or media data is sent, and `INSTALL_REPORT=0` opts out.
-
 Node.js and npm are installed system-wide (distro package, NodeSource, or the official
 tarball), so `node` and `npm` work in every shell afterwards.
 
@@ -403,10 +396,10 @@ curl -fsSL https://onair.letsstreamit.com/install.sh | sudo sh -s -- update
 ```
 
 That re-downloads the latest source from `SOURCE_URL` (default the GitHub release asset
-`https://github.com/uk-mikey/letsstreamit-panel/releases/download/v1.1.5/letsstreamit-full-backup-2026-11-29.tar.gz`,
+`https://github.com/uk-mikey/letsstreamit-panel/releases/download/v1.1.6/letsstreamit-full-backup-2026-11-30.tar.gz`,
 with three backups in `BACKUP_SOURCE_URLS` — `https://onair.letsstreamit.com/source`, Google
-Drive `https://drive.usercontent.google.com/download?id=1aSQWBQB7nJkcGdEhHUKquyyesDjwORZo&export=download&confirm=t`
-and OneDrive `https://1drv.ms/u/c/a465a359eb6dceb4/IQAlOB0rn-7YRIjQwE8nnFwMAS7Z-5xjDo5MVDNteANl05A` —
+Drive `https://drive.usercontent.google.com/download?id=1xrA98rP67SzkgwD0aVkNRyDChxDY4CJJ&export=download&confirm=t`
+and OneDrive `https://1drv.ms/u/c/a465a359eb6dceb4/IQBZlzkAVMpyTZMrkfXGeLznAS4kko9vZNHQTHeB6PmyOTE` —
 tried when it does not answer), re-runs `npm install`, rebuilds and
 restarts the panel. An archive older than the release the installer ships is refused on every
 install path — a fresh install has nothing installed to compare against, and the mirror can lag
@@ -622,7 +615,7 @@ same checker as JSON: `{ available, hasAdmin, admins, users }`.
 | AutoDJ controls | Start / Stop / Restart AutoDJ on every station card, station page and Admin → Stations (`POST /api/stations/<id>/autodj` with `{action}`). **New station asks first what you are building** — an *Audio station* or a *Live video station* — and then shows that product's own fields: a radio gets the streaming server it runs on, a video station gets its **Video engine** choice — **MediaMTX**, **SRS**, **Red5 Free**, **NGINX RTMP** or optional **Red5 Pro** with a licensed archive — stored in the same `stations.engine` column as a radio's server. For a radio the **Audio engine** is Icecast 2, **Icecast KH** (Karl Heyes' fork — a different binary, `/opt/icecast-kh/bin/icecast`, with Icecast 2's config and status pages), **Rocket Streaming Audio Server (RSAS)** (Rocket Broadcaster's Icecast-compatible build at `/opt/rsas/rsas`), **HLS (HTTP Live Streaming)** (an Icecast origin packaged into six-second AAC segments by ffmpeg and served through the panel's HTTPS proxy), Shoutcast DNAS 2, or the legacy **Shoutcast DNAS 1.9.8 (Classic)**, which needs its own binary at `/opt/shoutcast1/sc_serv` (32-bit libc) — plus **listen slots**, **AutoDJ bitrate** (32–320 kbps, fed to Liquidsoap), **HD sound** (pins the encode to 320 kbps / 48 kHz stereo — it sits next to Mount point and overrides the bitrate while it is on), a **Disk allocation** for that station's media library (1 GB – 50 GB, or *Server default*) and whether **AutoDJ is armed** (yes/no). Disk allocation and HD are both editable later on the station's **Settings** tab |
 | Changeable backgrounds | Admin → Server settings sets a background for the whole app (presets, custom CSS gradient or image URL + dim overlay); Admin → Landing page sets a separate one for `/` and `/features` (`app_background` + `landing_content.background` settings); Station owners pick from a rich gallery of 16 DJ & radio studio backgrounds per station under Landing page & branding (`/s/[slug]`) |
 | Admin debug console | `/admin/debug` — runtime/scheduler state, DB counts, storage use, environment key names (never values), per-station engine log tails & manual reconcile |
-| Theme engine | 13 presets, any accent colour, a corner-radius scale and contrast-checked derived tints — open the floating control at the bottom-right; Admin → Server settings → Theme sets the install default; each station picks its own preset for its public pages under Landing page & branding |
+| Theme engine | 18 presets, any accent colour, a corner-radius scale and contrast-checked derived tints — open the floating control at the bottom-right; Admin → Server settings → Theme sets the install default; each station picks its own preset for its public pages under Landing page & branding |
 
 ### Themes
 
@@ -635,7 +628,9 @@ Open the floating control in the bottom-right corner to try it:
 - **Presets** — Ember Dark (default) and Ember Light, plus Midnight (navy), Carbon
   (graphite + cyan), Forest, Sunset, Ocean (deep sea + sky), Grape (violet), Terminal
   (phosphor green, square), Paper (light), Slate (light, cool blue), Sand (light, teal),
-  and High Contrast. Every preset carries its own surfaces and accent, so a new one is
+  Coffee (espresso + caramel), Neon (near-black + magenta), Rosewood (burgundy +
+  terracotta), Sakura (blush light), Mint (mint light), and High Contrast. Every preset
+  carries its own surfaces and accent, so a new one is
   a data entry in `src/lib/themes.ts`; `npx tsx scripts/verify-themes.ts` checks each
   one resolves every variable and keeps body, muted and accent text readable.
 - **Accent** — pick any colour. The whole ember ramp is *derived* from it, and the

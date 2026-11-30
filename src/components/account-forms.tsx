@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Alert, Field } from "@/components/ui";
+import { HeadingIcon } from "@/components/heading-icon";
 
 export function AccountForms({ initialName, email }: { initialName: string; email: string }) {
   const router = useRouter();
@@ -50,7 +51,10 @@ export function AccountForms({ initialName, email }: { initialName: string; emai
 
       {/* Name */}
       <div className="card p-6">
-        <h2 className="font-bold">Profile</h2>
+        <h2 className="flex items-center gap-2 font-bold">
+          <HeadingIcon icon="👤" />
+          Profile
+        </h2>
         <p className="mt-1 text-sm text-muted">Signed in as {email}</p>
         <form
           className="mt-4 space-y-4"
@@ -75,7 +79,10 @@ export function AccountForms({ initialName, email }: { initialName: string; emai
 
       {/* Email */}
       <div className="card p-6">
-        <h2 className="font-bold">Change email</h2>
+        <h2 className="flex items-center gap-2 font-bold">
+          <HeadingIcon icon="✉️" />
+          Change email
+        </h2>
         <p className="mt-1 text-sm text-muted">
           Changing your email requires your current password and re-verification.
         </p>
@@ -114,7 +121,10 @@ export function AccountForms({ initialName, email }: { initialName: string; emai
 
       {/* Password */}
       <div className="card p-6">
-        <h2 className="font-bold">Change password</h2>
+        <h2 className="flex items-center gap-2 font-bold">
+          <HeadingIcon icon="🔒" />
+          Change password
+        </h2>
         <form
           className="mt-4 space-y-4"
           onSubmit={(e) => {

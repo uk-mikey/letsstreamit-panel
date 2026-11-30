@@ -253,7 +253,10 @@ export function AdminHealth() {
           kernel rather than from a station's own process. */}
       <div className="card p-6 scroll-mt-20">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 id="server" className="font-bold">Server</h2>
+          <h2 id="server" className="flex items-center gap-2 font-bold">
+            <span aria-hidden className="text-base leading-none">🖥️</span>
+            Server
+          </h2>
           <span className={`badge ${toneBadge(loadTone(load.band))}`}>
             {loadBandLabel(load.band)} · {load.loadPercent}%
           </span>
@@ -374,7 +377,10 @@ export function AdminHealth() {
 
       {/* Engines */}
       <div className="card p-6 scroll-mt-20">
-        <h2 id="engines" className="font-bold">Streaming engines</h2>
+        <h2 id="engines" className="flex items-center gap-2 font-bold">
+          <span aria-hidden className="text-base leading-none">⚙️</span>
+          Streaming engines
+        </h2>
         <div className="mt-4 grid gap-3 sm:grid-cols-3">
           {ENGINE_INFO.map((engine) => {
             const ok = health.engines[engine.id];
@@ -488,7 +494,10 @@ export function AdminHealth() {
       {/* Station processes */}
       <div className="card p-6 scroll-mt-20">
         <div className="flex items-center justify-between">
-          <h2 id="stations" className="font-bold">Station processes</h2>
+          <h2 id="stations" className="flex items-center gap-2 font-bold">
+            <span aria-hidden className="text-base leading-none">📻</span>
+            Station processes
+          </h2>
           <span className="text-xs text-muted">refreshes every 10s</span>
         </div>
         {health.stations.length === 0 ? (

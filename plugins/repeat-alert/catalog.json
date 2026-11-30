@@ -1,0 +1,67 @@
+{
+  "tagline": "Catch a track that keeps coming back too soon.",
+  "category": "Monitoring",
+  "icon": "🔁",
+  "audience": "Every station",
+  "perStation": true,
+  "hooks": ["track"],
+  "what": "A stuck AutoDJ queue, a playlist that restarts, a library with two copies of the same file: the symptom is always the same, and listeners hear it before the panel tells anyone. This plugin remembers the last time each track played and posts to a webhook when one comes back sooner than your threshold, so a repeat is a message in your channel rather than a listener complaint. A cooldown keeps one looping file from becoming a flood, and a test posts the real warning once without marking any track as already warned.",
+  "how": [
+    "Every broadcast track is keyed by artist and title (case and surrounding spaces do not matter), and its time is remembered per station.",
+    "A track that returns within the configured minutes warns you with the station, the track and the real gap — once per cooldown across all stations, so a broken loop cannot fill the channel.",
+    "Only the last forty tracks per station are remembered, so the state document stays a few kilobytes however long the station runs.",
+    "Point the webhook at Discord, Slack or anything that accepts JSON, and scope the plugin to the stations you actually want watched.",
+    "Use Test to post the warning once with sample data: it shows the exact sentence a real repeat sends, and it does not mark any track as warned."
+  ],
+  "endpoints": [
+    { "method": "GET", "path": "status", "what": "The stations being watched, their most recent track, and how many warnings have been sent." },
+    { "method": "GET", "path": "test", "what": "Post one sample repeat warning to the configured webhook." }
+  ],
+  "fields": [
+    {
+      "key": "webhookUrl",
+      "label": "Webhook URL",
+      "type": "url",
+      "required": true,
+      "placeholder": "https://discord.com/api/webhooks/…",
+      "hint": "Discord or Slack incoming webhook, or any endpoint that accepts a JSON POST."
+    },
+    {
+      "key": "style",
+      "label": "Payload",
+      "type": "select",
+      "default": "discord",
+      "options": [
+        { "value": "discord", "label": "Discord — {content}" },
+        { "value": "slack", "label": "Slack — {text}" },
+        { "value": "plain", "label": "Plain JSON — text, station, track, minutes" }
+      ],
+      "hint": "How the warning is addressed. Discord and Slack ignore the extra fields, so plain works with both."
+    },
+    {
+      "key": "minMinutes",
+      "label": "Warn when a track returns within (minutes)",
+      "type": "number",
+      "default": 20,
+      "min": 1,
+      "max": 720,
+      "hint": "The gap that counts as too soon. Twenty minutes is shorter than most rotations; a talk station may want five."
+    },
+    {
+      "key": "cooldownMinutes",
+      "label": "Minutes between warnings",
+      "type": "number",
+      "default": 120,
+      "min": 0,
+      "max": 1440,
+      "hint": "At most one warning in this window across all stations. Zero reports every repeat, which is useful while tuning but noisy on a real loop."
+    },
+    {
+      "key": "message",
+      "label": "Warning message",
+      "type": "textarea",
+      "default": "🔁 {{station}} played {{track}} again after only {{minutes}} minutes",
+      "hint": "{{station}}, {{track}} and {{minutes}} are filled in. The minutes are the real gap between the two plays."
+    }
+  ]
+}

@@ -10,6 +10,7 @@ import { DISK_CHOICES_MB, formatDiskMb, HD_BITRATE, HD_HINT } from "@/lib/statio
 // store. `AUDIO_ENGINE_CHOICES` is every server a radio can be built on;
 // `VIDEO_ENGINE_CHOICES` is the MediaMTX/SRS/Red5 Free/Red5 Pro/NGINX RTMP set a live-video station can use.
 import { AUDIO_ENGINE_CHOICES, VIDEO_ENGINE_CHOICES, type EngineStatus } from "@/lib/engines";
+import { HeadingIcon } from "@/components/heading-icon";
 
 // Presets offered when creating a radio: how many listeners may tune in at once.
 export const LISTEN_SLOT_CHOICES = [25, 50, 100, 250, 500, 1000, 2500, 5000];
@@ -89,19 +90,30 @@ export function CreateStationForm({
   canEditLimits,
   engineStatus = [],
   videoEngineStatuses = [],
+  assignedEngine,
 }: {
   canEditLimits: boolean;
   engineStatus?: EngineStatus[];
   videoEngineStatuses?: EngineStatus[];
+  /** Streaming server an admin assigned to this account ("" = free choice). */
+  assignedEngine?: string;
 }) {
   const router = useRouter();
   const [name, setName] = useState("");
+  // An administrator can assign this account a streaming server (Admin →
+  // Users). The picker then shows that server as fixed: only a known engine
+  // locks the form, and the POST route applies the same rule server-side, so a
+  // stale form or a script cannot land the station somewhere else.
+  const lockedEngine =
+    assignedEngine && ENGINES.some((choice) => choice.value === assignedEngine)
+      ? assignedEngine
+      : null;
   // Open on an engine this server can actually run: a form that starts on
   // Icecast 2 when only KH is installed makes the first click a dead end.
   const firstAvailable = engineStatus.find(
     (one) => one.present && ENGINES.some((choice) => choice.value === one.id)
   );
-  const [engine, setEngine] = useState(firstAvailable?.id ?? "icecast");
+  const [engine, setEngine] = useState(lockedEngine ?? firstAvailable?.id ?? "icecast");
   // The same rule for video: start on an ingest this host can run. MediaMTX is
   // the historical default when several are installed or statuses are unavailable.
   const videoStatusById = new Map(videoEngineStatuses.map((one) => [one.id, one]));
@@ -244,7 +256,10 @@ export function CreateStationForm({
 
       {kind === "audio" ? (
         <section className="space-y-3 rounded-lg border border-edge p-3">
-          <h3 className="text-sm font-bold">Audio</h3>
+          <h3 className="flex items-center gap-2 text-sm font-bold">
+            <HeadingIcon icon="🎧" className="text-sm" />
+            Audio
+          </h3>
           {!canEditLimits ? (
             <p className="text-xs text-muted">
               Listen slots, bitrate, HD sound and disk allocation are set by a panel
@@ -261,6 +276,9 @@ export function CreateStationForm({
                   </span>
                 ) : (
                   <>
+                    {lockedEngine
+                      ? "Assigned to your account by the panel administrator. "
+                      : null}
                     {ENGINES.find((opt) => opt.value === engine)?.hint ??
                       "Streaming server for this radio"}
                     {selectedStatus?.present ? (
@@ -270,17 +288,29 @@ export function CreateStationForm({
                 )
               }
             >
-              <select className="input" value={engine} onChange={(e) => setEngine(e.target.value)}>
-                {ENGINES.map((opt) => {
-                  const status = statusById.get(opt.value);
-                  return (
-                    <option key={opt.value} value={opt.value}>
-                      {opt.label}
-                      {status ? ` — ${engineStatusShort(status)}` : ""}
-                    </option>
-                  );
-                })}
-              </select>
+              {lockedEngine ? (
+                <div
+                  className="input flex items-center justify-between gap-2 opacity-80"
+                  title="Your host assigned this streaming server to your account"
+                >
+                  <span>
+                    {ENGINES.find((opt) => opt.value === engine)?.label ?? engine}
+                  </span>
+                  <span className="badge badge-ember !normal-case">assigned</span>
+                </div>
+              ) : (
+                <select className="input" value={engine} onChange={(e) => setEngine(e.target.value)}>
+                  {ENGINES.map((opt) => {
+                    const status = statusById.get(opt.value);
+                    return (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                        {status ? ` — ${engineStatusShort(status)}` : ""}
+                      </option>
+                    );
+                  })}
+                </select>
+              )}
             </Field>
             <Field label="Mount point" hint={dnas ? "Shoutcast uses /" : undefined}>
               <input
@@ -378,7 +408,10 @@ export function CreateStationForm({
         </section>
       ) : (
         <section className="space-y-3 rounded-lg border border-edge p-3">
-          <h3 className="text-sm font-bold">Live video</h3>
+          <h3 className="flex items-center gap-2 text-sm font-bold">
+            <HeadingIcon icon="🎥" className="text-sm" />
+            Live video
+          </h3>
           {/* Every ingest does the same job (RTMP in, HLS out) on its own RTMP
               port; the choice belongs to the station, like a radio's engine.
               The mount, the encode and the AutoDJ belong to a radio and are

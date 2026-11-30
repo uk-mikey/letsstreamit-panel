@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Alert, CopyButton, Field } from "@/components/ui";
+import { HeadingIcon } from "@/components/heading-icon";
 import {
   API_FUNCTIONS,
   API_KEY_PLACEHOLDER,
@@ -232,7 +233,10 @@ export function ApiConsole({
     <div className="space-y-6">
       {/* ------------------------------------------------ custom API URL */}
       <section className="card p-6">
-        <h2 className="font-bold">Your API URL</h2>
+        <h2 className="flex items-center gap-2 font-bold">
+          <HeadingIcon icon="🌐" />
+          Your API URL
+        </h2>
         <p className="mt-1 text-sm text-muted">
           The address your own site, bot or script calls. Leave it empty to use this panel&apos;s own
           address — set it when your code reaches the panel through a reverse proxy, another
@@ -283,7 +287,10 @@ export function ApiConsole({
 
       {/* --------------------------------------------------------- keys */}
       <section className="card p-6">
-        <h2 className="font-bold">API keys</h2>
+        <h2 className="flex items-center gap-2 font-bold">
+          <HeadingIcon icon="🔑" />
+          API keys
+        </h2>
         <p className="mt-1 text-sm text-muted">
           A key authenticates your code as <span className="code">Authorization: Bearer lsi_…</span>.
           It is shown <strong>once</strong>, when you create it — this panel stores only a hash, so a
@@ -421,7 +428,10 @@ export function ApiConsole({
 
       {/* ----------------------------------------------------- functions */}
       <section className="card p-6">
-        <h2 className="font-bold">What you can call</h2>
+        <h2 className="flex items-center gap-2 font-bold">
+          <HeadingIcon icon="📡" />
+          What you can call
+        </h2>
         <p className="mt-1 text-sm text-muted">
           Every call the public API answers. <em>Try</em> sends it from this browser with the key
           below, so the answer is exactly what your own code will see.
@@ -533,7 +543,10 @@ export function ApiConsole({
 
       {/* ------------------------------------------------------ snippets */}
       <section className="card p-6">
-        <h2 className="font-bold">Copy a snippet</h2>
+        <h2 className="flex items-center gap-2 font-bold">
+          <HeadingIcon icon="📋" />
+          Copy a snippet
+        </h2>
         <p className="mt-1 text-sm text-muted">
           Ready to paste, with your URL and {fresh ? "the key you just created" : "a placeholder for your key"}.
         </p>

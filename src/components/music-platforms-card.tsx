@@ -8,6 +8,7 @@ import {
   type MusicPlatform,
 } from "@/lib/music-platforms";
 import { resolveSoundCloud, soundcloudConfigured, soundcloudTracks } from "@/lib/soundcloud";
+import { HeadingIcon } from "@/components/heading-icon";
 import { mixcloudCloudcasts, mixcloudConfigured, mixcloudUser } from "@/lib/mixcloud";
 import { type StationRow } from "@/lib/types";
 
@@ -63,7 +64,7 @@ export async function MusicPlatformsCard({
 
   return (
     <div className="card p-6">
-      <h2 className="font-bold">SoundCloud &amp; Mixcloud</h2>
+      <h2 className="flex items-center gap-2 font-bold"><HeadingIcon icon="🎧" />SoundCloud &amp; Mixcloud</h2>
       <p className="mt-1 text-sm text-muted">
         Show this station on the platforms&rsquo; own players, and publish finished recordings to
         your account. The widget needs no API key — it is the way these services allow their audio
@@ -77,7 +78,7 @@ export async function MusicPlatformsCard({
           return (
             <div key={def.platform} className="rounded-xl border border-edge p-4">
               <div className="flex items-center justify-between gap-2">
-                <h3 className="text-sm font-bold">{def.label}</h3>
+                <h3 className="flex items-center gap-2 text-sm font-bold"><HeadingIcon icon="🎧" className="text-sm" />{def.label}</h3>
                 {current?.url ? (
                   <span className="badge badge-ok">linked</span>
                 ) : (

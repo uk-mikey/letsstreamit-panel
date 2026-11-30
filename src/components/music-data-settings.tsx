@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Alert, Field } from "@/components/ui";
+import { HeadingIcon } from "@/components/heading-icon";
 
 /**
  * Admin → Server settings → **Music data & lyrics**.
@@ -136,7 +137,7 @@ export function MusicDataSettings() {
   return (
     <div className="card space-y-5 p-6">
       <div>
-        <h2 className="font-bold">Music data &amp; lyrics</h2>
+        <h2 className="flex items-center gap-2 font-bold"><HeadingIcon icon="🎼" />Music data &amp; lyrics</h2>
         <p className="mt-1 text-sm text-muted">
           Album, year, label, ISRC and cover art from <strong>MusicBrainz</strong> and the{" "}
           <strong>Cover Art Archive</strong>, plus <strong>LRCLIB</strong> lyrics — all shown on every

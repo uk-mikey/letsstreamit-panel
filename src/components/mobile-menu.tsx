@@ -11,6 +11,8 @@ export type MobileMenuItem = {
   exact?: boolean;
   /** Sub-paths of href that belong to a different item. */
   exclude?: string[];
+  /** Emoji shown beside the label. */
+  icon?: string;
 };
 
 type Props = {
@@ -131,13 +133,18 @@ export function MobileMenu({
                   key={it.href + it.label}
                   href={it.href}
                   aria-current={active ? "page" : undefined}
-                  className={`rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
+                  className={`flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
                     active
                       ? "bg-ember/15 text-ember"
                       : "text-foreground hover:bg-raised hover:text-ember"
                   }`}
                   onClick={() => setOpen(false)}
                 >
+                  {it.icon ? (
+                    <span aria-hidden className="text-base leading-none">
+                      {it.icon}
+                    </span>
+                  ) : null}
                   {it.label}
                 </Link>
               );

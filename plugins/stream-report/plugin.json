@@ -1,0 +1,10 @@
+{
+  "id": "stream-report",
+  "name": "Weekly On-Air Report",
+  "version": "1.0.0",
+  "description": "Emails a weekly report of how long each station was actually on air, and how many times it dropped — the number a host is asked for and the panel does not otherwise keep.",
+  "author": "LetsStreamIt",
+  "panelApi": "1",
+  "permissions": ["log", "state", "templates", "config"],
+  "entry": "index.mjs"
+}

@@ -244,5 +244,8 @@ permissions the code calls — no more and no fewer.
 | `daily-digest` | Reporting | One email a day: plays, top artists, contacts and stream transitions |
 | `now-playing-widget` | Listeners | Public JSON of the current track for a station's own website |
 | `uptime-heartbeat` | Monitoring | Pings one URL on a schedule so an outside monitor knows the panel is alive |
+| `repeat-alert` | Monitoring | Warns when the same track plays again too soon — a stuck queue or a looping playlist |
+| `stream-report` | Reporting | A weekly email of on-air time and outage counts per station |
 | `track-logger` | Developer | The smallest complete plugin — the one to copy |
+| `webhook-relay` | Developer | Forwards tracks, stream changes and contacts to one signed JSON webhook |
 | `webhook-echo` | Developer | A plugin that owns its own HTTP endpoint — the request-hook example |

@@ -1,0 +1,10 @@
+{
+  "id": "webhook-relay",
+  "name": "Webhook Relay",
+  "version": "1.0.0",
+  "description": "Forwards broadcast tracks, stream start/stop and listener contacts to one webhook as a stable JSON event stream, optionally signed with an HMAC secret.",
+  "author": "LetsStreamIt",
+  "panelApi": "1",
+  "permissions": ["log", "state", "fetch", "config"],
+  "entry": "index.mjs"
+}

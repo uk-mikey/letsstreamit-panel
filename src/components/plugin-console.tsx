@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Alert, Field } from "@/components/ui";
+import { HeadingIcon } from "@/components/heading-icon";
 import {
   PLUGIN_CATEGORIES,
   describeConfigValue,
@@ -176,7 +177,7 @@ export function PluginConsole({
                 <span aria-hidden className="text-2xl">
                   {p.catalog.icon}
                 </span>
-                <h2 className="text-xl font-bold">{p.name}</h2>
+                <h2 className="flex items-center gap-2 text-xl font-bold"><HeadingIcon icon="🧩" className="text-xl" />{p.name}</h2>
                 <span className="text-xs text-muted">v{p.version}</span>
                 <span className={state.badge}>{state.label}</span>
                 <span className="badge badge-ember !px-1.5 !py-0 !text-[10px]">{p.catalog.category}</span>
@@ -320,7 +321,7 @@ export function PluginConsole({
         <div className="card p-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h3 className="font-bold">Test it</h3>
+              <h3 className="flex items-center gap-2 font-bold"><HeadingIcon icon="🧪" />Test it</h3>
               <p className="mt-1 max-w-2xl text-sm text-muted">
                 Runs the plugin's real action once — it posts to the webhook, sends the mail or draws
                 the document it would serve, and reports exactly what came back. Testing does not
@@ -349,7 +350,7 @@ export function PluginConsole({
         </div>
 
         <div className="card p-6">
-          <h3 className="font-bold">Recent log</h3>
+          <h3 className="flex items-center gap-2 font-bold"><HeadingIcon icon="📜" />Recent log</h3>
           <p className="mt-1 text-sm text-muted">
             The newest lines this plugin wrote — trimmed to 200 per plugin by Prune logs.
           </p>
@@ -544,7 +545,7 @@ function SettingsForm({
 
   return (
     <div className="card p-6">
-      <h3 className="font-bold">Settings</h3>
+      <h3 className="flex items-center gap-2 font-bold"><HeadingIcon icon="⚙️" />Settings</h3>
       <p className="mt-1 max-w-2xl text-sm text-muted">
         These are the settings the plugin itself reads. Nothing is saved until you press Save, and a
         value the plugin cannot use is refused with the field it belongs to named.

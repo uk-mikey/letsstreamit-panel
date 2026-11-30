@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Alert } from "@/components/ui";
+import { HeadingIcon } from "@/components/heading-icon";
 
 type Relay = {
   id: string;
@@ -93,7 +94,7 @@ export function RelayManager({ stationId }: { stationId: string }) {
     <div className="card p-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h2 className="font-bold">Relay nodes</h2>
+          <h2 className="flex items-center gap-2 font-bold"><HeadingIcon icon="📡" />Relay nodes</h2>
           <p className="mt-1 text-sm text-muted">
             Mirror the stream on extra servers so listeners connect to the nearest one.
             {origin ? (

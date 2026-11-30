@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
 import { Alert, Field } from "@/components/ui";
+import { HeadingIcon } from "@/components/heading-icon";
 import { BackgroundPicker } from "@/components/background-picker";
 import type { BackgroundConfig } from "@/lib/backgrounds";
 // Which ports the panel answers on (src/lib/panel-ports.ts) — the choice the
@@ -55,13 +56,13 @@ function recognitionProviderName(provider: RecognitionProviderId | null | undefi
 /** The sections of the Server tab — one menu, one group of cards at a time. */
 type SettingsSection = "general" | "storage" | "ftp" | "appearance" | "metadata" | "engines";
 
-const SETTINGS_SECTIONS: { id: SettingsSection; label: string }[] = [
-  { id: "general", label: "General" },
-  { id: "storage", label: "Storage" },
-  { id: "ftp", label: "FTP" },
-  { id: "appearance", label: "Appearance" },
-  { id: "metadata", label: "Metadata" },
-  { id: "engines", label: "Engines" },
+const SETTINGS_SECTIONS: { id: SettingsSection; label: string; icon: string }[] = [
+  { id: "general", label: "General", icon: "🧭" },
+  { id: "storage", label: "Storage", icon: "💾" },
+  { id: "ftp", label: "FTP", icon: "📁" },
+  { id: "appearance", label: "Appearance", icon: "🎨" },
+  { id: "metadata", label: "Metadata", icon: "🏷️" },
+  { id: "engines", label: "Engines", icon: "⚙️" },
 ];
 
 export function ServerSettingsForm({ musicData }: { musicData?: ReactNode }) {
@@ -492,12 +493,13 @@ export function ServerSettingsForm({ musicData }: { musicData?: ReactNode }) {
               role="tab"
               aria-selected={active}
               onClick={() => setSection(one.id)}
-              className={`relative whitespace-nowrap rounded-lg px-3.5 py-2 text-sm font-semibold transition-colors ${
+              className={`relative inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3.5 py-2 text-sm font-semibold transition-colors ${
                 active
                   ? "bg-panel text-foreground after:absolute after:inset-x-3 after:bottom-0 after:h-0.5 after:rounded-full after:bg-ember"
                   : "text-muted hover:bg-panel/60 hover:text-foreground"
               }`}
             >
+              <HeadingIcon icon={one.icon} className="text-sm" />
               {one.label}
             </button>
           );
@@ -508,7 +510,10 @@ export function ServerSettingsForm({ musicData }: { musicData?: ReactNode }) {
       <div className="card p-6">
         <div className="flex items-center justify-between gap-3">
           <div>
-            <h2 className="font-bold">App background</h2>
+            <h2 className="flex items-center gap-2 font-bold">
+              <HeadingIcon icon="🖼️" />
+              App background
+            </h2>
             <p className="mt-1 text-sm text-muted">
               Changeable background behind the whole app — dashboard, admin, auth and the
               public pages. The landing pages can override it from Admin → Landing page.
@@ -541,7 +546,10 @@ export function ServerSettingsForm({ musicData }: { musicData?: ReactNode }) {
       <div className="card p-6">
         <div className="flex items-center justify-between gap-3">
           <div>
-            <h2 className="font-bold">Public IP</h2>
+            <h2 className="flex items-center gap-2 font-bold">
+              <HeadingIcon icon="🌐" />
+              Public IP
+            </h2>
             <p className="mt-1 text-sm text-muted">
               The address the panel advertises on its engine ports: status-page links and the FTP
               upload folder use it. Leave it empty to detect this server&apos;s own public interface;
@@ -574,7 +582,10 @@ export function ServerSettingsForm({ musicData }: { musicData?: ReactNode }) {
       </div>
 
       <div className="card p-6">
-        <h2 className="font-bold">Port allocation</h2>
+        <h2 className="flex items-center gap-2 font-bold">
+          <HeadingIcon icon="🔢" />
+          Port allocation
+        </h2>
         <p className="mt-1 text-sm text-muted">
           New stations get a free port from this range. Existing stations keep their port.
         </p>
@@ -612,7 +623,10 @@ export function ServerSettingsForm({ musicData }: { musicData?: ReactNode }) {
       <div id="panel-ports" className="card scroll-mt-20 p-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h2 className="font-bold">Panel ports</h2>
+            <h2 className="flex items-center gap-2 font-bold">
+              <HeadingIcon icon="🔌" />
+              Panel ports
+            </h2>
             <p className="mt-1 text-sm text-muted">
               Which ports this panel answers on. Some hosting providers block port 3000, where the
               installer puts the panel; adding port 80 makes http://your-server/ reach the panel with
@@ -725,7 +739,10 @@ export function ServerSettingsForm({ musicData }: { musicData?: ReactNode }) {
       <div className="card p-6">
         <div className="flex items-center justify-between gap-3">
           <div>
-            <h2 className="font-bold">Media library</h2>
+            <h2 className="flex items-center gap-2 font-bold">
+              <HeadingIcon icon="🎵" />
+              Media library
+            </h2>
             <p className="mt-1 text-sm text-muted">
               The disk budget for station uploads. Every upload — browser or FTP — is also checked
               against the free space left on the volume, and must be real audio for its extension.
@@ -776,7 +793,10 @@ export function ServerSettingsForm({ musicData }: { musicData?: ReactNode }) {
       <div className="card p-6">
         <div className="flex items-center justify-between gap-3">
           <div>
-            <h2 className="font-bold">FTP uploads</h2>
+            <h2 className="flex items-center gap-2 font-bold">
+              <HeadingIcon icon="📁" />
+              FTP uploads
+            </h2>
             <p className="mt-1 text-sm text-muted">
               Connect with FileZilla using your panel email &amp; password over explicit FTPS. Your
               stations appear as folders; drop music inside a station folder and AutoDJ will play it.
@@ -853,7 +873,10 @@ export function ServerSettingsForm({ musicData }: { musicData?: ReactNode }) {
       <div className="card p-6">
         <div className="flex items-center justify-between gap-3">
           <div>
-            <h2 className="font-bold">Theme</h2>
+            <h2 className="flex items-center gap-2 font-bold">
+              <HeadingIcon icon="🎨" />
+              Theme
+            </h2>
             <p className="mt-1 text-sm text-muted">
               Default palette for the whole panel — surfaces, accent ramp and corner radius.
               Everyone can override it for their own browser in the theme studio (bottom-right
@@ -954,7 +977,10 @@ export function ServerSettingsForm({ musicData }: { musicData?: ReactNode }) {
       <div className="card p-6">
         <div className="flex items-center justify-between gap-3">
           <div>
-            <h2 className="font-bold">Last.fm artist info</h2>
+            <h2 className="flex items-center gap-2 font-bold">
+              <HeadingIcon icon="🎧" />
+              Last.fm artist info
+            </h2>
             <p className="mt-1 text-sm text-muted">
               Each station&apos;s public page and dashboard show the artist, bio, album art and
               popular tracks for the song that is on air. Create a free API key at
@@ -1012,7 +1038,10 @@ export function ServerSettingsForm({ musicData }: { musicData?: ReactNode }) {
       <div className="card p-6">
         <div className="flex items-center justify-between gap-3">
           <div>
-            <h2 className="font-bold">Song recognition (SoundHound / Shazam / AudD)</h2>
+            <h2 className="flex items-center gap-2 font-bold">
+              <HeadingIcon icon="🔍" />
+              Song recognition (SoundHound / Shazam / AudD)
+            </h2>
             <p className="mt-1 text-sm text-muted">
               Adds an “Identify this track” button to every station page: the server samples a few
               seconds of the station&apos;s own stream and asks who is playing, which is what a
@@ -1192,7 +1221,10 @@ export function ServerSettingsForm({ musicData }: { musicData?: ReactNode }) {
 
       <div role="tabpanel" className={section === "engines" ? "space-y-6" : "hidden"}>
       <div className="card p-6">
-        <h2 className="font-bold">Environment</h2>
+        <h2 className="flex items-center gap-2 font-bold">
+          <HeadingIcon icon="🧪" />
+          Environment
+        </h2>
         <ul className="mt-3 space-y-2 text-sm">
           <li className="flex items-center justify-between">
             <span className="text-muted">Email (SMTP)</span>

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Alert, CopyButton, Field } from "@/components/ui";
+import { HeadingIcon } from "@/components/heading-icon";
 import {
   CERTIFICATE_AUTHORITIES,
   CHALLENGE_METHODS,
@@ -281,7 +282,7 @@ export function SslManager() {
       <div className="card p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="font-bold">Active certificate</h2>
+            <h2 className="flex items-center gap-2 font-bold"><HeadingIcon icon="🔒" />Active certificate</h2>
             <p className="mt-1 text-sm text-muted">
               Used by the Icecast-family HTTPS listener (Icecast 2 and RSAS on port + 10000,
               Icecast KH on the station port itself) and any reverse proxy pointing at{" "}
@@ -355,7 +356,7 @@ export function SslManager() {
       </div>
 
       <div className="card p-6">
-        <h2 className="font-bold">Applying the certificate</h2>
+        <h2 className="flex items-center gap-2 font-bold"><HeadingIcon icon="🔄" />Applying the certificate</h2>
         <p className="mt-1 text-sm text-muted">
           A certificate is only files until something reads it: nginx, Caddy and Apache keep the one they loaded at
           startup, and Icecast reads it when a station starts. The panel reloads the web server for you after every
@@ -461,7 +462,7 @@ export function SslManager() {
         <div className="card p-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 className="font-bold">Waiting for your DNS record</h2>
+              <h2 className="flex items-center gap-2 font-bold"><HeadingIcon icon="⏳" />Waiting for your DNS record</h2>
               <p className="mt-1 text-sm text-muted">
                 Started {new Date(pending.createdAt).toLocaleString()} for{" "}
                 {pending.identifiers.map(identifierLabel).join(", ")} ({authorityDef(pending.ca).label}, {pending.directory}). Create this record at your
@@ -593,7 +594,7 @@ export function SslManager() {
       ) : null}
 
       <div className="card p-6">
-        <h2 className="font-bold">Which authority issues it</h2>
+        <h2 className="flex items-center gap-2 font-bold"><HeadingIcon icon="🏛️" />Which authority issues it</h2>
         <p className="mt-1 text-sm text-muted">
           Three free certificate authorities speak ACME, and the panel talks to all of them from here — no certbot and
           no shell access. The choice is saved with the certificate and used for renewals too, so a renewal goes back
@@ -683,7 +684,7 @@ export function SslManager() {
       </div>
 
       <div className="card p-6">
-        <h2 className="font-bold">How {caLabel} verifies this server</h2>
+        <h2 className="flex items-center gap-2 font-bold"><HeadingIcon icon="🧭" />How {caLabel} verifies this server</h2>
         <p className="mt-1 text-sm text-muted">
           A certificate authority only issues for a name you can prove you control. Pick how this server proves it —
           the choice is saved with the certificate and used for renewals too.
@@ -739,7 +740,7 @@ export function SslManager() {
           void act(manual ? "start-manual" : "issue");
         }}
       >
-        <h2 className="font-bold">{cert ? "Re-issue certificate" : "Issue certificate"}</h2>
+        <h2 className="flex items-center gap-2 font-bold"><HeadingIcon icon="🔐" />{cert ? "Re-issue certificate" : "Issue certificate"}</h2>
         <p className="mt-1 text-sm text-muted">
           {manual
             ? "Two steps: the panel places the order and shows the TXT record, you create it, then you verify."

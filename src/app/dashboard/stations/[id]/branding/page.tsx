@@ -2,6 +2,7 @@ import Link from "next/link";
 import { headers } from "next/headers";
 import { requireStationOwner } from "@/lib/stations";
 import { BrandingForm } from "@/components/branding-form";
+import { HeadingIcon } from "@/components/heading-icon";
 
 export const dynamic = "force-dynamic";
 
@@ -23,7 +24,10 @@ export default async function StationBrandingPage({
     <div className="card p-6">
       <div className="flex items-end justify-between gap-3">
         <div>
-          <h2 className="font-bold">Landing page &amp; branding</h2>
+          <h2 className="flex items-center gap-2 font-bold">
+            <HeadingIcon icon="🎨" />
+            Landing page &amp; branding
+          </h2>
           <p className="mt-1 text-sm text-muted">
             Profile image, custom background, accent colors, public page theme, now playing and
             tune-in links on a public page for this station.

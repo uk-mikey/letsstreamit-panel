@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Alert, Field } from "@/components/ui";
+import { HeadingIcon } from "@/components/heading-icon";
 import { BackgroundPicker } from "@/components/background-picker";
 import type { LandingBlock, LandingContent } from "@/lib/landing";
 
@@ -151,7 +152,10 @@ export function LandingEditor({ maxEngines }: { maxEngines: number }) {
       {error ? <Alert>{error}</Alert> : null}        {ok ? <Alert kind="ok">Landing page saved — it&apos;s live on / right now.</Alert> : null}
 
       <div className="card p-6">
-        <h2 className="font-bold">Hero</h2>
+        <h2 className="flex items-center gap-2 font-bold">
+          <HeadingIcon icon="🚀" />
+          Hero
+        </h2>
         <p className="mt-1 text-sm text-muted">
           The headline area at the top of the public page.
         </p>
@@ -171,7 +175,10 @@ export function LandingEditor({ maxEngines }: { maxEngines: number }) {
       <div className="card p-6">
         <div className="flex items-center justify-between gap-3">
           <div>
-            <h2 className="font-bold">Background</h2>
+            <h2 className="flex items-center gap-2 font-bold">
+              <HeadingIcon icon="🖼️" />
+              Background
+            </h2>
             <p className="mt-1 text-sm text-muted">
               Changeable background for the public landing pages
               <code className="mx-1 rounded bg-raised px-1.5 py-0.5 text-xs">/</code> and
@@ -195,7 +202,10 @@ export function LandingEditor({ maxEngines }: { maxEngines: number }) {
       </div>
 
       <div className="card p-6">
-        <h2 className="font-bold">On-air preview</h2>
+        <h2 className="flex items-center gap-2 font-bold">
+          <HeadingIcon icon="📡" />
+          On-air preview
+        </h2>
         <p className="mt-1 text-sm text-muted">
           The heading and note above the on-air desk under the hero. Station name, status and
           listener numbers are read from your live stations, so the desk is hidden entirely
@@ -208,7 +218,10 @@ export function LandingEditor({ maxEngines }: { maxEngines: number }) {
       </div>
 
       <div className="card p-6">
-        <h2 className="font-bold">Engines</h2>
+        <h2 className="flex items-center gap-2 font-bold">
+          <HeadingIcon icon="⚙️" />
+          Engines
+        </h2>
         <div className="mt-4 grid gap-4">
           {field("enginesTitle", "Section title")}
           {field("enginesLead", "Section lead", { long: true })}
@@ -243,7 +256,10 @@ export function LandingEditor({ maxEngines }: { maxEngines: number }) {
       </div>
 
       <div className="card p-6">
-        <h2 className="font-bold">Features</h2>
+        <h2 className="flex items-center gap-2 font-bold">
+          <HeadingIcon icon="✨" />
+          Features
+        </h2>
         <div className="mt-4 grid gap-4">
           {field("featuresTitle", "Section title")}
           {field("featuresLead", "Section lead", { long: true })}
@@ -277,7 +293,10 @@ export function LandingEditor({ maxEngines }: { maxEngines: number }) {
       </div>
 
       <div className="card p-6">
-        <h2 className="font-bold">Closing CTA &amp; footer</h2>
+        <h2 className="flex items-center gap-2 font-bold">
+          <HeadingIcon icon="🏁" />
+          Closing CTA &amp; footer
+        </h2>
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
           {field("ctaTitle", "CTA title")}
           {field("ctaLead", "CTA lead", { long: true })}

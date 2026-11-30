@@ -1,0 +1,59 @@
+{
+  "tagline": "One signed JSON event stream for your own automation.",
+  "category": "Developer",
+  "icon": "🛰️",
+  "audience": "Integrators and automation builders",
+  "perStation": true,
+  "hooks": ["track", "stream", "contact"],
+  "what": "The store's other plugins each speak to a chat channel for one purpose. This one is the raw feed: every track, every stream start and stop, and every listener request, tip, signup or chat message, POSTed to a URL you own as one small JSON event with a stable shape. It is the piece to point at n8n, Zapier, a Discord bot, a home-made dashboard or your own API when what you want to build is not one of the store's answers. Save a secret and every request carries an HMAC-SHA256 signature over the exact body, so your endpoint can prove the panel sent it and not somebody who found the URL.",
+  "how": [
+    "Each event is one JSON body: plugin, version, event name, a timestamp, and the event's own fields at the top level — track names for a play, onAir for a stream change, kind and summary for a contact.",
+    "Tracks, stream changes and contacts are three separate switches, so an automation can take only the events it understands.",
+    "The request carries X-LetsStreamIt-Event and, when a secret is saved, X-LetsStreamIt-Signature: sha256=<hex> over the exact bytes of the body. Nothing else is signed and nothing is encrypted — use HTTPS.",
+    "A delivery failure is counted and logged; the next event tries again on its own. The panel never queues or retries a missed event, because a relay that silently replays old tracks is worse than one that drops them.",
+    "Test sends an event named test with sample fields, so you can prove the URL and the signature before your automation starts acting on real plays."
+  ],
+  "endpoints": [
+    { "method": "GET", "path": "status", "what": "Where events go, which kinds are on, and how many deliveries have succeeded or failed." },
+    { "method": "GET", "path": "test", "what": "POST one sample test event to the configured webhook." }
+  ],
+  "fields": [
+    {
+      "key": "webhookUrl",
+      "label": "Webhook URL",
+      "type": "url",
+      "required": true,
+      "placeholder": "https://example.com/hooks/letsstreamit",
+      "hint": "Any HTTPS endpoint that accepts a JSON POST. Every subscribed event is delivered to this one URL."
+    },
+    {
+      "key": "secret",
+      "label": "Signing secret",
+      "type": "text",
+      "default": "",
+      "placeholder": "leave empty to send unsigned",
+      "hint": "Optional. When set, each request carries X-LetsStreamIt-Signature: sha256=<hex>, an HMAC of the exact body. The value is never shown again after saving."
+    },
+    {
+      "key": "includeTracks",
+      "label": "Send track events",
+      "type": "boolean",
+      "default": true,
+      "hint": "A broadcast track, after it reaches the play history."
+    },
+    {
+      "key": "includeStreams",
+      "label": "Send stream events",
+      "type": "boolean",
+      "default": true,
+      "hint": "A station's engine starting or stopping — onAir says which."
+    },
+    {
+      "key": "includeContacts",
+      "label": "Send listener contacts",
+      "type": "boolean",
+      "default": true,
+      "hint": "Song requests, tips, signups and chat messages, after they are saved."
+    }
+  ]
+}

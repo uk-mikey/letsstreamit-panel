@@ -43,11 +43,64 @@ export function appName(): string {
   return (process.env.APP_NAME || "").trim() || "LetsStreamIt";
 }
 
-/** Absolute base URL, used by the `{{appUrl}}` placeholder and every link. */
-export function appUrl(): string {
-  if (process.env.APP_URL) return process.env.APP_URL.replace(/\/$/, "");
+/**
+ * Normalise a panel address. An empty value means "not set"; anything else
+ * must be an absolute http(s) URL. A trailing slash is dropped so callers can
+ * append `/auth/...` without producing a double slash.
+ */
+export function normalizeAppUrl(value: string): string {
+  const text = value.trim();
+  if (!text) return "";
+  if (/\s/.test(text)) {
+    throw new Error("The panel address cannot contain spaces.");
+  }
+  let parsed: URL;
+  try {
+    parsed = new URL(text);
+  } catch {
+    throw new Error("The panel address must be an absolute URL, such as https://radio.example.com.");
+  }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    throw new Error("The panel address must start with http:// or https://.");
+  }
+  if (parsed.username || parsed.password) {
+    throw new Error("The panel address cannot contain a username or password.");
+  }
+  if (parsed.search || parsed.hash) {
+    throw new Error("The panel address cannot contain a query string or fragment.");
+  }
+  return text.replace(/\/+$/, "");
+}
+
+/**
+ * The resolved base URL plus what the admin form needs to explain it: the saved
+ * value, and whether APP_URL is overriding it.
+ */
+export type AppUrlInfo = {
+  url: string;
+  saved: string;
+  fromEnv: boolean;
+};
+
+export async function appUrlInfo(): Promise<AppUrlInfo> {
+  const env = (process.env.APP_URL || "").trim().replace(/\/+$/, "");
+  let saved = "";
+  try {
+    saved = normalizeAppUrl((await getSettings(["app_url"])).app_url ?? "");
+  } catch {
+    // A database hiccup must not stop a mail send that could still use the
+    // environment or the local fallback.
+    saved = "";
+  }
+  if (env) return { url: env, saved, fromEnv: true };
+  if (saved) return { url: saved, saved, fromEnv: false };
   const port = process.env.PORT || "3000";
-  return `http://localhost:${port}`;
+  return { url: `http://localhost:${port}`, saved, fromEnv: false };
+}
+
+/** Absolute base URL, used by the `{{appUrl}}` placeholder and every link. */
+export async function appUrl(): Promise<string> {
+  return (await appUrlInfo()).url;
 }
 
 function defaultFrom(): string {
@@ -239,14 +292,14 @@ export async function resetEmailTemplate(id: EmailTemplateId): Promise<EmailTemp
  * recipient, with the sample values for everything only a real event can
  * supply (a live verification token, a station name).
  */
-export function previewVars(
+export async function previewVars(
   id: EmailTemplateId,
   over: { name?: string | null; email?: string | null } = {}
-): Record<string, string> {
+): Promise<Record<string, string>> {
   return {
     ...sampleVars(id),
     appName: appName(),
-    appUrl: appUrl(),
+    appUrl: await appUrl(),
     ...(over.name ? { name: over.name } : {}),
     ...(over.email ? { email: over.email } : {}),
   };
@@ -270,7 +323,7 @@ async function sendTemplated(
   // templateVars (not previewVars): every placeholder this template supports,
   // blanks for the ones this event has no value for. A sample value must never
   // reach a recipient — only the preview uses those.
-  const rendered = renderEmail(id, templates[id], templateVars(id, { appName: appName(), appUrl: appUrl(), ...vars }));
+  const rendered = renderEmail(id, templates[id], templateVars(id, { appName: appName(), appUrl: await appUrl(), ...vars }));
   return sendMail(to, rendered.subject, rendered.body);
 }
 
@@ -279,7 +332,7 @@ export async function sendVerificationEmail(
   token: string,
   name?: string | null
 ): Promise<MailResult> {
-  const link = `${appUrl()}/auth/verify?token=${encodeURIComponent(token)}`;
+  const link = `${await appUrl()}/auth/verify?token=${encodeURIComponent(token)}`;
   return sendTemplated("verify_email", to, {
     name,
     email: to,
@@ -293,7 +346,7 @@ export async function sendPasswordResetEmail(
   token: string,
   name?: string | null
 ): Promise<MailResult> {
-  const link = `${appUrl()}/auth/reset?token=${encodeURIComponent(token)}`;
+  const link = `${await appUrl()}/auth/reset?token=${encodeURIComponent(token)}`;
   return sendTemplated("password_reset", to, {
     name,
     email: to,
@@ -322,7 +375,7 @@ export async function sendTemplateTest(
   name?: string | null
 ): Promise<MailResult & { rendered: EmailTemplate }> {
   const templates = await emailTemplates();
-  const rendered = renderEmail(id, templates[id], previewVars(id, { name, email: to }));
+  const rendered = renderEmail(id, templates[id], await previewVars(id, { name, email: to }));
   const result = await sendMail(to, rendered.subject, rendered.body);
   return { ...result, rendered };
 }

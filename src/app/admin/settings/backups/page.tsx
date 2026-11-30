@@ -3,6 +3,7 @@ import { requireAdmin } from "@/lib/auth";
 import { createBackup, deleteBackup, listBackups } from "@/lib/backups";
 import { SettingsTabs } from "@/components/settings-tabs";
 import { BackupWizard } from "@/components/backup-wizard";
+import { HeadingIcon } from "@/components/heading-icon";
 
 export const dynamic = "force-dynamic";
 
@@ -30,7 +31,10 @@ export default async function AdminBackupsPage() {
   return (
     <div className="mx-auto max-w-3xl space-y-6">
       <div>
-        <h1 className="text-3xl font-bold tracking-tight">Server settings</h1>
+        <h1 className="flex items-center gap-2.5 text-3xl font-bold tracking-tight">
+          <span aria-hidden className="text-2xl leading-none">⚙️</span>
+          Server settings
+        </h1>
         <p className="mt-1 text-sm text-muted">
           Backups — a JSON export of every station, user, playlist and setting. Media files stay on
           disk and are referenced by path.
@@ -41,7 +45,7 @@ export default async function AdminBackupsPage() {
       <div className="card p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="font-bold">Legacy exports (download only)</h2>
+            <h2 className="flex items-center gap-2 font-bold"><HeadingIcon icon="🗄️" />Legacy exports (download only)</h2>
             <p className="mt-1 text-sm text-muted">
               Stored in the panel&apos;s <span className="code">backups/</span> data folder.
             </p>

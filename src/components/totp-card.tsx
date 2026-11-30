@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Alert, Field } from "@/components/ui";
+import { HeadingIcon } from "@/components/heading-icon";
 
 export type TotpState = {
   enabled: boolean;
@@ -89,7 +90,10 @@ export function TotpCard({ initial }: { initial: TotpState }) {
   return (
     <div className="card p-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="font-bold">Two-factor authentication</h2>
+        <h2 className="flex items-center gap-2 font-bold">
+          <HeadingIcon icon="🔐" />
+          Two-factor authentication
+        </h2>
         {status.enabled ? (
           <span className="badge badge-ok">On</span>
         ) : (

@@ -26,6 +26,14 @@ export const users = pgTable(
     role: text("role").notNull().default("user"), // 'user' | 'dj' | 'admin'
     suspended: boolean("suspended").notNull().default(false),
     emailVerified: boolean("email_verified").notNull().default(false),
+    /**
+     * Streaming server an administrator assigned to this account: the audio
+     * engine its new radio stations are built on. Empty means the account picks
+     * from every engine the server has, which is what every account did before
+     * this column existed — and existing stations keep the engine they were
+     * created on either way.
+     */
+    streamingEngine: text("streaming_engine").notNull().default(""),
     bio: text("bio").notNull().default(""),
     /**
      * Base URL this account's own code calls the panel's API on

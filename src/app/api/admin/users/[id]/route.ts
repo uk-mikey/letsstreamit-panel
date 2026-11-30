@@ -3,6 +3,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { isResponse, requireUserApi, validEmail } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { sessions, stations, users } from "@/lib/schema";
+import { isAudioEngine } from "@/lib/engines";
 import { deleteStationRuntime } from "@/lib/streams";
 import { ensureIngest, stopTestSignal } from "@/lib/video";
 
@@ -16,7 +17,14 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: strin
     // prevent self-lockout on role/suspend changes
   }
 
-  let body: { role?: string; suspended?: boolean; name?: string; email?: string; emailVerified?: boolean };
+  let body: {
+    role?: string;
+    suspended?: boolean;
+    name?: string;
+    email?: string;
+    emailVerified?: boolean;
+    streamingEngine?: string;
+  };
   try {
     body = await req.json();
   } catch {
@@ -64,6 +72,22 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: strin
       return Response.json({ error: "You cannot suspend yourself." }, { status: 400 });
     patch.suspended = body.suspended;
   }
+  // The streaming server this account's new radio stations are built on.
+  // Empty is a real answer — "let them choose" — and anything else is checked
+  // here because the value is forced onto a station later: a typo must not
+  // quietly become Icecast 2. Video stations keep their own ingest choice.
+  if (body.streamingEngine !== undefined) {
+    const engine = typeof body.streamingEngine === "string" ? body.streamingEngine.trim() : null;
+    if (engine === null || (engine !== "" && !isAudioEngine(engine)))
+      return Response.json(
+        {
+          error:
+            "Choose a streaming server from the list, or an empty value to let the account choose.",
+        },
+        { status: 400 }
+      );
+    patch.streamingEngine = engine;
+  }
   if (Object.keys(patch).length === 0)
     return Response.json({ error: "Nothing to update." }, { status: 400 });
 
@@ -78,6 +102,7 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: strin
       role: users.role,
       suspended: users.suspended,
       emailVerified: users.emailVerified,
+      streamingEngine: users.streamingEngine,
     });
 
     // suspending kills all sessions immediately

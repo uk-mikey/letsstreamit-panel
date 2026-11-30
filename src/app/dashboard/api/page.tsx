@@ -67,7 +67,10 @@ export default async function ApiConsolePage() {
   return (
     <div className="mx-auto max-w-4xl space-y-6">
       <div>
-        <h1 className="text-3xl font-bold tracking-tight">API console</h1>
+        <h1 className="flex items-center gap-2.5 text-3xl font-bold tracking-tight">
+          <span aria-hidden className="text-2xl leading-none">🔑</span>
+          API console
+        </h1>
         <p className="mt-1 text-sm text-muted">
           Call your stations&apos; data from your own site, bot or app: one URL, one key, and the
           calls it authorises. Signed in as {user.email}.

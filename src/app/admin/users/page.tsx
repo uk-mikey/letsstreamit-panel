@@ -8,8 +8,14 @@ export default async function AdminUsersPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-3xl font-bold tracking-tight">Users</h1>
-        <p className="mt-1 text-sm text-muted">Change roles, suspend accounts, inspect activity.</p>
+        <h1 className="flex items-center gap-2.5 text-3xl font-bold tracking-tight">
+          <span aria-hidden className="text-2xl leading-none">👥</span>
+          Users
+        </h1>
+        <p className="mt-1 text-sm text-muted">
+          Change roles, assign the streaming server an account&apos;s stations run on, suspend
+          accounts, inspect activity.
+        </p>
       </div>
       <AdminUsersTable />
     </div>

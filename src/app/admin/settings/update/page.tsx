@@ -14,7 +14,10 @@ export default async function AdminUpdateSettingsPage() {
   return (
     <div className="mx-auto max-w-3xl space-y-6">
       <div>
-        <h1 className="text-3xl font-bold tracking-tight">Server settings</h1>
+        <h1 className="flex items-center gap-2.5 text-3xl font-bold tracking-tight">
+          <span aria-hidden className="text-2xl leading-none">⚙️</span>
+          Server settings
+        </h1>
         <p className="mt-1 text-sm text-muted">
           The release this panel runs, and the one-click updater. Updating refreshes the
           source, rebuilds the panel and restarts it — stations and their streaming engines

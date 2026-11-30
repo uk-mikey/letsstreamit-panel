@@ -3,6 +3,7 @@ import { requireStation } from "@/lib/stations";
 import { db } from "@/lib/db";
 import { mediaFiles, playlistItems, playlists } from "@/lib/schema";
 import { PlaylistManager } from "@/components/playlist-manager";
+import { HeadingIcon } from "@/components/heading-icon";
 
 export const dynamic = "force-dynamic";
 
@@ -39,7 +40,10 @@ export default async function StationPlaylistsPage({
 
   return (
     <div className="card p-6">
-      <h2 className="font-bold">Playlists</h2>
+      <h2 className="flex items-center gap-2 font-bold">
+        <HeadingIcon icon="📝" />
+        Playlists
+      </h2>
       <p className="mt-1 text-sm text-muted">
         AutoDJ rotates through this station&apos;s media folder. Playlists organize tracks for
         your shows: give one a <strong>Play order</strong> (In order, Shuffle or Random) and its

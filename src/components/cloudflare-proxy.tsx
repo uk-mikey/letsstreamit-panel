@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Alert, Field } from "@/components/ui";
+import { HeadingIcon } from "@/components/heading-icon";
 import {
   SSL_MODES,
   isIpLiteral,
@@ -122,7 +123,7 @@ export function CloudflareProxyPanel() {
       <div className="card p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="font-bold">Cloudflare proxy</h2>
+            <h2 className="flex items-center gap-2 font-bold"><HeadingIcon icon="☁️" />Cloudflare proxy</h2>
             <p className="mt-1 text-sm text-muted">
               The orange cloud in front of this panel&apos;s own hostname — edge SSL, CDN and DDoS
               protection. Off, Cloudflare only answers DNS and traffic reaches this server directly.
@@ -255,7 +256,7 @@ export function CloudflareProxyPanel() {
       {/* The record has to exist before the orange cloud can be on it. */}
       {snap?.configured && state?.state === "no-record" && !isIpLiteral(snap.host) && !error ? (
         <div className="card p-6">
-          <h2 className="font-bold">Create the record</h2>
+          <h2 className="flex items-center gap-2 font-bold"><HeadingIcon icon="📝" />Create the record</h2>
           <p className="mt-1 text-sm text-muted">
             <code className="code">{snap.host}</code> has no record in{" "}
             <code className="code">{snap.zoneName}</code> yet. This creates an{" "}
@@ -287,7 +288,7 @@ export function CloudflareProxyPanel() {
 
       {snap?.configured && state?.state !== "no-zone" ? (
         <div className="card p-6">
-          <h2 className="font-bold">SSL/TLS mode</h2>
+          <h2 className="flex items-center gap-2 font-bold"><HeadingIcon icon="🔒" />SSL/TLS mode</h2>
           <p className="mt-1 text-sm text-muted">
             How Cloudflare talks to this panel. Anything other than <strong>Full</strong> or{" "}
             <strong>Full (strict)</strong> leaves the origin on plain HTTP, which this app&apos;s

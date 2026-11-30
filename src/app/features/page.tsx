@@ -107,7 +107,7 @@ const GROUPS: { id: string; title: string; lead: string; feats: Feat[] }[] = [
       },
       {
         title: "Theme engine",
-        body: "Eight built-in palettes — Ember Dark and Ember Light plus Midnight, Carbon, Forest, Sunset, Paper and High Contrast — any accent color, and a corner-radius scale. The ember ramp, gradient partner and on-air dot are derived from your accent and auto-corrected until they stay readable, each visitor keeps their own choice per browser, and a theme exports as plain CSS.",
+        body: "Eighteen built-in palettes — Ember Dark and Ember Light plus Midnight, Carbon, Forest, Sunset, Ocean, Grape, Terminal, Paper, Slate, Sand, Coffee, Neon, Rosewood, Sakura, Mint and High Contrast — any accent color, and a corner-radius scale. The ember ramp, gradient partner and on-air dot are derived from your accent and auto-corrected until they stay readable, each visitor keeps their own choice per browser, and a theme exports as plain CSS.",
       },
       {
         title: "Per-station themes",

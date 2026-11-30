@@ -1,6 +1,7 @@
 import { requireAdmin } from "@/lib/auth";
 import { AdminDebug } from "@/components/admin-debug";
 import { SettingsTabs } from "@/components/settings-tabs";
+import { HeadingIcon } from "@/components/heading-icon";
 import { listErrors, sentryConfigured } from "@/lib/errors";
 import { knockConfigured, recentNotifications } from "@/lib/notify";
 
@@ -22,7 +23,10 @@ export default async function AdminDebugSettingsPage() {
   return (
     <div className="mx-auto max-w-3xl space-y-6">
       <div>
-        <h1 className="text-3xl font-bold tracking-tight">Server settings</h1>
+        <h1 className="flex items-center gap-2.5 text-3xl font-bold tracking-tight">
+          <span aria-hidden className="text-2xl leading-none">⚙️</span>
+          Server settings
+        </h1>
         <p className="mt-1 text-sm text-muted">
           Runtime diagnostics, captured errors and recent notifications.
         </p>
@@ -32,7 +36,7 @@ export default async function AdminDebugSettingsPage() {
 
       <div className="card p-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="font-bold">Error log</h2>
+          <h2 className="flex items-center gap-2 font-bold"><HeadingIcon icon="🐞" />Error log</h2>
           <span className="text-xs text-muted">
             {sentryConfigured() ? "Forwarding to Sentry" : "Local only — add SENTRY_DSN to forward"}
           </span>
@@ -66,7 +70,7 @@ export default async function AdminDebugSettingsPage() {
 
       <div className="card p-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="font-bold">Notifications</h2>
+          <h2 className="flex items-center gap-2 font-bold"><HeadingIcon icon="🔔" />Notifications</h2>
           <span className="text-xs text-muted">
             {knockConfigured() ? "Delivering via Knock" : "Logged only — add KNOCK_API_KEY to deliver"}
           </span>

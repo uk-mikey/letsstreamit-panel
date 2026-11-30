@@ -65,7 +65,10 @@ export default async function MobileConsolePage() {
   return (
     <div className="mx-auto max-w-md space-y-4">
       <header>
-        <h1 className="text-2xl font-bold tracking-tight">Live console</h1>
+        <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight">
+          <span aria-hidden className="text-xl leading-none">🎙️</span>
+          Live console
+        </h1>
         <p className="mt-1 text-sm text-muted">
           Built for a phone: go live, stop, and see what is on air. Add this page to your home
           screen and it opens without browser chrome.

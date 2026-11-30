@@ -72,6 +72,9 @@ const INSTALL_DEFAULTS: Record<string, string> = {
   smtp_user: "",
   smtp_pass: "",
   email_from: "",
+  // Public address used for links that leave the panel (mail, digests, sponsor
+  // links). APP_URL in the environment wins; this is the editable fallback.
+  app_url: "",
   app_background: "",
   app_theme: "",
   panel_ports: PANEL_PORTS_DEFAULT,
@@ -120,6 +123,9 @@ const DEFAULTS: Record<string, string> = {
   smtp_user: "",
   smtp_pass: "",
   email_from: "",
+  // Public address used for links that leave the panel (mail, digests, sponsor
+  // links). APP_URL in the environment wins; this is the editable fallback.
+  app_url: "",
   app_background: "",
   app_theme: "",
   panel_ports: PANEL_PORTS_DEFAULT,

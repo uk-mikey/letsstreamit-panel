@@ -1,5 +1,6 @@
 import { requireStationOwner } from "@/lib/stations";
 import { StationSettingsForm, DeleteStationButton } from "@/components/station-settings";
+import { HeadingIcon } from "@/components/heading-icon";
 
 export const dynamic = "force-dynamic";
 
@@ -19,7 +20,10 @@ export default async function StationSettingsPage({
     <div className="card p-6">
       <div className="flex items-end justify-between gap-3">
         <div>
-          <h2 className="font-bold">Station settings</h2>
+          <h2 className="flex items-center gap-2 font-bold">
+            <HeadingIcon icon="⚙️" />
+            Station settings
+          </h2>
           <p className="mt-1 text-sm text-muted">Rename the station, review its engine limits, or delete it.</p>
         </div>
         <DeleteStationButton stationId={st.id} name={st.name} />

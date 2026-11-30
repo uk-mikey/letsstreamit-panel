@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Alert, Field } from "@/components/ui";
+import { HeadingIcon } from "@/components/heading-icon";
 import { sourceLabel, type KeySource } from "@/lib/turnstile-shared";
 
 type Status = {
@@ -118,7 +119,7 @@ export function TurnstileSettings() {
       <div className="card p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="font-bold">Cloudflare Turnstile</h2>
+            <h2 className="flex items-center gap-2 font-bold"><HeadingIcon icon="🛡️" />Cloudflare Turnstile</h2>
             <p className="mt-1 text-sm text-muted">
               The anti-bot check on the sign-in and sign-up forms. Off by default: with no keys
               there is no widget and no token required.
@@ -170,7 +171,7 @@ export function TurnstileSettings() {
           void act("save", { siteKey: siteKeyInput, secretKey: secretInput });
         }}
       >
-        <h2 className="font-bold">Keys</h2>
+        <h2 className="flex items-center gap-2 font-bold"><HeadingIcon icon="🔑" />Keys</h2>
         <p className="mt-1 text-sm text-muted">
           From the Cloudflare dashboard → Turnstile → your widget. The site key is public; the
           secret key is only ever sent to Cloudflare from this server.
@@ -258,7 +259,7 @@ export function TurnstileSettings() {
       </form>
 
       <div className="card p-6">
-        <h2 className="font-bold">Notes</h2>
+        <h2 className="flex items-center gap-2 font-bold"><HeadingIcon icon="📝" />Notes</h2>
         <ul className="mt-3 space-y-2 text-sm text-muted">
           <li>
             The widget appears on <strong>sign-in</strong> and <strong>sign-up</strong> only, before

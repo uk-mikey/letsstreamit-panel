@@ -19,7 +19,10 @@ export default async function AdminIntegrationsPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold">Integrations</h1>
+        <h1 className="flex items-center gap-2 text-2xl font-bold">
+          <span aria-hidden className="text-xl leading-none">🔌</span>
+          Integrations
+        </h1>
         <p className="mt-1 max-w-3xl text-sm text-muted">
           Every optional third-party service the panel can use, with the fields that turn each one on. None of them is
           required: an integration switches on when its credentials are saved here, and the panel keeps its built-in

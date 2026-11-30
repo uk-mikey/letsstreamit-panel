@@ -8,6 +8,7 @@ import { StationThemeBadge, StatusBadge } from "@/components/ui";
 import { StationActions, CreateStationForm } from "@/components/station-controls";
 import { ImportStationForm } from "@/components/station-transfer";
 import { MigrationImportForm } from "@/components/migration-import";
+import { HeadingIcon } from "@/components/heading-icon";
 import { tuneInRelative } from "@/lib/tune-in";
 import { engineStatuses, isIcecast } from "@/lib/streams";
 import { videoEngineStatuses } from "@/lib/video";
@@ -39,7 +40,10 @@ export default async function DashboardPage() {
     <div className="space-y-8">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight">Your stations</h1>
+          <h1 className="flex items-center gap-2.5 text-3xl font-bold tracking-tight">
+            <span aria-hidden className="text-2xl leading-none">📻</span>
+            Your stations
+          </h1>
           <p className="mt-1 text-sm text-muted">
             Welcome back, {user.name || user.email}. Spin up a stream or manage the ones you have.
           </p>
@@ -55,7 +59,10 @@ export default async function DashboardPage() {
         <div className="grid gap-4 lg:grid-cols-2">
           <div className="card p-10 text-center">
             <div className="mx-auto h-14 w-14 rounded-2xl bg-gradient-to-br from-ember to-flame" />
-            <h2 className="mt-4 text-xl font-bold">Create your first station</h2>
+            <h2 className="mt-4 flex items-center justify-center gap-2 text-xl font-bold">
+              <HeadingIcon icon="🚀" className="text-xl" />
+              Create your first station
+            </h2>
             <p className="mx-auto mt-2 max-w-md text-sm text-muted">
               Pick a radio engine (Icecast 2, Icecast KH, RSAS or a Shoutcast DNAS) or a live-video
               station, and we&apos;ll allocate a port, mount point and source password automatically.
@@ -65,6 +72,7 @@ export default async function DashboardPage() {
                 canEditLimits={canEditLimits}
                 engineStatus={engineStatus}
                 videoEngineStatuses={videoStatuses}
+                assignedEngine={canEditLimits ? undefined : user.streamingEngine}
               />
             </div>
           </div>
@@ -76,12 +84,16 @@ export default async function DashboardPage() {
       ) : (
         <div className="grid gap-4 lg:grid-cols-2">
           <div className="card p-6">
-            <h2 className="font-bold">New station</h2>
+            <h2 className="flex items-center gap-2 font-bold">
+              <HeadingIcon icon="➕" />
+              New station
+            </h2>
             <p className="mb-4 mt-1 text-sm text-muted">Ports are auto-allocated from the admin range.</p>
             <CreateStationForm
               canEditLimits={canEditLimits}
               engineStatus={engineStatus}
               videoEngineStatuses={videoStatuses}
+              assignedEngine={canEditLimits ? undefined : user.streamingEngine}
             />
           </div>
 

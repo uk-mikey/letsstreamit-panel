@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Alert } from "@/components/ui";
+import { HeadingIcon } from "@/components/heading-icon";
 
 type Report = {
   dryRun: boolean;
@@ -44,7 +45,10 @@ export function LibraryImport({ stationId }: { stationId: string }) {
 
   return (
     <div className="card p-6">
-      <h2 className="font-bold">Import a library</h2>
+      <h2 className="flex items-center gap-2 font-bold">
+        <HeadingIcon icon="📥" />
+        Import a library
+      </h2>
       <p className="mt-1 text-sm text-muted">
         Paste an M3U, or one path per line. Paths may be relative to this station&rsquo;s media folder
         or absolute inside it. Nothing outside that folder is accepted, and tracks already in the

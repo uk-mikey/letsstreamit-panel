@@ -97,7 +97,10 @@ export function AdminHype({ initial }: { initial: AdminHypeData }) {
     <div className="space-y-4 scroll-mt-20" id="hype">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 className="text-xl font-bold tracking-tight">Listener hype</h2>
+          <h2 className="flex items-center gap-2 text-xl font-bold tracking-tight">
+            <span aria-hidden className="text-lg leading-none">🔥</span>
+            Listener hype
+          </h2>
           <p className="mt-1 text-sm text-muted">
             What listeners marked on air, per station. One hype per listener per track.
           </p>
@@ -128,23 +131,34 @@ export function AdminHype({ initial }: { initial: AdminHypeData }) {
       ) : null}
 
       <div className="grid gap-4 sm:grid-cols-3">
-        <div className="card p-5">
-          <div className="text-xs font-semibold uppercase tracking-wide text-muted">Hypes cast</div>
-          <div className="mt-2 text-2xl font-bold tabular-nums">{totals.hypes}</div>
-        </div>
-        <div className="card p-5">
-          <div className="text-xs font-semibold uppercase tracking-wide text-muted">Listeners</div>
-          <div className="mt-2 text-2xl font-bold tabular-nums">{totals.listeners}</div>
-        </div>
-        <div className="card p-5">
-          <div className="text-xs font-semibold uppercase tracking-wide text-muted">Stations reached</div>
-          <div className="mt-2 text-2xl font-bold tabular-nums">{totals.stations}</div>
-        </div>
+        {[
+          { icon: "🔥", label: "Hypes cast", value: totals.hypes },
+          { icon: "🎧", label: "Listeners", value: totals.listeners },
+          { icon: "📡", label: "Stations reached", value: totals.stations },
+        ].map((tile) => (
+          <div key={tile.label} className="card p-5">
+            <div className="flex items-center gap-2">
+              <span
+                aria-hidden
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-edge bg-raised text-sm leading-none"
+              >
+                {tile.icon}
+              </span>
+              <div className="text-xs font-semibold uppercase tracking-wide text-muted">
+                {tile.label}
+              </div>
+            </div>
+            <div className="mt-1.5 text-2xl font-bold tabular-nums">{tile.value}</div>
+          </div>
+        ))}
       </div>
 
       <div className="grid gap-4 lg:grid-cols-[2fr_1fr]">
         <div className="card p-6">
-          <h3 className="font-bold">Most hyped tracks</h3>
+          <h3 className="flex items-center gap-2 font-bold">
+            <span aria-hidden className="text-base leading-none">🏆</span>
+            Most hyped tracks
+          </h3>
           <div className="mt-4 overflow-x-auto">
             <table className="data w-full">
               <thead>
@@ -209,7 +223,10 @@ export function AdminHype({ initial }: { initial: AdminHypeData }) {
         </div>
 
         <div className="card p-6">
-          <h3 className="font-bold">Most engaged stations</h3>
+          <h3 className="flex items-center gap-2 font-bold">
+            <span aria-hidden className="text-base leading-none">📊</span>
+            Most engaged stations
+          </h3>
           <ol className="mt-3 space-y-2">
             {stations.map((row) => (
               <li

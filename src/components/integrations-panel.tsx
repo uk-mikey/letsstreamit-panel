@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Alert } from "@/components/ui";
+import { HeadingIcon } from "@/components/heading-icon";
 import { ProvisioningSettings } from "@/components/provisioning-settings";
 
 type IntegrationRow = {
@@ -251,10 +252,11 @@ export function IntegrationsPanel() {
 
   return (
     <div className="space-y-6">
-      <div className="card p-5">
+      <div className="card min-w-0 p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="font-bold">
+            <h2 className="flex items-center gap-2 font-bold">
+              <HeadingIcon icon="🧩" />
               {live} of {data.integrations.length} integrations live
             </h2>
             <p className="mt-1 text-sm text-muted">
@@ -278,7 +280,7 @@ export function IntegrationsPanel() {
         </div>
         <p className="mt-3 text-xs text-muted">
           Credentials are stored <strong>on this server</strong>, in{" "}
-          <code className="code">{data.store.file}</code> — written here, read by every panel process on demand,
+          <code className="code break-all">{data.store.file}</code> — written here, read by every panel process on demand,
           never sent to the browser and never held by a hosting dashboard. A variable already present in the
           server&apos;s own environment (systemd, Docker, a secret manager) always wins over the saved value, and every
           field below says which of the two is in force.
@@ -298,7 +300,7 @@ export function IntegrationsPanel() {
           // live answer decides rather than the environment-only fallback.
           const live = i.id === "recognition" ? data.recognition.configured : i.configured;
           return (
-            <div key={i.id} className="card flex flex-col gap-3 p-5">
+            <div key={i.id} className="card flex min-w-0 flex-col gap-3 p-5">
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
@@ -440,8 +442,8 @@ export function IntegrationsPanel() {
 
       {/* --------------------------------------------------------- live detail */}
       <div className="grid gap-4 lg:grid-cols-2">
-        <div className="card p-5">
-          <h2 className="font-bold">Control-plane database</h2>
+        <div className="card min-w-0 p-5">
+          <h2 className="flex items-center gap-2 font-bold"><HeadingIcon icon="🗄️" />Control-plane database</h2>
           <p className="mt-2 text-sm text-muted">
             Host <code className="code">{data.database.host}</code> · database{" "}
             <code className="code">{data.database.database}</code>
@@ -454,8 +456,8 @@ export function IntegrationsPanel() {
           </p>
         </div>
 
-        <div className="card p-5">
-          <h2 className="font-bold">Scheduler heartbeat</h2>
+        <div className="card min-w-0 p-5">
+          <h2 className="flex items-center gap-2 font-bold"><HeadingIcon icon="💓" />Scheduler heartbeat</h2>
           <p className="mt-2 text-sm text-muted">
             Last tick {ago(data.heartbeat.lastPingAgoMs)} · {data.heartbeat.ticks} ticks · {data.heartbeat.pings} pings
             {data.heartbeat.configured ? ` · monitor “${data.heartbeat.monitor}”` : " · not configured"}
@@ -473,8 +475,8 @@ export function IntegrationsPanel() {
           ) : null}
         </div>
 
-        <div className="card p-5">
-          <h2 className="font-bold">Search index</h2>
+        <div className="card min-w-0 p-5">
+          <h2 className="flex items-center gap-2 font-bold"><HeadingIcon icon="🔍" />Search index</h2>
           <p className="mt-2 text-sm text-muted">
             {data.search.configured
               ? data.search.health.ok
@@ -491,8 +493,8 @@ export function IntegrationsPanel() {
           ) : null}
         </div>
 
-        <div className="card p-5">
-          <h2 className="font-bold">Song recognition</h2>
+        <div className="card min-w-0 p-5">
+          <h2 className="flex items-center gap-2 font-bold"><HeadingIcon icon="🎧" />Song recognition</h2>
           <p className="mt-2 text-sm text-muted">
             {data.recognition.configured
               ? `Live via ${recognitionName(data.recognition.provider)} — every station page can identify the on-air track from the audio itself, cached for a minute per station.`
@@ -510,8 +512,8 @@ export function IntegrationsPanel() {
           ) : null}
         </div>
 
-        <div className="card p-5">
-          <h2 className="font-bold">Uptime monitors</h2>
+        <div className="card min-w-0 p-5">
+          <h2 className="flex items-center gap-2 font-bold"><HeadingIcon icon="📈" />Uptime monitors</h2>
           {!data.uptime.configured ? (
             <p className="mt-2 text-sm text-muted">Not configured.</p>
           ) : data.uptime.error ? (
@@ -540,8 +542,8 @@ export function IntegrationsPanel() {
           )}
         </div>
 
-        <div className="card p-5">
-          <h2 className="font-bold">Newsletter &amp; merch</h2>
+        <div className="card min-w-0 p-5">
+          <h2 className="flex items-center gap-2 font-bold"><HeadingIcon icon="✉️" />Newsletter &amp; merch</h2>
           <p className="mt-2 text-sm text-muted">
             Newsletter: {data.newsletter.provider ?? "not configured"} · {data.newsletter.subscribers} subscriber
             {data.newsletter.subscribers === 1 ? "" : "s"}
@@ -556,8 +558,8 @@ export function IntegrationsPanel() {
           </p>
         </div>
 
-        <div className="card p-5">
-          <h2 className="font-bold">Archive &amp; abuse protection</h2>
+        <div className="card min-w-0 p-5">
+          <h2 className="flex items-center gap-2 font-bold"><HeadingIcon icon="🛡️" />Archive &amp; abuse protection</h2>
           <p className="mt-2 text-sm text-muted">
             Offsite archive: {data.archive.summary.uploaded} uploaded · {data.archive.summary.pending} pending ·{" "}
             {data.archive.summary.failed} failed
@@ -591,7 +593,7 @@ export function IntegrationsPanel() {
       {/* ------------------------------------------------------- billing panels */}
       <div className="space-y-4" id="billing">
         <div>
-          <h2 className="text-xl font-bold tracking-tight">Billing panels</h2>
+          <h2 className="flex items-center gap-2 text-xl font-bold tracking-tight"><HeadingIcon icon="💳" className="text-xl" />Billing panels</h2>
           <p className="mt-1 max-w-3xl text-sm text-muted">
             Sell hosting through WHMCS, Blesta, HostBill, ClientExec, FOSSBilling or Upmind. Download the module for
             the platform you sell from, upload it into that platform, and point it at this panel with the key below —

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Alert } from "@/components/ui";
+import { HeadingIcon } from "@/components/heading-icon";
 
 type Spot = {
   id: string;
@@ -123,7 +124,7 @@ export function SpotCampaigns({ stationId }: { stationId: string }) {
 
   return (
     <div className="card p-6">
-      <h2 className="font-bold">Sponsorship campaigns</h2>
+      <h2 className="flex items-center gap-2 font-bold"><HeadingIcon icon="📣" />Sponsorship campaigns</h2>
       <p className="mt-1 text-sm text-muted">
         A spot airs on its own interval. A campaign adds the terms a sponsor buys: a flight window, a
         daypart, and a cap per day or week. Caps count the same proof-of-play rows shown here. New
@@ -135,7 +136,7 @@ export function SpotCampaigns({ stationId }: { stationId: string }) {
         <p className="mt-3 text-sm text-muted">No spots configured yet — add one on the Rotation tab first.</p>
       ) : (
         <>
-          <h3 className="mt-5 text-sm font-semibold uppercase tracking-wide text-muted">Spots and plays</h3>
+          <h3 className="mt-5 flex items-center gap-2 text-sm font-semibold uppercase tracking-wide text-muted"><HeadingIcon icon="▶️" className="text-sm" />Spots and plays</h3>
           <div className="mt-2 overflow-x-auto">
             <table className="data w-full">
               <thead>
@@ -172,7 +173,7 @@ export function SpotCampaigns({ stationId }: { stationId: string }) {
             </p>
           ) : null}
 
-          <h3 className="mt-6 text-sm font-semibold uppercase tracking-wide text-muted">Campaigns</h3>
+          <h3 className="mt-6 flex items-center gap-2 text-sm font-semibold uppercase tracking-wide text-muted"><HeadingIcon icon="📊" className="text-sm" />Campaigns</h3>
           {board.campaigns.length === 0 ? (
             <p className="mt-2 text-sm text-muted">None yet — spots without a campaign keep airing on their interval.</p>
           ) : (

@@ -47,16 +47,6 @@
 #                               source URL and version are used, so a self-hosted
 #                               feed needs no SOURCE_URL. Every panel serves its
 #                               own at /hosted.manifest.json (or /api/version).
-#   INSTALL_REPORT=0            opt out of the install counter. After a successful
-#                               install or update the script posts this server's
-#                               domain, panel version and public IP to the hosted
-#                               install ledger at
-#                               https://trustworthy-chameleon-50.convex.site/install/report,
-#                               which feeds Admin → Overview on letsstreamit.com.
-#                               No station, user, listener or media data is sent.
-#                               The run prints a short server code for support.
-#   INSTALL_REPORT_URL=https://…  override the report endpoint (testing, or a
-#                               different central ledger).
 #   PANEL_PORT=3000             port the panel listens on internally
 #   PANEL_PORTS=3000            which ports the panel answers on, decided up
 #                               front. Beside the internal PANEL_PORT the panel
@@ -193,7 +183,7 @@ set -eu
 APP_DIR_EXPLICIT="${APP_DIR:-}"
 APP_DIR="${APP_DIR:-$PWD}"
 SOURCE_URL="${SOURCE_URL:-}"
-DEFAULT_SOURCE_URL="https://github.com/uk-mikey/letsstreamit-panel/releases/download/v1.1.5/letsstreamit-full-backup-2026-11-29.tar.gz"
+DEFAULT_SOURCE_URL="https://github.com/uk-mikey/letsstreamit-panel/releases/download/v1.1.6/letsstreamit-full-backup-2026-11-30.tar.gz"
 # What a backup mirror may serve. "installed" (default) accepts an archive older
 # than SCRIPT_RELEASE — one warning, then the install continues — as long as it
 # is not older than the panel already on this host. "release" refuses anything
@@ -204,7 +194,7 @@ MIRROR_FLOOR="${MIRROR_FLOOR:-installed}"
 # their own — an address they typed is theirs to fix, not ours to route around.
 #
 # Each line is a full URL; add a mirror by adding a line. All three carry the
-# 1.1.5 source this installer ships, so they satisfy the release floor and
+# 1.1.6 source this installer ships, so they satisfy the release floor and
 # install with no warning. Order is by how likely a download is to succeed: the
 # panel's own /source is the canonical copy, Google Drive answers anonymously but
 # can hit quota, OneDrive is last because its share links are the flakiest for
@@ -217,8 +207,8 @@ MIRROR_FLOOR="${MIRROR_FLOOR:-installed}"
 # with HTTP 403, so that entry only helps someone downloading the tarball by hand.
 BACKUP_SOURCE_URLS="
 https://onair.letsstreamit.com/source
-https://drive.usercontent.google.com/download?id=1aSQWBQB7nJkcGdEhHUKquyyesDjwORZo&export=download&confirm=t
-https://1drv.ms/u/c/a465a359eb6dceb4/IQAlOB0rn-7YRIjQwE8nnFwMAS7Z-5xjDo5MVDNteANl05A
+https://drive.usercontent.google.com/download?id=1xrA98rP67SzkgwD0aVkNRyDChxDY4CJJ&export=download&confirm=t
+https://1drv.ms/u/c/a465a359eb6dceb4/IQBZlzkAVMpyTZMrkfXGeLznAS4kko9vZNHQTHeB6PmyOTE
 "
 # The install commands this script prints: primary first, backup after it.
 INSTALL_URL="https://onair.letsstreamit.com/install.sh"
@@ -232,7 +222,7 @@ BACKUP_INSTALL_URL="https://raw.githubusercontent.com/uk-mikey/letsstreamit-inst
 # MIRROR_FLOOR=installed (the default) — it says so and proceeds — and the
 # installed-version comparison still runs, so nothing is ever downgraded. Bump
 # with each release; scripts/verify-installer.ts pins this to package.json.
-SCRIPT_RELEASE="1.1.5"
+SCRIPT_RELEASE="1.1.6"
 # The exact bytes of the archive that release publishes: what every host in
 # BACKUP_SOURCE_URLS serves, and what the primary host is expected to serve.
 # check_archive_sha refuses anything else, so a truncated download, a provider's
@@ -240,7 +230,7 @@ SCRIPT_RELEASE="1.1.5"
 # version string is never unpacked over a panel — the version guard cannot see
 # any of those. Bump with each release, next to the archive's filename.
 if [ -n "${SOURCE_SHA256:-}" ]; then SOURCE_SHA256_GIVEN=1; else SOURCE_SHA256_GIVEN=0; fi
-SOURCE_SHA256="${SOURCE_SHA256:-b1cf3ef72162914a86c87742343137cdd132a511333be664948cab1a1d4222c5}"
+SOURCE_SHA256="${SOURCE_SHA256:-bc1fca9c7ece27007cd2911dadc0ab380a32f25208c355c3355027e3df3513ff}"
 # A hosted manifest (src/lib/hosted-manifest.ts) can supply the source URL and the
 # version being installed; an explicit SOURCE_URL always wins over it.
 MANIFEST_URL="${MANIFEST_URL:-}"
@@ -252,10 +242,6 @@ MANIFEST_UPDATE=""
 # The sha256 a release document pins its source tarball with, or "" for a bare
 # {version} feed that carries none.
 MANIFEST_SHA256=""
-# The install counter: one report per install/update, deduplicated by the id in
-# <APP_DIR>/.install-id. On by default; INSTALL_REPORT=0 is the opt-out.
-INSTALL_REPORT="${INSTALL_REPORT:-1}"
-INSTALL_REPORT_URL="${INSTALL_REPORT_URL:-https://trustworthy-chameleon-50.convex.site/install/report}"
 DRY_RUN="${DRY_RUN:-0}"
 UNINSTALL="${UNINSTALL:-no}"
 SKIP_BUILD="${SKIP_BUILD:-0}"
@@ -386,95 +372,6 @@ json_nested() {
     sed -n "s/.*\"$2\"[[:space:]]*:[[:space:]]*{\([^}]*\)}.*/\1/p" |
     sed -n "s/.*\"$3\"[[:space:]]*:[[:space:]]*\"\([^\"]*\)\".*/\1/p" |
     head -n 1
-}
-
-# ---------------------------------------------------------------------------
-# Install counter
-#
-# Every install gets one random 32-hex id, persisted in <APP_DIR>/.install-id.
-# `update` reuses it, so the central Admin → Overview counts machines, not curl
-# runs. The report is best-effort and never affects the exit status: an
-# unreachable ledger must not make a healthy install look failed. The ledger
-# caps how many new rows it accepts; the server address is display data only.
-# ---------------------------------------------------------------------------
-install_id() {
-  ID_FILE="$APP_DIR/.install-id"
-  ID=""
-  if [ -s "$ID_FILE" ]; then
-    ID="$(tr -d '[:space:]' < "$ID_FILE" 2>/dev/null || true)"
-  fi
-  case "$ID" in
-    *[!0-9a-f]*) ID="" ;;
-  esac
-  [ "${#ID}" -eq 32 ] || ID=""
-  if [ -z "$ID" ] && command -v openssl >/dev/null 2>&1; then
-    ID="$(openssl rand -hex 16 2>/dev/null || true)"
-  fi
-  if [ -z "$ID" ] && [ -r /dev/urandom ]; then
-    ID="$(od -An -N16 -tx1 /dev/urandom 2>/dev/null | tr -d '[:space:]' || true)"
-  fi
-  case "$ID" in
-    *[!0-9a-f]*) return 1 ;;
-  esac
-  [ "${#ID}" -eq 32 ] || return 1
-  if [ ! -s "$ID_FILE" ] || [ "$(cat "$ID_FILE" 2>/dev/null || true)" != "$ID" ]; then
-    TMP_ID="$(mktemp 2>/dev/null)" || return 1
-    printf '%s\n' "$ID" > "$TMP_ID" || { rm -f "$TMP_ID"; return 1; }
-    if [ -n "$SUDO" ]; then
-      $SUDO mv "$TMP_ID" "$ID_FILE" 2>/dev/null || { rm -f "$TMP_ID"; return 1; }
-    else
-      mv "$TMP_ID" "$ID_FILE" 2>/dev/null || { rm -f "$TMP_ID"; return 1; }
-    fi
-  fi
-  printf '%s' "$ID"
-}
-
-server_code() {
-  printf 'LSS-%s' "$(printf '%s' "$1" | cut -c1-8 | tr 'a-f' 'A-F')"
-}
-
-report_install() {
-  [ "${INSTALL_REPORT:-1}" = "0" ] && return 0
-  [ "$DRY_RUN" = "1" ] && return 0
-
-  ID="$(install_id)" || {
-    info "Install tracking: skipped (could not save a server id in $APP_DIR)"
-    return 0
-  }
-  CODE="$(server_code "$ID")"
-  VERSION=""
-  if [ -f "$APP_DIR/package.json" ]; then
-    VERSION="$(json_string "$APP_DIR/package.json" version)"
-  fi
-  # The ledger validates again. Stripping now keeps the JSON well-formed even
-  # if DOMAIN was set to a URL with a path. The public lookup is deliberate:
-  # SERVER_IP is the panel's own address and is usually a private LAN address,
-  # which the ledger drops rather than showing to an admin.
-  REPORT_DOMAIN="$(printf '%s' "${DOMAIN:-}" | sed 's/[^A-Za-z0-9.-]//g' | cut -c1-253)"
-  REPORT_LABEL="$REPORT_DOMAIN"
-  if [ -z "$REPORT_LABEL" ] && command -v hostname >/dev/null 2>&1; then
-    REPORT_LABEL="$(hostname 2>/dev/null | sed 's/[^A-Za-z0-9.-]//g' | cut -c1-253)"
-  fi
-  REPORT_IP=""
-  if command -v curl >/dev/null 2>&1; then
-    REPORT_IP="$(curl -fsS --max-time 5 https://api.ipify.org 2>/dev/null || true)"
-  fi
-  REPORT_IP="$(printf '%s' "$REPORT_IP" | sed 's/[^0-9A-Fa-f:.]//g' | cut -c1-64)"
-  case "$REPORT_IP" in
-    *.*|*:*) ;;
-    *) REPORT_IP="" ;;
-  esac
-  if [ -z "$REPORT_IP" ] && [ "${SERVER_IP:-}" != "<server>" ]; then
-    REPORT_IP="$(printf '%s' "${SERVER_IP:-}" | sed 's/[^0-9A-Fa-f:.]//g' | cut -c1-64)"
-  fi
-  BODY="$(printf '{"fingerprint":"%s","label":"%s","version":"%s","ip":"%s"}' "$ID" "$REPORT_LABEL" "$VERSION" "$REPORT_IP")"
-
-  if curl -fsS --max-time 8 -X POST -H 'Content-Type: application/json' \
-      --data-binary "$BODY" "$INSTALL_REPORT_URL" </dev/null >/dev/null 2>&1; then
-    info "Server code : $CODE (install tracking; INSTALL_REPORT=0 opts out)"
-  else
-    info "Install tracking: skipped (could not reach $INSTALL_REPORT_URL)"
-  fi
 }
 
 read_manifest() {
@@ -2757,7 +2654,6 @@ if [ "$MODE" = "update" ]; then
   wait_for_panel
 
   report_version
-  report_install update
   UPDATE_LINE="${MANIFEST_UPDATE:-curl -fsSL $INSTALL_URL | sudo sh -s -- update}"
   say "Update complete"
   info "Panel: $(public_scheme)://$(public_host)$(public_port_suffix)/setup"
@@ -3275,7 +3171,6 @@ fi
 # pointing another machine at it makes that machine update from here.
 info "Manifest   : ${MANIFEST_URL:-$PUBLIC_URL/hosted.manifest.json}"
 report_version
-report_install install
 case "$PROXY_MODE" in
   nginx) info "Proxy      : nginx on :80 → 127.0.0.1:$PANEL_PORT" ;;
   caddy) info "Proxy      : Caddy on :80/:443 (auto TLS) → 127.0.0.1:$PANEL_PORT" ;;

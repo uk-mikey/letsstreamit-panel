@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Alert } from "@/components/ui";
+import { HeadingIcon } from "@/components/heading-icon";
 
 type Voice = { id: string; name: string };
 
@@ -67,7 +68,10 @@ export function LinerStudio({ stationId }: { stationId: string }) {
 
   return (
     <div className="card p-6">
-      <h2 className="font-bold">AI liner studio</h2>
+      <h2 className="flex items-center gap-2 font-bold">
+        <HeadingIcon icon="🎙️" />
+        AI liner studio
+      </h2>
       <p className="mt-1 text-sm text-muted">
         Write a line and we&apos;ll synthesize it as an MP3, file it in your media library and add
         it to the voice-track rotation — no microphone needed.

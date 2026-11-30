@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Alert, CopyButton, Field } from "@/components/ui";
+import { HeadingIcon } from "@/components/heading-icon";
 import {
   WEBHOOK_EVENTS,
   type DeliveryView,
@@ -157,7 +158,7 @@ export function WebhookManager({
   return (
     <div className="space-y-5">
       <div>
-        <h2 className="font-bold">Outbound webhooks</h2>
+        <h2 className="flex items-center gap-2 font-bold"><HeadingIcon icon="🪝" />Outbound webhooks</h2>
         <p className="mt-1 text-sm text-muted">
           POST station events to Discord, Telegram, Slack-compatible endpoints or any URL. Discord
           and Telegram get their own message shape; everything else receives the full JSON event.
@@ -320,7 +321,7 @@ export function WebhookManager({
 
       <div>
         <div className="flex items-center justify-between gap-3">
-          <h3 className="text-sm font-bold">Delivery log</h3>
+          <h3 className="flex items-center gap-2 text-sm font-bold"><HeadingIcon icon="📜" className="text-sm" />Delivery log</h3>
           {deliveries.length > 0 ? (
             <CopyButton
               value={JSON.stringify(deliveries, null, 2)}

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { HeadingIcon } from "@/components/heading-icon";
 
 /**
  * The shoutbox's owner card: whether there is a box at all, how it moderates,
@@ -87,7 +88,10 @@ export function ChatModeration({ stationId }: { stationId: string }) {
   return (
     <div className="card p-6">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="font-bold">Shoutbox</h2>
+        <h2 className="flex items-center gap-2 font-bold">
+          <HeadingIcon icon="💬" />
+          Shoutbox
+        </h2>
         <span className="text-xs text-muted">
           {queue.length === 0 ? "nothing waiting" : `${queue.length} waiting`}
         </span>

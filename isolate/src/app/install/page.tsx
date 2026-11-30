@@ -326,13 +326,6 @@ export default async function InstallPage() {
             </pre>
             <CopyButton value={ONE_LINER} label="Copy" />
           </div>
-          <p className="border-t border-edge bg-background px-6 py-3 text-[11px] leading-relaxed text-muted">
-            <strong className="text-foreground">Install counted.</strong> After a successful
-            install or update, the script posts this server&apos;s domain, panel version and public
-            IP to the project&apos;s hosted install ledger, which feeds the admin overview on{" "}
-            <code className="code">letsstreamit.com</code>. It never sends station, listener or
-            media data. Set <code className="code">INSTALL_REPORT=0</code> to opt out.
-          </p>
           {/* The same installer, from a second host: the page has to survive one
               of its two addresses being unreachable at the provider level. */}
           <div className="border-t border-edge bg-background px-6 py-4">

@@ -5,6 +5,7 @@ import { healthEvents } from "@/lib/schema";
 import { listenerBreakdown } from "@/lib/history";
 import { earlyExitSentence, tuneOutReport } from "@/lib/tune-out";
 import { formatBytes, formatListenerHours, usageRows, usageTotals } from "@/lib/usage";
+import { HeadingIcon } from "@/components/heading-icon";
 
 export const dynamic = "force-dynamic";
 
@@ -41,7 +42,10 @@ export default async function AnalyticsPage({ params }: { params: Promise<{ id: 
       <div className="card p-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h2 className="font-bold">Capacity &amp; transfer</h2>
+            <h2 className="flex items-center gap-2 font-bold">
+              <HeadingIcon icon="📊" />
+              Capacity &amp; transfer
+            </h2>
             <p className="mt-1 text-sm text-muted">
               Last 30 days, integrated from the listener sample the scheduler takes every minute.
             </p>
@@ -73,7 +77,10 @@ export default async function AnalyticsPage({ params }: { params: Promise<{ id: 
 
       <div className="grid gap-6 lg:grid-cols-2">
         <div className="card p-6">
-          <h2 className="font-bold">Listeners by country</h2>
+          <h2 className="flex items-center gap-2 font-bold">
+            <HeadingIcon icon="🌍" />
+            Listeners by country
+          </h2>
           <p className="mt-1 text-sm text-muted">Last 30 days, from edge request headers.</p>
           <ul className="mt-4 space-y-2">
             {breakdown.countries.map((c) => (
@@ -96,7 +103,10 @@ export default async function AnalyticsPage({ params }: { params: Promise<{ id: 
           </ul>
         </div>
         <div className="card p-6">
-          <h2 className="font-bold">Top referrers</h2>
+          <h2 className="flex items-center gap-2 font-bold">
+            <HeadingIcon icon="🔗" />
+            Top referrers
+          </h2>
           <p className="mt-1 text-sm text-muted">Where listeners tuned in from (host names only).</p>
           <ul className="mt-4 space-y-2">
             {breakdown.referrers.map((r) => (
@@ -126,7 +136,10 @@ export default async function AnalyticsPage({ params }: { params: Promise<{ id: 
       <div className="card p-6" id="tune-out">
         <div className="flex flex-wrap items-end justify-between gap-2">
           <div>
-            <h2 className="font-bold">Where listeners leave</h2>
+            <h2 className="flex items-center gap-2 font-bold">
+              <HeadingIcon icon="🚪" />
+              Where listeners leave
+            </h2>
             <p className="mt-1 max-w-2xl text-sm text-muted">
               Reported by the player when a session ends, last 30 days. Nothing here identifies a
               listener — only how long they played and what was on air at the end.
@@ -184,7 +197,10 @@ export default async function AnalyticsPage({ params }: { params: Promise<{ id: 
       </div>
 
       <div className="card p-6">
-        <h2 className="font-bold">Health &amp; alerts</h2>
+        <h2 className="flex items-center gap-2 font-bold">
+          <HeadingIcon icon="🩺" />
+          Health &amp; alerts
+        </h2>
         <p className="mt-1 text-sm text-muted">
           The monitor checks the engine every minute. Downtime and recoveries are logged here and
           pushed to your webhooks (offline / go_live events).

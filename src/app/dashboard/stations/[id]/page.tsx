@@ -21,6 +21,7 @@ import { SongIdCard } from "@/components/song-id";
 import { TrackInfoCard } from "@/components/track-info";
 import { ListenerMap } from "@/components/listener-map";
 import { siteIsPublished } from "@/lib/site";
+import { HeadingIcon } from "@/components/heading-icon";
 
 export const dynamic = "force-dynamic";
 
@@ -128,7 +129,10 @@ export default async function StationOverviewPage({
         {/* Controls */}
         <div className="card p-6">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="font-bold">Broadcast controls</h2>
+            <h2 className="flex items-center gap-2 font-bold">
+              <HeadingIcon icon="🎛️" />
+              Broadcast controls
+            </h2>
             {/* HD sound is a property of how the stream is encoded, so it is
                 stated where the stream is controlled rather than buried in
                 settings — an operator reading "why is this 320 kbps" gets the
@@ -199,7 +203,10 @@ export default async function StationOverviewPage({
 
         {/* Stream info */}
         <div className="card p-6">
-          <h2 className="font-bold">Stream credentials</h2>
+          <h2 className="flex items-center gap-2 font-bold">
+            <HeadingIcon icon="🔑" />
+            Stream credentials
+          </h2>
           <div className="mt-4 grid gap-2.5 sm:grid-cols-2">
             {audio ? (
               <>
@@ -313,7 +320,10 @@ export default async function StationOverviewPage({
 
       {/* Listener chart — full-width row below Broadcast controls, same width as the tab bar */}
       <div className="card p-6">
-        <h2 className="font-bold">Listeners · 24h</h2>
+        <h2 className="flex items-center gap-2 font-bold">
+          <HeadingIcon icon="📈" />
+          Listeners · 24h
+        </h2>
         <div className="mt-4">
           <ListenerChart stationId={st.id} />
         </div>
@@ -324,7 +334,10 @@ export default async function StationOverviewPage({
           it is the same card for every account, fed by the host's own geo
           headers rather than a third-party map service. */}
       <div className="card p-6">
-        <h2 className="font-bold">Listeners map</h2>
+        <h2 className="flex items-center gap-2 font-bold">
+          <HeadingIcon icon="🗺️" />
+          Listeners map
+        </h2>
         <p className="mb-4 mt-1 text-sm text-muted">
           Last 24 hours by country, refreshed while you watch.
         </p>

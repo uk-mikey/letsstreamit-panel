@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { requireStation } from "@/lib/stations";
 import { VideoBroadcast } from "@/components/video-broadcast";
 import { videoStatus } from "@/lib/video";
+import { HeadingIcon } from "@/components/heading-icon";
 
 export const dynamic = "force-dynamic";
 
@@ -25,7 +26,10 @@ export default async function StationVideoPage({
 
   return (
     <div className="card p-6">
-      <h2 className="font-bold">Go live (video)</h2>
+      <h2 className="flex items-center gap-2 font-bold">
+        <HeadingIcon icon="🎥" />
+        Go live (video)
+      </h2>
       <p className="mt-1 mb-4 text-sm text-muted">
         Publish from OBS (or any RTMP encoder) and viewers watch here, on your landing page
         and in your embed — all over the panel&apos;s HTTPS address.

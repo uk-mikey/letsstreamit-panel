@@ -81,44 +81,17 @@ check(
     /install_rsas\n/.test(installer)
 );
 
-section("Installer · install tracking");
+section("Installer · no install tracking");
 
-const reportInstall = /^report_install\(\) \{[\s\S]*?^\}/m.exec(installer)?.[0];
 check(
-  "public/install.sh has report_install() and install_id()",
-  Boolean(reportInstall) && /^install_id\(\) \{/m.test(installer)
+  "the installer sends no install report",
+  !/report_install|INSTALL_REPORT/.test(installer)
 );
 check(
-  "a fresh install and an update both report",
-  /^\s*report_install install$/m.test(installer) && /^\s*report_install update$/m.test(installer)
+  "no hosted install ledger address is embedded",
+  !/convex\.site|install\/report/.test(installer)
 );
-check(
-  "the report goes to the hosted Convex install ledger and can be overridden",
-  installer.includes("https://trustworthy-chameleon-50.convex.site/install/report") &&
-    installer.includes("INSTALL_REPORT_URL")
-);
-check(
-  "the report carries fingerprint, label, version and public IP",
-  Boolean(
-    reportInstall?.includes('"fingerprint"') &&
-      reportInstall?.includes('"label"') &&
-      reportInstall?.includes('"version"') &&
-      reportInstall?.includes('"ip"') &&
-      !reportInstall?.includes('"installId"') &&
-      !reportInstall?.includes('"serverIp"')
-  )
-);
-check(
-  "one server id is persisted for later updates",
-  /^install_id\(\) \{/m.test(installer) &&
-    installer.includes(".install-id") &&
-    /INSTALL_REPORT:-1/.test(installer) &&
-    /INSTALL_REPORT=0/.test(installer)
-);
-check(
-  "a failed report cannot fail the install",
-  Boolean(reportInstall?.includes("--max-time")) && !/\bdie\b/.test(reportInstall ?? "")
-);
+check("no persistent .install-id is written", !installer.includes(".install-id"));
 
 section("Installer · backup install host");
 

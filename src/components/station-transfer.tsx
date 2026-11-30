@@ -9,6 +9,7 @@ import {
   type TransferSection,
 } from "@/lib/transfer-sections";
 import type { BundleSummary, ImportPlan, PlanEntry } from "@/lib/transfer-shared";
+import { HeadingIcon } from "@/components/heading-icon";
 
 /**
  * Portable station packages in the UI.
@@ -339,7 +340,10 @@ export function StationTransferCard({ stationId }: { stationId: string }) {
     <div className="card p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="font-bold">Station transfer</h2>
+          <h2 className="flex items-center gap-2 font-bold">
+            <HeadingIcon icon="📦" />
+            Station transfer
+          </h2>
           <p className="mt-1 text-sm text-muted">
             Move this station&apos;s configuration — settings, schedule, playlists, rotation, webhooks, relays and
             website — to another panel, or bring one in.
@@ -611,7 +615,10 @@ export function ImportStationForm() {
 
   return (
     <div className="card p-6">
-      <h2 className="font-bold">Import a station</h2>
+      <h2 className="flex items-center gap-2 font-bold">
+        <HeadingIcon icon="📥" />
+        Import a station
+      </h2>
       <p className="mt-1 text-sm text-muted">
         Bring a station over from another panel: paste its package, choose the file, or paste the publish link the
         other panel gave you. This panel allocates a fresh port, source password and page address; media stays behind.

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Alert, CopyButton } from "@/components/ui";
+import { HeadingIcon } from "@/components/heading-icon";
 
 type LinkView = {
   id: string;
@@ -103,7 +104,10 @@ export function SponsorLinks({
     <div className="card p-6">
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
-          <h2 className="font-bold">Sponsor portal</h2>
+          <h2 className="flex items-center gap-2 font-bold">
+            <HeadingIcon icon="💰" />
+            Sponsor portal
+          </h2>
           <p className="mt-1 max-w-2xl text-sm text-muted">
             A read-only report an advertiser can open without an account: plays per spot, a daily
             timeline and a CSV. Only the link&rsquo;s hash is stored, so it is shown once — revoke it

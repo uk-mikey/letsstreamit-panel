@@ -8,6 +8,7 @@ import { MediaLibrary } from "@/components/media-library";
 import { LibraryQc } from "@/components/library-qc";
 import { LibraryImport } from "@/components/library-import";
 import { qcAvailable, qcSummary } from "@/lib/library-qc";
+import { HeadingIcon } from "@/components/heading-icon";
 
 export const dynamic = "force-dynamic";
 
@@ -39,7 +40,10 @@ export default async function StationMediaPage({
       <LibraryQc stationId={st.id} initialSummary={qc} available={qcReady} />
       <div className="card p-6">
       <div className="flex items-center justify-between">
-        <h2 className="font-bold">Media library</h2>
+        <h2 className="flex items-center gap-2 font-bold">
+          <HeadingIcon icon="🎵" />
+          Media library
+        </h2>
         <span className="text-xs text-muted">{files.length} tracks</span>
       </div>
         <div className="mt-4">

@@ -17,6 +17,13 @@ export type SessionUser = {
   role: "user" | "admin";
   suspended: boolean;
   emailVerified: boolean;
+  /**
+   * Streaming server an administrator assigned to this account ("" = the
+   * account chooses per station). Optional because the auth routes build a
+   * session user while signing somebody in, where the assignment is only read
+   * later from the request that creates a station.
+   */
+  streamingEngine?: string;
   /** Present when the user came from a session (not when one is being created). */
   sessionId?: string;
 };
@@ -129,6 +136,7 @@ export async function getCurrentUser(): Promise<SessionUser | null> {
         role: users.role,
         suspended: users.suspended,
         emailVerified: users.emailVerified,
+        streamingEngine: users.streamingEngine,
         expiresAt: sessions.expiresAt,
         lastSeenAt: sessions.lastSeenAt,
         sessionId: sessions.id,
@@ -156,6 +164,7 @@ export async function getCurrentUser(): Promise<SessionUser | null> {
       role: row.role as "user" | "admin",
       suspended: row.suspended,
       emailVerified: row.emailVerified,
+      streamingEngine: row.streamingEngine,
       sessionId: row.sessionId,
     };
   } catch (err) {

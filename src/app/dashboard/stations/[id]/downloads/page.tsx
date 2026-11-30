@@ -8,6 +8,7 @@ import {
   MAX_DOWNLOADS_PER_USER,
   MAX_DOWNLOAD_BYTES,
 } from "@/lib/site-shared";
+import { HeadingIcon } from "@/components/heading-icon";
 
 export const dynamic = "force-dynamic";
 
@@ -58,7 +59,10 @@ export default async function StationDownloadsPage({
       <div className="card p-6">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <h2 className="font-bold">Listener downloads</h2>
+            <h2 className="flex items-center gap-2 font-bold">
+              <HeadingIcon icon="⬇️" />
+              Listener downloads
+            </h2>
             <p className="mt-1 max-w-2xl text-sm text-muted">
               Mixes listeners uploaded to your DJ website&rsquo;s downloads section. Uploads are audio
               only (up to {formatBytes(MAX_DOWNLOAD_BYTES)} each, {MAX_DOWNLOADS_PER_USER} per account

@@ -51,6 +51,16 @@ export async function POST(req: NextRequest) {
     delete body.diskQuotaMb;
   }
 
+  // A streaming server assigned to this account (Admin → Users) decides what
+  // serves its new radio stations. The create form shows the assignment as
+  // fixed, and this is what keeps a stale form, a script or a hand-written POST
+  // from landing a station on a server the host did not assign. A video
+  // station still chooses its own ingest — the assignment is an audio engine.
+  if (user.role !== "admin" && user.streamingEngine) {
+    const kind = body.kind === "video" ? "video" : "audio";
+    if (kind === "audio") body.engine = user.streamingEngine;
+  }
+
   // A plan sold by a hosting company covers a number of streams (stations).
   // Accounts with no plan attached — the operator's own — are not capped here.
   const allowance = await streamAllowance(user.id);

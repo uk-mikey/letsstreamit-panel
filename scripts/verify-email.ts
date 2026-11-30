@@ -372,7 +372,8 @@ async function main() {
     check("APP_NAME changes the reported app name", appName() === "Kiosk FM");
     delete process.env.APP_NAME;
     check("without APP_NAME the app name is the shipped one", appName() === "LetsStreamIt");
-    check("the base URL is absolute and has no trailing slash", /^https?:\/\//.test(appUrl()) && !appUrl().endsWith("/"), appUrl());
+    const base = await appUrl();
+    check("the base URL is absolute and has no trailing slash", /^https?:\/\//.test(base) && !base.endsWith("/"), base);
 
     section("Delivery · what actually goes out");
 
@@ -384,13 +385,13 @@ async function main() {
     check("a verification email is logged when there is no SMTP", first.value.ok === true && first.value.mode === "console");
     const logged = first.lines.join("\n");
     check("the subject is the default one", logged.includes("Verify your LetsStreamIt email"));
-    check("the link is the real verification URL", logged.includes(`${appUrl()}/auth/verify?token=TOKEN1`));
+    check("the link is the real verification URL", logged.includes(`${base}/auth/verify?token=TOKEN1`));
     check("the token is url-encoded into it", logged.includes("token=TOKEN1"));
     check("the console line names the recipient", logged.includes("to=sam@example.com"));
 
     const resetLog = await captureLog(() => sendPasswordResetEmail("sam@example.com", "TOKEN2", "Sam Rivera"));
     check("a reset email is logged too", resetLog.value.ok === true);
-    check("with the reset link", resetLog.lines.join("\n").includes(`${appUrl()}/auth/reset?token=TOKEN2`));
+    check("with the reset link", resetLog.lines.join("\n").includes(`${base}/auth/reset?token=TOKEN2`));
     check("and the second token, not the first", !resetLog.lines.join("\n").includes("TOKEN1"));
 
     section("Delivery · a saved template is live on the very next send");
@@ -406,7 +407,7 @@ async function main() {
     check("the body comes from the saved template", customText.includes("registered by hand"));
     check("{{name}} is the recipient's real name", customText.includes("Hello Sam Rivera,"));
     check("{{email}} is the real address", customText.includes("Confirm sam@example.com here:"));
-    check("{{verifyUrl}} still gets the real link", customText.includes(`${appUrl()}/auth/verify?token=TOKEN3`));
+    check("{{verifyUrl}} still gets the real link", customText.includes(`${base}/auth/verify?token=TOKEN3`));
     check("{{expiresLabel}} gets the real value", customText.includes("(greeting: 24 hours)"));
     check("the default wording is gone", !customText.includes("Welcome to LetsStreamIt!"));
 

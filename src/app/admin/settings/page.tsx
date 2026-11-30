@@ -10,14 +10,17 @@ export default async function AdminSettingsPage() {
   return (
     <div className="mx-auto max-w-3xl space-y-6">
       <div>
-        <h1 className="text-3xl font-bold tracking-tight">Server settings</h1>
+        <h1 className="flex items-center gap-2.5 text-3xl font-bold tracking-tight">
+          <span aria-hidden className="text-2xl leading-none">⚙️</span>
+          Server settings
+        </h1>
         <p className="mt-1 text-sm text-muted">
           Port allocation range and server-wide configuration — plus updates, SSL,
           diagnostics and backups in their own tabs.
         </p>
       </div>
       <SettingsTabs />
-      <div className="max-w-2xl space-y-6">
+      <div className="space-y-6">
         {/* MusicBrainz, the Cover Art Archive, AcoustID and lyrics (LRCLIB)
             ride in the Server form's Metadata section. */}
         <ServerSettingsForm musicData={<MusicDataSettings />} />

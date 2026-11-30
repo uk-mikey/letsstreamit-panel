@@ -9,7 +9,10 @@ export default async function AdminTurnstileSettingsPage() {
   return (
     <div className="mx-auto max-w-3xl space-y-6">
       <div>
-        <h1 className="text-3xl font-bold tracking-tight">Server settings</h1>
+        <h1 className="flex items-center gap-2.5 text-3xl font-bold tracking-tight">
+          <span aria-hidden className="text-2xl leading-none">⚙️</span>
+          Server settings
+        </h1>
         <p className="mt-1 text-sm text-muted">
           Cloudflare Turnstile — the anti-bot check on the sign-in and sign-up forms. Keys can be
           saved here or set in the environment, which wins.

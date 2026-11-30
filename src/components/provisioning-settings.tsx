@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Alert, CopyButton, Field } from "@/components/ui";
+import { HeadingIcon } from "@/components/heading-icon";
 import { AUDIO_ENGINE_CHOICES } from "@/lib/engines";
 // The same normaliser the API runs on save, so an imported file is clamped and
 // defaulted exactly like one typed in by hand.
@@ -222,7 +223,7 @@ export function ProvisioningSettings() {
       <div className="card p-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h2 className="font-bold">Provisioning key</h2>
+            <h2 className="flex items-center gap-2 font-bold"><HeadingIcon icon="🔑" />Provisioning key</h2>
             <p className="mt-1 text-sm text-muted">
               Every billing platform authenticates with this one key. Paste it into the module
               settings of each panel you sell from.
@@ -346,7 +347,7 @@ export function ProvisioningSettings() {
       <div className="card p-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h2 className="font-bold">Plans the billing panels may sell</h2>
+            <h2 className="flex items-center gap-2 font-bold"><HeadingIcon icon="💳" />Plans the billing panels may sell</h2>
             <p className="mt-1 text-sm text-muted">
               A plan sets the listener slots, the AutoDJ bitrate, HD sound, the audio engine and mount
               point the station is built on, AutoDJ on/off, the AutoDJ disk space it may fill, and how
@@ -597,7 +598,7 @@ export function ProvisioningSettings() {
 
       {/* ------------------------------------------------------- modules */}
       <div className="card p-6">
-        <h2 className="font-bold">Billing platform modules</h2>
+        <h2 className="flex items-center gap-2 font-bold"><HeadingIcon icon="🧩" />Billing platform modules</h2>
         <p className="mt-1 text-sm text-muted">
           These ship inside the panel source at <code className="font-mono text-xs">billing/</code>{" "}
           (so they also arrive with{" "}
@@ -632,7 +633,7 @@ export function ProvisioningSettings() {
       {/* ------------------------------------------------------ services */}
       <div className="card p-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="font-bold">Services managed by billing panels</h2>
+          <h2 className="flex items-center gap-2 font-bold"><HeadingIcon icon="🛠️" />Services managed by billing panels</h2>
           <span className="text-xs text-muted">{status?.services.length ?? 0} recent</span>
         </div>
         {!status?.services.length ? (
@@ -683,7 +684,7 @@ export function ProvisioningSettings() {
 
       {/* ------------------------------------------------------- activity */}
       <div className="card p-6">
-        <h2 className="font-bold">Recent provisioning activity</h2>
+        <h2 className="flex items-center gap-2 font-bold"><HeadingIcon icon="📋" />Recent provisioning activity</h2>
         <p className="mt-1 text-sm text-muted">
           Every call a billing panel made, newest first — including the ones that were refused.
         </p>
@@ -711,7 +712,7 @@ export function ProvisioningSettings() {
 
       {/* ---------------------------------------------------------- reset */}
       <div className="card p-6">
-        <h2 className="font-bold">Reset</h2>
+        <h2 className="flex items-center gap-2 font-bold"><HeadingIcon icon="♻️" />Reset</h2>
         <p className="mt-1 text-sm text-muted">
           Clears the key, the on/off switch and the plan catalogue. Services already provisioned —
           and their stations — are left alone.

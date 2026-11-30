@@ -17,6 +17,7 @@ import {
   themeVariables,
   type ThemeConfig,
 } from "@/lib/themes";
+import { HeadingIcon } from "@/components/heading-icon";
 
 /**
  * Theme studio.
@@ -234,7 +235,7 @@ export default function ThemeStudio({
           >
             <div className="flex items-start justify-between gap-3">
               <div>
-                <h2 className="text-sm font-bold">Theme studio</h2>
+                <h2 className="flex items-center gap-2 text-sm font-bold"><HeadingIcon icon="🎨" className="text-sm" />Theme studio</h2>
                 <p className="mt-0.5 text-xs text-[var(--muted)]">
                   Preview applies instantly · save to keep it in this browser
                 </p>

@@ -1,0 +1,69 @@
+{
+  "tagline": "A weekly email of on-air time and outages per station.",
+  "category": "Reporting",
+  "icon": "📈",
+  "audience": "Station owners and managers",
+  "perStation": true,
+  "hooks": ["stream", "tick"],
+  "what": "The panel knows when a station's engine started and stopped, but it does not add those moments up. This plugin does: it follows each station's on-air time through the week, counts the times it dropped, and mails one short report when your chosen weekday and UTC hour comes round. It is the honest figure for a sponsorship conversation or a transmitter log — minutes actually on air, not a running total that grows while the stream is down. Test sends the same email immediately; it does not mark the week as reported, so the real one still goes out on schedule.",
+  "how": [
+    "Every scheduler tick adds the time since the last check to each station that is on air, and every stop records an outage — so the week's figure is built from what the panel actually observed, not inferred from the clock.",
+    "A week runs Monday to Sunday in UTC. When a new week starts, the finished one is stashed; the email is sent once, on your configured weekday and within an hour of the chosen time.",
+    "A panel that was switched off overnight does not invent airtime: a single accumulated gap is capped at five minutes, so the report under-claims rather than over-claims.",
+    "Only stations with airtime (or, if you keep outages on, at least one drop) are listed, busiest first, with the week's total at the bottom.",
+    "Scope it to the stations you report on. An event that names no station — the tick — is still received, because that is the clock the report runs from."
+  ],
+  "endpoints": [
+    { "method": "GET", "path": "status", "what": "The current week so far, the last completed week, and when the next report is due." },
+    { "method": "GET", "path": "test", "what": "Email the report now for the last completed week, or a sample if none exists." }
+  ],
+  "fields": [
+    {
+      "key": "to",
+      "label": "Send the report to",
+      "type": "email",
+      "required": true,
+      "placeholder": "owner@example.com",
+      "hint": "One address. The panel's own SMTP settings are used, so no mail server is configured here."
+    },
+    {
+      "key": "weekday",
+      "label": "Day it is sent",
+      "type": "select",
+      "default": "mon",
+      "options": [
+        { "value": "mon", "label": "Monday" },
+        { "value": "tue", "label": "Tuesday" },
+        { "value": "wed", "label": "Wednesday" },
+        { "value": "thu", "label": "Thursday" },
+        { "value": "fri", "label": "Friday" },
+        { "value": "sat", "label": "Saturday" },
+        { "value": "sun", "label": "Sunday" }
+      ],
+      "hint": "The day of the week, in UTC. Monday morning reports the week that ended on Sunday."
+    },
+    {
+      "key": "hour",
+      "label": "Hour it is sent (UTC)",
+      "type": "number",
+      "default": 8,
+      "min": 0,
+      "max": 23,
+      "hint": "The panel sends within the hour after this time, so a busy scheduler tick does not skip the report."
+    },
+    {
+      "key": "subject",
+      "label": "Email subject",
+      "type": "text",
+      "default": "Weekly on-air report — {{week}}",
+      "hint": "{{week}} is filled in with the Monday-to-Sunday dates the report covers."
+    },
+    {
+      "key": "includeOutages",
+      "label": "List outage counts",
+      "type": "boolean",
+      "default": true,
+      "hint": "On: each station's drops and the week's total. Off: on-air time only, for a cleaner client-facing report."
+    }
+  ]
+}

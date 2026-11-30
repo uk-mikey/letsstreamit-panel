@@ -29,7 +29,10 @@ export default async function ListenLaterPage() {
     <div className="space-y-6">
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Listen later</h1>
+          <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight">
+            <span aria-hidden className="text-xl leading-none">🔖</span>
+            Listen later
+          </h1>
           <p className="mt-1 max-w-2xl text-sm text-muted">
             Episodes and recordings you saved from a station page. A saved episode with a download
             keeps working offline; live radio does not.

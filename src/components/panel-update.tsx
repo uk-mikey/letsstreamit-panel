@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { HeadingIcon } from "@/components/heading-icon";
 
 /**
  * The panel's update card (Admin → Server settings).
@@ -130,7 +131,7 @@ export function PanelUpdate() {
   if (!report) {
     return (
       <div className="card p-6">
-        <h2 className="font-bold">Panel update</h2>
+        <h2 className="flex items-center gap-2 font-bold"><HeadingIcon icon="⬆️" />Panel update</h2>
         <p className="mt-1 text-sm text-muted">
           {notice ?? "Reading this panel's release…"}
         </p>
@@ -147,7 +148,7 @@ export function PanelUpdate() {
     <div id="panel-update" className="card scroll-mt-20 p-6">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <h2 className="font-bold">Panel update</h2>
+          <h2 className="flex items-center gap-2 font-bold"><HeadingIcon icon="⬆️" />Panel update</h2>
           <p className="mt-1 text-sm text-muted">
             This server runs <span className="font-medium">v{report.currentVersion}</span>.
             Updating runs the installer here: it refreshes the source, rebuilds, and restarts the panel — stations

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Alert } from "@/components/ui";
+import { HeadingIcon } from "@/components/heading-icon";
 
 const MIME_CANDIDATES = ["audio/webm;codecs=opus", "audio/webm", "audio/ogg;codecs=opus"];
 
@@ -143,7 +144,7 @@ export function BrowserGoLive({ stationId }: { stationId: string }) {
     <div className="card p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="font-bold">Go live from this browser</h2>
+          <h2 className="flex items-center gap-2 font-bold"><HeadingIcon icon="🎙️" />Go live from this browser</h2>
           <p className="mt-1 text-sm text-muted">
             Broadcast your microphone without installing an encoder — the panel publishes it to this
             station&rsquo;s mount. It takes over from the AutoDJ or any encoder already connected.

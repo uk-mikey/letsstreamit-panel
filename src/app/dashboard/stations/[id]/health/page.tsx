@@ -4,6 +4,7 @@ import { StationHealth } from "@/components/station-health";
 import { EngineCapsCard } from "@/components/engine-caps-card";
 import { auditLabel, listStationAudit } from "@/lib/audit";
 import { stationUptime } from "@/lib/station-status";
+import { HeadingIcon } from "@/components/heading-icon";
 
 export const dynamic = "force-dynamic";
 
@@ -30,7 +31,10 @@ export default async function HealthPage({ params }: { params: Promise<{ id: str
       <div className="card p-6">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <h2 className="font-bold">Public status</h2>
+            <h2 className="flex items-center gap-2 font-bold">
+              <HeadingIcon icon="🌐" />
+              Public status
+            </h2>
             <p className="mt-1 max-w-2xl text-sm text-muted">
               A public page with the last 30 days of uptime, and an SVG badge you can put on your
               own site with one image tag. Uptime is sampled once a minute while the engine runs.
@@ -54,7 +58,10 @@ export default async function HealthPage({ params }: { params: Promise<{ id: str
       </div>
 
       <div className="card p-6">
-        <h2 className="font-bold">Who changed what</h2>
+        <h2 className="flex items-center gap-2 font-bold">
+          <HeadingIcon icon="📋" />
+          Who changed what
+        </h2>
         <p className="mt-1 text-sm text-muted">
           Settings, media changes, episodes and schedule edits, with the account that made them.
         </p>

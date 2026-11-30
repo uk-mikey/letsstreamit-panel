@@ -7,16 +7,16 @@ import { MobileMenu } from "@/components/mobile-menu";
 import { SignOutButton } from "@/components/sign-out";
 import { FooterCredit } from "@/components/footer-credit";
 
-const ADMIN_NAV: { href: string; label: string; exact?: boolean }[] = [
-  { href: "/admin", label: "Overview", exact: true },
-  { href: "/admin/users", label: "Users" },
-  { href: "/admin/stations", label: "Stations" },
-  { href: "/admin/plugins", label: "Plugins" },
-  { href: "/admin/audit", label: "Audit" },
-  { href: "/admin/landing", label: "Landing" },
-  { href: "/admin/settings", label: "Server settings" },
-  { href: "/admin/integrations", label: "Integrations" },
-  { href: "/dashboard", label: "My dashboard" },
+const ADMIN_NAV: { href: string; label: string; exact?: boolean; icon: string }[] = [
+  { href: "/admin", label: "Overview", exact: true, icon: "🖥️" },
+  { href: "/admin/users", label: "Users", icon: "👥" },
+  { href: "/admin/stations", label: "Stations", icon: "📡" },
+  { href: "/admin/plugins", label: "Plugins", icon: "🧩" },
+  { href: "/admin/audit", label: "Audit", icon: "📋" },
+  { href: "/admin/landing", label: "Landing", icon: "🎨" },
+  { href: "/admin/settings", label: "Server settings", icon: "⚙️" },
+  { href: "/admin/integrations", label: "Integrations", icon: "🔌" },
+  { href: "/dashboard", label: "My dashboard", icon: "🎛️" },
 ];
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
@@ -27,7 +27,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   return (
     <div className="flex min-h-screen flex-col">
       <header className="sticky top-0 z-40 border-b border-edge bg-background/85 backdrop-blur">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-x-4 gap-y-2 px-5 py-3">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-x-3 gap-y-2 px-5 py-3">
           <div className="flex min-w-0 flex-wrap items-center gap-3">
             <Link href="/admin" className="shrink-0">
               <Logo />
@@ -35,9 +35,9 @@ export default async function AdminLayout({ children }: { children: React.ReactN
             {/* No "Admin console" chip here any more: the uppercase ADMIN badge
                 beside the operator's name already says whose console this is, and
                 two of them in one header read like a mistake. */}
-            <nav className="hidden items-center gap-3 text-sm md:flex xl:gap-4">
+            <nav className="hidden items-center gap-3 text-sm md:flex xl:gap-2.5">
               {ADMIN_NAV.map((n) => (
-                <NavItem key={n.href} href={n.href} exact={n.exact}>
+                <NavItem key={n.href} href={n.href} exact={n.exact} icon={n.icon} iconFrom="xl">
                   {n.label}
                 </NavItem>
               ))}

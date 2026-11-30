@@ -3,6 +3,7 @@ import { headers } from "next/headers";
 import { requireStationOwner } from "@/lib/stations";
 import { getSiteDoc, sitePath } from "@/lib/site";
 import { WebsiteEditor } from "@/components/website-editor";
+import { HeadingIcon } from "@/components/heading-icon";
 
 export const dynamic = "force-dynamic";
 
@@ -31,7 +32,10 @@ export default async function StationWebsitePage({
     <div className="card p-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 className="font-bold">DJ website</h2>
+          <h2 className="flex items-center gap-2 font-bold">
+            <HeadingIcon icon="🌐" />
+            DJ website
+          </h2>
           <p className="mt-1 max-w-2xl text-sm text-muted">
             A hand-written site for this station&rsquo;s DJ: a headline, a bio, links, contact
             details and any number of extra pages. Served at{" "}

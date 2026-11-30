@@ -20,15 +20,21 @@ export default async function DashboardLayout({ children }: { children: React.Re
               <Logo />
             </Link>
             <nav className="hidden items-center gap-6 text-sm md:flex">
-              <NavItem href="/dashboard" exclude={["/dashboard/settings", "/dashboard/api"]}>
+              <NavItem
+                href="/dashboard"
+                exclude={["/dashboard/settings", "/dashboard/api"]}
+                icon="📻"
+              >
                 Stations
               </NavItem>
-              <NavItem href="/dashboard/network">Network</NavItem>
-              <NavItem href="/dashboard/mobile">Live console</NavItem>
-              <NavItem href="/dashboard/listen-later">Listen later</NavItem>
-              <NavItem href="/dashboard/api">API</NavItem>
-              <NavItem href="/dashboard/settings">Account</NavItem>
-              {user.role === "admin" ? <NavItem href="/admin">Admin console</NavItem> : null}
+              <NavItem href="/dashboard/network" icon="🌐">Network</NavItem>
+              <NavItem href="/dashboard/mobile" icon="🎙️">Live console</NavItem>
+              <NavItem href="/dashboard/listen-later" icon="🔖">Listen later</NavItem>
+              <NavItem href="/dashboard/api" icon="🔑">API</NavItem>
+              <NavItem href="/dashboard/settings" icon="👤">Account</NavItem>
+              {user.role === "admin" ? (
+                <NavItem href="/admin" icon="🛡️">Admin console</NavItem>
+              ) : null}
             </nav>
           </div>
           <div className="flex shrink-0 items-center gap-3">
@@ -43,14 +49,14 @@ export default async function DashboardLayout({ children }: { children: React.Re
               below="md"
               ariaLabel="navigation"
               items={[
-                { href: "/dashboard", label: "Stations", exclude: ["/dashboard/settings", "/dashboard/api", "/dashboard/network", "/dashboard/mobile", "/dashboard/listen-later"] },
-                { href: "/dashboard/network", label: "Network" },
-                { href: "/dashboard/mobile", label: "Live console" },
-                { href: "/dashboard/listen-later", label: "Listen later" },
-                { href: "/dashboard/api", label: "API" },
-                { href: "/dashboard/settings", label: "Account" },
+                { href: "/dashboard", label: "Stations", exclude: ["/dashboard/settings", "/dashboard/api", "/dashboard/network", "/dashboard/mobile", "/dashboard/listen-later"], icon: "📻" },
+                { href: "/dashboard/network", label: "Network", icon: "🌐" },
+                { href: "/dashboard/mobile", label: "Live console", icon: "🎙️" },
+                { href: "/dashboard/listen-later", label: "Listen later", icon: "🔖" },
+                { href: "/dashboard/api", label: "API", icon: "🔑" },
+                { href: "/dashboard/settings", label: "Account", icon: "👤" },
                 ...(user.role === "admin"
-                  ? [{ href: "/admin", label: "Admin console" }]
+                  ? [{ href: "/admin", label: "Admin console", icon: "🛡️" }]
                   : []),
               ]}
               footer={<SignOutButton />}

@@ -42,7 +42,7 @@ export async function GET(_req: NextRequest, ctx: { params: Promise<{ id: string
       .innerJoin(mediaFiles, eq(spots.mediaId, mediaFiles.id))
       .where(eq(spots.stationId, access.st.id)),
   ]);
-  const base = appUrl();
+  const base = await appUrl();
   return Response.json({
     links: links.map((link) => ({
       id: link.id,
@@ -76,11 +76,12 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
   if (!parsed.value) return Response.json({ error: parsed.error }, { status: 400 });
 
   const { token, link } = await createSponsorLink(access.st.id, access.user.id, parsed.value);
+  const base = await appUrl();
   return Response.json(
     {
       // Shown once. The database holds only the hash, so this is the only time
       // the link can be copied — same contract as an API key.
-      url: `${appUrl()}/sponsor/${token}`,
+      url: `${base}/sponsor/${token}`,
       link: { id: link.id, sponsor: link.sponsor, expiresAt: link.expiresAt },
     },
     { status: 201 }

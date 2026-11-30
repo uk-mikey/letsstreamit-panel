@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Alert } from "@/components/ui";
+import { HeadingIcon } from "@/components/heading-icon";
 import { sectionLabel, type TransferSection } from "@/lib/transfer-sections";
 import {
   MIGRATION_PROVIDERS,
@@ -133,7 +134,7 @@ export function MigrationImportForm() {
 
   return (
     <div className="card p-6">
-      <h2 className="font-bold">Migrate from another panel</h2>
+      <h2 className="flex items-center gap-2 font-bold"><HeadingIcon icon="📥" />Migrate from another panel</h2>
       <p className="mt-1 text-sm text-muted">
         Pull a station out of AzuraCast, Radio.co, Live365, Centova Cast or a bare Shoutcast 1.9.8 server and rebuild it
         here. This panel allocates a fresh port, source password and page address; media never crosses over.

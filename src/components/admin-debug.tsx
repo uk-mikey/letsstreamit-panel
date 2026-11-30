@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { HeadingIcon } from "@/components/heading-icon";
 
 type DebugData = {
   ok: boolean;
@@ -148,7 +149,7 @@ export function AdminDebug() {
       {/* Runtime + scheduler */}
       <div className="grid gap-4 lg:grid-cols-2">
         <div className="card p-6">
-          <h2 className="font-bold">Runtime</h2>
+          <h2 className="flex items-center gap-2 font-bold"><HeadingIcon icon="🖥️" />Runtime</h2>
           <div className="mt-3">
             {kv("Version", `${runtime.app} v${runtime.version}`)}
             {kv("Node", runtime.node)}
@@ -170,7 +171,7 @@ export function AdminDebug() {
         </div>
 
         <div className="card p-6">
-          <h2 className="font-bold">Processes</h2>
+          <h2 className="flex items-center gap-2 font-bold"><HeadingIcon icon="⚙️" />Processes</h2>
           <div className="mt-3 flex flex-wrap gap-3">
             <span className={`badge ${scheduler.running ? "badge-ok" : "badge-error"}`}>
               scheduler {scheduler.running ? "running" : "stopped"}
@@ -190,7 +191,7 @@ export function AdminDebug() {
             ))}
           </div>
           <div className="mt-4 border-t border-edge pt-3">
-            <h3 className="text-sm font-semibold">Storage</h3>
+            <h3 className="flex items-center gap-2 text-sm font-semibold"><HeadingIcon icon="💾" className="text-sm" />Storage</h3>
             <div className="mt-1">
               {kv("Media on disk", `${storage.media.files} files · ${fmtBytes(storage.media.bytes)}${storage.media.capped ? " (capped)" : ""}`)}
               {kv("Media library rows", storage.mediaRows)}
@@ -203,7 +204,7 @@ export function AdminDebug() {
       {/* Database */}
       <div className="card p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="font-bold">Database</h2>
+          <h2 className="flex items-center gap-2 font-bold"><HeadingIcon icon="🗄️" />Database</h2>
           <span className={`badge ${database.ok ? "badge-ok" : "badge-error"}`}>
             {database.ok ? `reachable · ${database.latencyMs}ms` : "unreachable"}
           </span>
@@ -222,7 +223,7 @@ export function AdminDebug() {
 
       {/* Environment keys (names only) */}
       <div className="card p-6">
-        <h2 className="font-bold">Environment keys</h2>
+        <h2 className="flex items-center gap-2 font-bold"><HeadingIcon icon="🧪" />Environment keys</h2>
         <p className="mt-1 text-sm text-muted">
           Names only — values are never read or displayed here.
         </p>
@@ -246,7 +247,7 @@ export function AdminDebug() {
       {/* Station logs */}
       <div className="card p-6">
         <div className="flex items-center justify-between gap-3">
-          <h2 className="font-bold">Station engines &amp; logs</h2>
+          <h2 className="flex items-center gap-2 font-bold"><HeadingIcon icon="📻" />Station engines &amp; logs</h2>
           <span className="text-xs text-muted">last 12 lines per log file</span>
         </div>
         {stations.length === 0 ? (

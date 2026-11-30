@@ -1,0 +1,10 @@
+{
+  "id": "repeat-alert",
+  "name": "Repeat Alert",
+  "version": "1.0.0",
+  "description": "Warns you when the same track plays again too soon — the stuck playlist, the looping AutoDJ queue, the file that keeps coming back.",
+  "author": "LetsStreamIt",
+  "panelApi": "1",
+  "permissions": ["log", "state", "fetch", "templates", "config"],
+  "entry": "index.mjs"
+}

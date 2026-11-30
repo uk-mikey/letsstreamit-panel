@@ -176,7 +176,7 @@ async function buildContent(st: typeof stations.$inferSelect): Promise<DigestCon
     listRecordings(st.id, 5),
     topTracks(st.id, 30, 5),
   ]);
-  const base = `${appUrl()}/s/${st.slug || st.id}`;
+  const base = `${await appUrl()}/s/${st.slug || st.id}`;
   return {
     stationName: st.name,
     tagline: st.tagline || "",

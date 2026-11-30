@@ -24,6 +24,7 @@ import { mailTransport } from "@/lib/mailer";
 import { SponsorLinks } from "@/components/sponsor-links";
 import { DigestCard } from "@/components/digest-card";
 import { ChatModeration } from "@/components/chat-moderation";
+import { HeadingIcon } from "@/components/heading-icon";
 
 export const dynamic = "force-dynamic";
 
@@ -230,7 +231,10 @@ export default async function FansPage({ params }: { params: Promise<{ id: strin
       <div className="card p-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 className="font-bold">What listeners are hyping</h2>
+            <h2 className="flex items-center gap-2 font-bold">
+              <HeadingIcon icon="🔥" />
+              What listeners are hyping
+            </h2>
             <p className="mt-1 text-sm text-muted">
               One hype per listener per track, from the public station page. &ldquo;Hyped&rdquo; is
               people; &ldquo;played&rdquo; is airings.
@@ -278,7 +282,10 @@ export default async function FansPage({ params }: { params: Promise<{ id: strin
       {isOwner ? <ChatModeration stationId={st.id} /> : null}
 
       <div className="card p-6">
-        <h2 className="font-bold">Song requests</h2>
+        <h2 className="flex items-center gap-2 font-bold">
+          <HeadingIcon icon="🎵" />
+          Song requests
+        </h2>
         <p className="mt-1 text-sm text-muted">
           The most-voted approved request plays first. Votes come from the public page.
         </p>
@@ -340,7 +347,10 @@ export default async function FansPage({ params }: { params: Promise<{ id: strin
 
       {/* Memberships */}
       <div className="card p-6">
-        <h2 className="font-bold">Memberships</h2>
+        <h2 className="flex items-center gap-2 font-bold">
+          <HeadingIcon icon="⭐" />
+          Memberships
+        </h2>
         <p className="mt-1 text-sm text-muted">
           Recurring tiers for listeners. When a station is subscriber-only and has tiers, only
           members (plus you) can listen.
@@ -412,7 +422,10 @@ export default async function FansPage({ params }: { params: Promise<{ id: strin
       <div className="card p-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 className="font-bold">Sponsor report</h2>
+            <h2 className="flex items-center gap-2 font-bold">
+              <HeadingIcon icon="📊" />
+              Sponsor report
+            </h2>
             <p className="mt-1 text-sm text-muted">Actual airings per sponsor/jingle over the last 30 days.</p>
           </div>
           <a className="btn btn-ghost !py-1.5 !text-sm" href={`/api/stations/${st.id}/reports?kind=sponsors&format=csv`}>
@@ -448,7 +461,10 @@ export default async function FansPage({ params }: { params: Promise<{ id: strin
 
       {/* Clips */}
       <div className="card p-6">
-        <h2 className="font-bold">Clips</h2>
+        <h2 className="flex items-center gap-2 font-bold">
+          <HeadingIcon icon="🎬" />
+          Clips
+        </h2>
         <p className="mt-1 text-sm text-muted">
           Cut a shareable moment out of a recorded episode (ffmpeg stream copy — fast and lossless).
         </p>
@@ -515,7 +531,10 @@ export default async function FansPage({ params }: { params: Promise<{ id: strin
 
       {/* Tips */}
       <div className="card p-6">
-        <h2 className="font-bold">Tips &amp; donations</h2>
+        <h2 className="flex items-center gap-2 font-bold">
+          <HeadingIcon icon="💸" />
+          Tips &amp; donations
+        </h2>
         {!stripeConfigured() ? (
           <p className="mt-2 text-sm text-muted">
             Tips are not configured yet. Add <span className="code">STRIPE_SECRET_KEY</span> and{" "}

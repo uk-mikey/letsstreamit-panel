@@ -29,7 +29,10 @@ export default async function AdminPluginsPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold">Plugins</h1>
+        <h1 className="flex items-center gap-2 text-2xl font-bold">
+          <span aria-hidden className="text-xl leading-none">🧩</span>
+          Plugins
+        </h1>
         <p className="mt-1 max-w-3xl text-sm leading-relaxed text-muted">
           Features you switch on for the stations you run. Installing one takes a press: the panel
           ships these plugins with it, so there is nothing to upload — installing records the choice,

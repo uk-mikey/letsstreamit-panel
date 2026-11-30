@@ -15,11 +15,16 @@ export function NavItem({
   href,
   exact = false,
   exclude = [],
+  icon,
+  iconFrom = "xl",
   children,
 }: {
   href: string;
   exact?: boolean;
   exclude?: string[];
+  /** Emoji shown beside the label on wide headers; always shown in the mobile menu. */
+  icon?: string;
+  iconFrom?: "lg" | "xl";
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
@@ -34,10 +39,18 @@ export function NavItem({
       aria-current={active ? "page" : undefined}
       className={
         active
-          ? "relative py-2 font-semibold text-foreground transition-colors after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:rounded-full after:bg-ember"
-          : "relative py-2 text-muted transition-colors hover:text-foreground"
+          ? "relative inline-flex items-center gap-1.5 py-2 font-semibold text-foreground transition-colors after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:rounded-full after:bg-ember"
+          : "relative inline-flex items-center gap-1.5 py-2 text-muted transition-colors hover:text-foreground"
       }
     >
+      {icon ? (
+        <span
+          aria-hidden
+          className={`${iconFrom === "xl" ? "hidden xl:inline" : "hidden lg:inline"} text-[13px] leading-none 2xl:text-[15px]`}
+        >
+          {icon}
+        </span>
+      ) : null}
       {children}
     </Link>
   );

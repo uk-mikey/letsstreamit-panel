@@ -16,6 +16,7 @@ export async function GET() {
       role: users.role,
       suspended: users.suspended,
       emailVerified: users.emailVerified,
+      streamingEngine: users.streamingEngine,
       createdAt: users.createdAt,
     })
     .from(users)

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Alert, Field } from "@/components/ui";
+import { HeadingIcon } from "@/components/heading-icon";
 import {
   EMAIL_TEMPLATES,
   MAX_BODY,
@@ -39,6 +40,10 @@ type Status = {
   saved: SavedMail;
   appName: string;
   appUrl: string;
+  /** The saved panel address, without the environment's value. */
+  appUrlSaved: string;
+  /** True when APP_URL is set and overrides the saved address. */
+  appUrlFromEnv: boolean;
   adminEmail: string;
   templates: Record<EmailTemplateId, EmailTemplate>;
   customised: EmailTemplateId[];
@@ -80,6 +85,7 @@ export function EmailSettings() {
     user: "",
     password: "",
     from: "",
+    panelUrl: "",
     secure: false,
     clearPassword: false,
   });
@@ -93,6 +99,7 @@ export function EmailSettings() {
       user: s.user,
       password: "",
       from: s.from,
+      panelUrl: next.appUrlSaved,
       secure: s.secure,
       clearPassword: false,
     });
@@ -214,6 +221,7 @@ export function EmailSettings() {
           password: mail.password,
           clearPassword: mail.clearPassword,
           from: mail.from,
+          appUrl: mail.panelUrl,
         }),
       });
       const data = await res.json();
@@ -249,7 +257,7 @@ export function EmailSettings() {
       <div className="card p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="font-bold">Outbound mail</h2>
+            <h2 className="flex items-center gap-2 font-bold"><HeadingIcon icon="✉️" />Outbound mail</h2>
             <p className="mt-1 text-sm text-muted">
               Where these messages are sent from. The wording of each one is edited below; the mail
               server itself is configured here (or in the environment, which wins).
@@ -353,6 +361,26 @@ export function EmailSettings() {
               onChange={(e) => setMail((m) => ({ ...m, from: e.target.value }))}
             />
           </label>
+          <label className="sm:col-span-2">
+            <span className="mb-1 block text-sm font-semibold">Panel address</span>
+            <input
+              className="input"
+              inputMode="url"
+              autoComplete="url"
+              spellCheck={false}
+              placeholder="https://radio.example.com"
+              value={mail.panelUrl}
+              onChange={(e) => setMail((m) => ({ ...m, panelUrl: e.target.value }))}
+            />
+            <span className="mt-1 block text-xs text-muted">
+              Public base URL used in verification, reset and digest links.
+              {status?.appUrlFromEnv
+                ? " APP_URL is set on this server, so it wins over this field."
+                : status?.appUrlSaved
+                  ? " Leave blank to fall back to the local address."
+                  : ` Leave blank to use ${status?.appUrl || "the local address"}.`}
+            </span>
+          </label>
           <label className="flex items-center gap-2 text-sm sm:col-span-2">
             <input
               type="checkbox"
@@ -404,7 +432,7 @@ export function EmailSettings() {
           <div className="card p-6">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
-                <h2 className="font-bold">{def.label}</h2>
+                <h2 className="flex items-center gap-2 font-bold"><HeadingIcon icon="📧" />{def.label}</h2>
                 <p className="mt-1 max-w-2xl text-sm text-muted">{def.when}</p>
                 <p className="mt-1 text-xs text-muted">
                   Goes to: {def.recipient}
@@ -499,7 +527,7 @@ export function EmailSettings() {
           ) : null}
 
           <div className="card p-6">
-            <h2 className="font-bold">Preview</h2>
+            <h2 className="flex items-center gap-2 font-bold"><HeadingIcon icon="👁️" />Preview</h2>
             <p className="mt-1 text-sm text-muted">
               Rendered with this install&apos;s URL and sample values, using the same renderer the
               mailer uses. The test send uses these values too.

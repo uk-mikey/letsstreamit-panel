@@ -16,7 +16,10 @@ export default async function AdminNewStationPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight">New station</h1>
+          <h1 className="flex items-center gap-2.5 text-3xl font-bold tracking-tight">
+            <span aria-hidden className="text-2xl leading-none">➕</span>
+            New station
+          </h1>
           <p className="mt-1 text-sm text-muted">
             Pick an engine (Icecast, Shoutcast, MediaMTX, SRS, Red5 Free, Red5 Pro or NGINX RTMP) — ports are auto-allocated
             from the admin range and the station opens in your dashboard.

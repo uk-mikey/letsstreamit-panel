@@ -77,9 +77,11 @@ section("The preset list");
 check("ids are unique and kebab-case", new Set(themeIds()).size === THEMES.length && THEMES.every((t) => /^[a-z0-9-]+$/.test(t.id)));
 check(
   "the added presets are shipped",
-  ["ocean", "grape", "terminal", "slate", "sand"].every(isThemeId)
+  ["ocean", "grape", "terminal", "slate", "sand", "coffee", "neon", "rosewood", "sakura", "mint"].every(
+    isThemeId
+  )
 );
-check("the list matches the documented count", THEMES.length === 13, [`${THEMES.length} presets`]);
+check("the list matches the documented count", THEMES.length === 18, [`${THEMES.length} presets`]);
 check(
   "every preset names itself and says what it is",
   THEMES.every((t) => t.name.trim().length > 2 && t.description.trim().length > 20)

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Alert, CopyButton, Field } from "@/components/ui";
 import { SITE_TEMPLATES, templatePreview, type SiteTemplate } from "@/lib/site-templates";
+import { HeadingIcon } from "@/components/heading-icon";
 import {
   MAX_ABOUT,
   MAX_BOOKING_NOTE,
@@ -264,7 +265,10 @@ export function WebsiteEditor({
           automatic sections, and nothing reaches the database until Save. */}
       <div className="rounded-xl border border-edge p-4">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h3 className="text-sm font-bold">Start from a template</h3>
+          <h3 className="flex items-center gap-2 text-sm font-bold">
+            <HeadingIcon icon="🧩" className="text-sm" />
+            Start from a template
+          </h3>
           <span className="text-xs text-muted">{SITE_TEMPLATES.length} ready-made sites</span>
         </div>
         <p className="mt-1 text-xs text-muted">
@@ -306,7 +310,10 @@ export function WebsiteEditor({
           the station's live schedule and archive, so they stay correct without
           anyone re-saving the site. */}
       <div className="rounded-xl border border-edge p-4">
-        <h3 className="text-sm font-bold">Sections</h3>
+        <h3 className="flex items-center gap-2 text-sm font-bold">
+          <HeadingIcon icon="🧱" className="text-sm" />
+          Sections
+        </h3>
         <p className="mt-1 text-xs text-muted">
           Nothing here is copied into the site: the schedule, the episodes and the downloads are the
           station&rsquo;s own data, so a show you move on the Schedule tab or a mix a listener uploads is
@@ -428,7 +435,10 @@ export function WebsiteEditor({
       {/* ------------------------------------------------------------ links */}
       <div className="rounded-xl border border-edge p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-sm font-bold">Links</h3>
+          <h3 className="flex items-center gap-2 text-sm font-bold">
+            <HeadingIcon icon="🔗" className="text-sm" />
+            Links
+          </h3>
           <button
             type="button"
             className="btn btn-ghost"
@@ -484,7 +494,10 @@ export function WebsiteEditor({
       {/* ------------------------------------------------------------ pages */}
       <div className="rounded-xl border border-edge p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-sm font-bold">Pages</h3>
+          <h3 className="flex items-center gap-2 text-sm font-bold">
+            <HeadingIcon icon="📄" className="text-sm" />
+            Pages
+          </h3>
           <button
             type="button"
             className="btn btn-ghost"

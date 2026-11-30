@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Alert } from "@/components/ui";
 import { userRadioIcon } from "@/lib/admin-users-icons";
+import { AUDIO_ENGINE_CHOICES } from "@/lib/engines";
 
 type UserRow = {
   id: string;
@@ -12,6 +13,8 @@ type UserRow = {
   role: string;
   suspended: boolean;
   emailVerified: boolean;
+  /** Assigned streaming server ("" = the account chooses per station). */
+  streamingEngine: string;
   createdAt: string;
 };
 
@@ -88,6 +91,20 @@ export function AdminUsersTable() {
     setEditing(null);
   }
 
+  /** Assign the streaming server this account's new radio stations run on. */
+  async function assign(u: UserRow, engine: string) {
+    const label = engine
+      ? AUDIO_ENGINE_CHOICES.find((choice) => choice.value === engine)?.label ?? engine
+      : "";
+    await patch(
+      u.id,
+      { streamingEngine: engine },
+      engine
+        ? `${u.email} is now assigned to ${label}. New radio stations on this account will run on it; existing stations keep the server they were built on.`
+        : `${u.email} can choose any streaming server again.`
+    );
+  }
+
   async function remove(u: UserRow) {
     if (
       !confirm(
@@ -122,6 +139,7 @@ export function AdminUsersTable() {
               <th>User</th>
               <th>Email</th>
               <th>Role</th>
+              <th>Streaming server</th>
               <th>Verified</th>
               <th>Status</th>
               <th>Joined</th>
@@ -151,8 +169,9 @@ export function AdminUsersTable() {
                         onChange={(e) => setDraft((d) => ({ ...d, email: e.target.value }))}
                       />
                     </td>
-                    <td colSpan={4} className="text-muted">
-                      Role, verification and suspension are unchanged by a profile edit.
+                    <td colSpan={5} className="text-muted">
+                      Role, streaming server, verification and suspension are unchanged by a
+                      profile edit.
                     </td>
                   </>
                 ) : (
@@ -171,6 +190,31 @@ export function AdminUsersTable() {
                         <span className="shrink-0">{userRadioIcon(12)}</span>
                         {u.role}
                       </span>
+                    </td>
+                    <td>
+                      {u.role === "admin" ? (
+                        <span
+                          className="text-xs text-muted"
+                          title="Admins choose a streaming server for each station."
+                        >
+                          per station
+                        </span>
+                      ) : (
+                        <select
+                          className="input max-w-56 !py-1 !text-xs"
+                          value={u.streamingEngine || ""}
+                          disabled={busy !== null}
+                          title="The streaming server this account's new radio stations run on"
+                          onChange={(e) => void assign(u, e.target.value)}
+                        >
+                          <option value="">User&apos;s choice</option>
+                          {AUDIO_ENGINE_CHOICES.map((choice) => (
+                            <option key={choice.value} value={choice.value}>
+                              {choice.label}
+                            </option>
+                          ))}
+                        </select>
+                      )}
                     </td>
                     <td>
                       {u.emailVerified ? (

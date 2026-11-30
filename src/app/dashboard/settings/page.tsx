@@ -39,7 +39,10 @@ export default async function SettingsPage() {
   return (
     <div className="mx-auto max-w-2xl space-y-6">
       <div>
-        <h1 className="text-3xl font-bold tracking-tight">Account settings</h1>
+        <h1 className="flex items-center gap-2.5 text-3xl font-bold tracking-tight">
+          <span aria-hidden className="text-2xl leading-none">👤</span>
+          Account settings
+        </h1>
         <p className="mt-1 text-sm text-muted">Manage your profile, email, password and two-factor authentication.</p>
       </div>
 

@@ -2,12 +2,13 @@
 import { useState } from "react";
 import { Alert, Field } from "@/components/ui";
 import type { Chapter } from "@/lib/programming-shared";
+import { HeadingIcon } from "@/components/heading-icon";
 export function ReplayChapters({ stationId, episodes }: { stationId: string; episodes: { id: string; title: string; chapters: Chapter[] }[] }) {
   const [selected, setSelected] = useState(episodes[0]?.id || "");
   const [text, setText] = useState(episodes[0]?.chapters.map((c) => `${c.start} | ${c.headline}`).join("\n") || "");
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
-  return <section className="card p-6"><span className="badge badge-ember">Local archive tools</span><h2 className="mt-3 text-lg font-bold">Replay chapters</h2><p className="mt-2 text-sm text-muted">Bookmark tracks, interviews and memorable moments without a transcription service. One line per chapter: seconds | title. Saving replaces the episode’s chapter list; an empty list clears it.</p>
+  return <section className="card p-6"><span className="badge badge-ember">Local archive tools</span><h2 className="mt-3 flex items-center gap-2 text-lg font-bold"><HeadingIcon icon="🎬" />Replay chapters</h2><p className="mt-2 text-sm text-muted">Bookmark tracks, interviews and memorable moments without a transcription service. One line per chapter: seconds | title. Saving replaces the episode’s chapter list; an empty list clears it.</p>
     {message ? <div className="mt-4"><Alert kind={message.ok ? "ok" : "error"}>{message.text}</Alert></div> : null}
     <form className="mt-5 space-y-4" onSubmit={async (e) => { e.preventDefault(); setBusy(true); setMessage(null); try {
       const chapters = text.split("\n").filter((line) => line.trim()).map((line) => { const split = line.indexOf("|"); if (split < 0) throw new Error("Each line needs seconds | title."); const raw = line.slice(0, split).trim(); if (!/^\d+$/.test(raw)) throw new Error("Chapter times must be whole seconds."); return { start: Number(raw), headline: line.slice(split + 1).trim() }; });

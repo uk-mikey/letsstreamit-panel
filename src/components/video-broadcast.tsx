@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Alert, CopyButton } from "@/components/ui";
+import { HeadingIcon } from "@/components/heading-icon";
 import { VideoPlayer } from "@/components/video-player";
 
 type VideoStatus = {
@@ -150,7 +151,8 @@ export function VideoBroadcast({
           ) : null}
 
           <div className="space-y-3 rounded-xl border border-white/10 bg-raised p-4">
-            <h3 className="text-sm font-bold uppercase tracking-wider text-muted">
+            <h3 className="flex items-center gap-2 text-sm font-bold uppercase tracking-wider text-muted">
+              <HeadingIcon icon="🎥" className="text-sm" />
               OBS — Custom service via {engineName}
             </h3>
             <Field label="Server" value={rtmpServer} secret={data?.engine === "red5"} />
@@ -206,7 +208,8 @@ export function VideoBroadcast({
           </div>
 
           <div className="space-y-2 rounded-xl border border-white/10 bg-raised p-4">
-            <h3 className="text-sm font-bold uppercase tracking-wider text-muted">
+            <h3 className="flex items-center gap-2 text-sm font-bold uppercase tracking-wider text-muted">
+              <HeadingIcon icon="🧪" className="text-sm" />
               Test without a camera
             </h3>
             <p className="text-xs leading-relaxed text-muted">

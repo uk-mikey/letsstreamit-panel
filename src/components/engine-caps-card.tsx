@@ -1,4 +1,5 @@
 import { cpuPercentOf, memoryMbOf, inspectStationCaps, type CapsVerdict } from "@/lib/engine-caps-report";
+import { HeadingIcon } from "@/components/heading-icon";
 
 /**
  * The Health tab's answer to "are the caps real?".
@@ -24,7 +25,10 @@ export function EngineCapsCard({ station }: { station: { id: string; streamKey?:
     <div className="card p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="font-bold">Engine resource caps</h2>
+          <h2 className="flex items-center gap-2 font-bold">
+            <HeadingIcon icon="🧮" />
+            Engine resource caps
+          </h2>
           <p className="mt-1 max-w-2xl text-sm text-muted">
             Each station&apos;s engines run in their own cgroup with memory, CPU and process limits, so
             one run-away encoder cannot take the whole host. This is read from the kernel, not from

@@ -6,6 +6,7 @@ import { Alert, CopyButton, Field } from "@/components/ui";
 // type` is erased, so no database code reaches the browser.
 import type { PushSendRow } from "@/lib/push";
 import { PUSH_AUDIENCES, PUSH_EVENTS, PUSH_PATH, type PushAudience } from "@/lib/push-shared";
+import { HeadingIcon } from "@/components/heading-icon";
 
 export type PushDeviceView = {
   id: string;
@@ -245,7 +246,10 @@ export function PushConsole({
     <section className="card p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="font-bold">Mobile push</h2>
+          <h2 className="flex items-center gap-2 font-bold">
+            <HeadingIcon icon="🔔" />
+            Mobile push
+          </h2>
           <p className="mt-1 max-w-2xl text-sm text-muted">
             {station
               ? `The listener app registers each install and subscribes it to the notifications it wants; this panel then reaches those phones when ${station.name} goes live, a show is due, a request comes round — or when you send something from here. This is ${station.name}'s own view: its devices, its sends, its wiring.`
@@ -265,7 +269,8 @@ export function PushConsole({
       {ok ? <div className="mt-3"><Alert kind="ok">{ok}</Alert></div> : null}
 
       {/* ------------------------------------------------------------ devices */}
-      <h3 className="mt-6 text-sm font-semibold uppercase tracking-wide text-muted">
+      <h3 className="mt-6 flex items-center gap-2 text-sm font-semibold uppercase tracking-wide text-muted">
+        <HeadingIcon icon="📱" className="text-sm" />
         {station ? `Devices subscribed to ${station.name}` : "Registered devices"}
       </h3>
       <div className="mt-3 overflow-x-auto">
@@ -358,7 +363,8 @@ export function PushConsole({
       </div>
 
       {/* ------------------------------------------- a message from this page */}
-      <h3 className="mt-6 text-sm font-semibold uppercase tracking-wide text-muted">
+      <h3 className="mt-6 flex items-center gap-2 text-sm font-semibold uppercase tracking-wide text-muted">
+        <HeadingIcon icon="📤" className="text-sm" />
         {station ? `Send a push from ${station.name}` : "Send a test push"}
       </h3>
       <p className="mt-1 text-sm text-muted">
@@ -444,7 +450,8 @@ export function PushConsole({
       ) : null}
 
       {/* ------------------------------------------------------------ history */}
-      <h3 className="mt-6 text-sm font-semibold uppercase tracking-wide text-muted">
+      <h3 className="mt-6 flex items-center gap-2 text-sm font-semibold uppercase tracking-wide text-muted">
+        <HeadingIcon icon="📜" className="text-sm" />
         {station ? `What this panel pushed about ${station.name}` : "What this panel pushed"}
       </h3>
       <div className="mt-3 overflow-x-auto">

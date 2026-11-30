@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Alert } from "@/components/ui";
+import { HeadingIcon } from "@/components/heading-icon";
 
 type Settings = {
   digestEnabled: boolean;
@@ -76,7 +77,10 @@ export function DigestCard({
     <div className="card p-6">
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
-          <h2 className="font-bold">Weekly digest &amp; rights report</h2>
+          <h2 className="flex items-center gap-2 font-bold">
+            <HeadingIcon icon="📬" />
+            Weekly digest &amp; rights report
+          </h2>
           <p className="mt-1 max-w-2xl text-sm text-muted">
             One email a week to your newsletter subscribers: this week&rsquo;s shows, the newest
             episodes and the most-played tracks. The rights report goes to you monthly with the

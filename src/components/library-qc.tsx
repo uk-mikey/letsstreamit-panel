@@ -3,6 +3,7 @@
 import { useState } from "react";
 import type { QcIssue, QcSummary } from "@/lib/library-qc";
 import { Alert } from "@/components/ui";
+import { HeadingIcon } from "@/components/heading-icon";
 
 const ISSUE_LABELS: Record<QcIssue, string> = {
   "no-title": "No title tag",
@@ -77,7 +78,10 @@ export function LibraryQc({
     <div className="card p-6">
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
-          <h2 className="font-bold">Library health check</h2>
+          <h2 className="flex items-center gap-2 font-bold">
+            <HeadingIcon icon="🩺" />
+            Library health check
+          </h2>
           <p className="mt-1 max-w-2xl text-sm text-muted">
             Looks at the audio files themselves — dead air at the edges, quiet masters, clipping,
             duplicates and missing tags — and never changes them. Scanned {summary.scanned} of{" "}

@@ -32,7 +32,10 @@ export default async function AdminAuditPage({
     <div className="space-y-6">
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Audit trail</h1>
+          <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight">
+            <span aria-hidden className="text-xl leading-none">📋</span>
+            Audit trail
+          </h1>
           <p className="mt-1 max-w-2xl text-sm text-muted">
             Changes made through the panel, with the account and station they belong to. Deleting a
             station deletes its rows with it — the absence is the record.

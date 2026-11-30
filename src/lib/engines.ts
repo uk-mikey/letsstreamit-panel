@@ -287,6 +287,18 @@ export const AUDIO_ENGINE_CHOICES: { value: string; label: string; hint?: string
   },
 ];
 
+/**
+ * True when `value` names one of the streaming servers a radio can be built
+ * on. Used by the admin user table, which assigns an account to one of them:
+ * strict, because an assignment is stored and later forced onto a station, so
+ * a typo must be refused rather than silently become Icecast 2.
+ */
+export function isAudioEngine(value: unknown): value is string {
+  return (
+    typeof value === "string" && AUDIO_ENGINE_CHOICES.some((choice) => choice.value === value)
+  );
+}
+
 /** A video engine id from anything stored or submitted; unknown values default. */
 export function normalizeVideoEngine(value: unknown): VideoEngineId {
   if (value === "srs") return "srs";

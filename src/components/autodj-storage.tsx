@@ -28,6 +28,7 @@ import {
   type DiskUsageLike,
 } from "@/lib/server-load";
 import { Meter, toneBadge, type Tone } from "@/components/usage";
+import { HeadingIcon } from "@/components/heading-icon";
 
 /** What the library's own state reads as, in the badge. */
 const LIBRARY_LABEL: Record<Tone, string> = {
@@ -76,7 +77,10 @@ export function AutoDjStorage({
     <section className="card p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="font-bold">AutoDJ storage</h2>
+          <h2 className="flex items-center gap-2 font-bold">
+            <HeadingIcon icon="💾" />
+            AutoDJ storage
+          </h2>
           <p className="mt-1 text-sm text-muted">
             Where your music lives, how much of this station&apos;s allocation it uses, and what is
             left on the server for it.

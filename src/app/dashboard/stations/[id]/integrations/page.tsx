@@ -16,6 +16,7 @@ import { SimulcastCard } from "@/components/simulcast-card";
 import { WebhookManager } from "@/components/webhook-manager";
 import { MusicPlatformsCard } from "@/components/music-platforms-card";
 import { StationTransferCard } from "@/components/station-transfer";
+import { HeadingIcon } from "@/components/heading-icon";
 
 export const dynamic = "force-dynamic";
 
@@ -45,7 +46,10 @@ export default async function IntegrationsPage({ params }: { params: Promise<{ i
     <div className="space-y-6">
       <div className="grid gap-6">
         <div className="card p-6">
-          <h2 className="font-bold">Podcast &amp; feeds</h2>
+          <h2 className="flex items-center gap-2 font-bold">
+            <HeadingIcon icon="🎙️" />
+            Podcast &amp; feeds
+          </h2>
           <p className="mt-1 text-sm text-muted">
             Everything listeners and tools can subscribe to. The podcast feed turns your track
             history into an RSS feed.
@@ -116,7 +120,10 @@ export default async function IntegrationsPage({ params }: { params: Promise<{ i
       <StationTransferCard stationId={st.id} />
 
       <div className="card p-6">
-        <h2 className="font-bold">API keys</h2>
+        <h2 className="flex items-center gap-2 font-bold">
+          <HeadingIcon icon="🔑" />
+          API keys
+        </h2>
         <p className="mt-1 text-sm text-muted">
           Keys are created on your <strong>API console</strong>, which shows the key once so you can
           copy it — this panel keeps only a hash and cannot display it again. Use one as{" "}

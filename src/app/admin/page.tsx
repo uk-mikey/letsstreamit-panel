@@ -25,7 +25,10 @@ export default async function AdminOverviewPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight">System overview</h1>
+          <h1 className="flex items-center gap-2.5 text-3xl font-bold tracking-tight">
+            <span aria-hidden className="text-2xl leading-none">🖥️</span>
+            System overview
+          </h1>
           <p className="mt-1 text-sm text-muted">
             Engine processes, ports, listeners and server health — live.
           </p>
