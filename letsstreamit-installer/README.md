@@ -5,9 +5,9 @@ host in case the LetsStreamIt domains are unavailable. `install.sh` here is a
 byte-identical copy of `public/install.sh` in the panel source; keep the two in sync.
 
 - **Repository:** `uk-mikey/letsstreamit-installer` (default branch `main`)
-- **File:** `install.sh` — 3,215 lines, 156,003 bytes
+- **File:** `install.sh` — 3,218 lines, 156,046 bytes
 - **Release:** 1.1.6
-- **SHA-256:** `1b15ff608bd530192528147d87bf87b08814a49d3b289e4e4913d0513f77dcda`
+- **SHA-256:** `30a4bfef7b5f1f4d1645215f75f1f617967a811325ef91fcdea47f6b7d94bb69`
 
 ## Install
 
@@ -28,7 +28,7 @@ curl -fsSL https://raw.githubusercontent.com/uk-mikey/letsstreamit-installer/mai
 ```sh
 curl -fsSL -o install.sh https://raw.githubusercontent.com/uk-mikey/letsstreamit-installer/main/install.sh
 sha256sum install.sh
-# expected: 1b15ff608bd530192528147d87bf87b08814a49d3b289e4e4913d0513f77dcda
+# expected: 30a4bfef7b5f1f4d1645215f75f1f617967a811325ef91fcdea47f6b7d94bb69
 ```
 
 ## Download hosts
@@ -48,14 +48,17 @@ The tarball fallback tries these in order when a download from `DEFAULT_SOURCE_U
 
 | Host | URL | Fetchable by `curl` |
 | --- | --- | --- |
-| GitHub release (tried first) | `https://github.com/uk-mikey/letsstreamit-panel/releases/download/v1.1.6/letsstreamit-full-backup-2026-11-30.tar.gz` | yes — 1,727,694 bytes, `34801fc8…` |
-| Google Drive | `https://drive.usercontent.google.com/download?id=1xrA98rP67SzkgwD0aVkNRyDChxDY4CJJ&export=download&confirm=t` | yes — 1,727,694 bytes, `34801fc8…` |
+| GitHub release (tried first) | `https://github.com/uk-mikey/letsstreamit-panel/releases/download/v1.1.6/letsstreamit-full-backup-2026-11-30.tar.gz` | yes — 1,727,738 bytes, `470c97bf…` |
 | OneDrive | `https://1drv.ms/u/c/a465a359eb6dceb4/IQBZlzkAVMpyTZMrkfXGeLznAS4kko9vZNHQTHeB6PmyOTE` | no — HTTP 403 "The request is blocked"; browser only |
 
-All three hosts carry the 1.1.6 source this script ships, so the fallback installs the current
+Both hosts carry the 1.1.6 source this script ships, so the fallback installs the current
 release with no warning. The GitHub release asset is tried first: it is a plain CDN download with
-no quota and no share-link redirects. Google Drive answers anonymously but can hit its daily quota,
-and OneDrive share links are the flakiest for scripts.
+no quota and no share-link redirects, and OneDrive share links are the flakiest for scripts.
+
+**Google Drive is not a fallback right now.** Its file still holds the previous 1.1.6 archive, so a
+download from it would fail the `SOURCE_SHA256` pin; `install.sh` leaves the URL out until that
+file is replaced with this release's tarball (1,727,738 bytes, `470c97bf…`), then it can be added
+back to `BACKUP_SOURCE_URLS`.
 
 A version string proves nothing about the bytes, so `install.sh` also pins the archive's
 `sha256` in `SOURCE_SHA256` (next to `SCRIPT_RELEASE`). Every download — primary host and

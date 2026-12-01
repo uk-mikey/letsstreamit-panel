@@ -36,7 +36,7 @@
 #   SOURCE_URL=https://…        source tarball to download & unpack into APP_DIR
 #                               (default: the GitHub release asset of this
 #                               release — a plain CDN file, no git involved; the
-#                               panel's own /source, Drive and OneDrive are tried
+#                               panel's own /source and OneDrive are tried
 #                               automatically when that download fails)
 #   MIRROR_FLOOR=installed      what a backup mirror may carry: "installed"
 #                               (default) takes an archive older than this
@@ -193,28 +193,31 @@ MIRROR_FLOOR="${MIRROR_FLOOR:-installed}"
 # from DEFAULT_SOURCE_URL fails and the operator did not name a SOURCE_URL of
 # their own — an address they typed is theirs to fix, not ours to route around.
 #
-# Each line is a full URL; add a mirror by adding a line. All three carry the
-# 1.1.6 source this installer ships, so they satisfy the release floor and
-# install with no warning. Order is by how likely a download is to succeed: the
-# panel's own /source is the canonical copy, Google Drive answers anonymously but
-# can hit quota, OneDrive is last because its share links are the flakiest for
-# scripts. MIRROR_FLOOR is the knob for the day one of them falls behind:
-# "installed" (default) takes an older archive with one warning, provided it is
-# not older than the panel already on the host, and "release" holds mirrors to
-# the primary host's floor instead.
+# Each line is a full URL; add a mirror by adding a line. Both carry the 1.1.6
+# source this installer ships, so they satisfy the release floor and install
+# with no warning. Order is by how likely a download is to succeed: the panel's
+# own /source is the canonical copy, OneDrive is last because its share links
+# are the flakiest for scripts. MIRROR_FLOOR is the knob for the day one of them
+# falls behind: "installed" (default) takes an older archive with one warning,
+# provided it is not older than the panel already on the host, and "release"
+# holds mirrors to the primary host's floor instead.
 #
-# Google Drive serves the bytes to curl; OneDrive answers a non-browser client
-# with HTTP 403, so that entry only helps someone downloading the tarball by hand.
+# Google Drive is deliberately absent: its copy still holds the previous 1.1.6
+# archive, whose digest this installer refuses, so offering it would only add a
+# download that must fail. Put its line back once that file is replaced with
+# this release's tarball.
+#
+# OneDrive answers a non-browser client with HTTP 403, so that entry only helps
+# someone downloading the tarball by hand.
 BACKUP_SOURCE_URLS="
 https://onair.letsstreamit.com/source
-https://drive.usercontent.google.com/download?id=1xrA98rP67SzkgwD0aVkNRyDChxDY4CJJ&export=download&confirm=t
 https://1drv.ms/u/c/a465a359eb6dceb4/IQBZlzkAVMpyTZMrkfXGeLznAS4kko9vZNHQTHeB6PmyOTE
 "
 # The install commands this script prints: primary first, backup after it.
 INSTALL_URL="https://onair.letsstreamit.com/install.sh"
 # The backup is the GitHub mirror, which carries the script only — the source
 # tarball's primary is the panel release asset (DEFAULT_SOURCE_URL), with the
-# panel's own /source, Drive and OneDrive listed in BACKUP_SOURCE_URLS above.
+# panel's own /source and OneDrive listed in BACKUP_SOURCE_URLS above.
 BACKUP_INSTALL_URL="https://raw.githubusercontent.com/uk-mikey/letsstreamit-installer/main/install.sh"
 # The release this installer ships: the source tree the primary host serves.
 # check_archive_version refuses any archive older than this from the primary host
@@ -230,7 +233,7 @@ SCRIPT_RELEASE="1.1.6"
 # version string is never unpacked over a panel — the version guard cannot see
 # any of those. Bump with each release, next to the archive's filename.
 if [ -n "${SOURCE_SHA256:-}" ]; then SOURCE_SHA256_GIVEN=1; else SOURCE_SHA256_GIVEN=0; fi
-SOURCE_SHA256="${SOURCE_SHA256:-34801fc8bc9c9093fea1a878d9e04c7603d6e5e69d85ae6bc09256bfa64969ae}"
+SOURCE_SHA256="${SOURCE_SHA256:-470c97bff39a452f086fbc41974e1e6c6cf12a2de2104162f68d4bda16c6e772}"
 # A hosted manifest (src/lib/hosted-manifest.ts) can supply the source URL and the
 # version being installed; an explicit SOURCE_URL always wins over it.
 MANIFEST_URL="${MANIFEST_URL:-}"

@@ -158,11 +158,18 @@ check(
   defaultSource
 );
 check(
-  "and the backups are the panel's own /source, Drive and OneDrive",
-  backupUrls.length === 3 &&
+  "and the backups are the panel's own /source and OneDrive",
+  backupUrls.length === 2 &&
     backupUrls[0] === "https://onair.letsstreamit.com/source" &&
-    backupUrls[1].includes("drive.usercontent.google.com/download") &&
-    backupUrls[2].startsWith("https://1drv.ms/"),
+    backupUrls[1].startsWith("https://1drv.ms/"),
+  backupUrls
+);
+// The Google Drive mirror holds the previous archive, so listing it would offer
+// a fallback that can only fail the sha256 pin. It comes back when that file is
+// replaced; until then the installer must not name it.
+check(
+  "the stale Google Drive copy is not offered as a fallback",
+  !backupUrls.some((url) => url.includes("drive.usercontent.google.com")),
   backupUrls
 );
 
