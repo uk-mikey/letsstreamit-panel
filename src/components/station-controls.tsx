@@ -91,15 +91,24 @@ export function CreateStationForm({
   engineStatus = [],
   videoEngineStatuses = [],
   assignedEngine,
+  owners,
 }: {
   canEditLimits: boolean;
   engineStatus?: EngineStatus[];
   videoEngineStatuses?: EngineStatus[];
   /** Streaming server an admin assigned to this account ("" = free choice). */
   assignedEngine?: string;
+  /**
+   * Accounts an administrator may build a station for. Present only on
+   * Admin → New station: the station belongs to the chosen account, and the
+   * operator keeps full access to it through the admin role.
+   */
+  owners?: { id: string; email: string; name: string | null }[];
 }) {
   const router = useRouter();
   const [name, setName] = useState("");
+  // "" = this admin's own account, the historical behaviour.
+  const [ownerId, setOwnerId] = useState("");
   // An administrator can assign this account a streaming server (Admin →
   // Users). The picker then shows that server as fixed: only a known engine
   // locks the form, and the POST route applies the same rule server-side, so a
@@ -178,6 +187,9 @@ export function CreateStationForm({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           name,
+          // Who owns it: absent for an owner creating their own station, the
+          // chosen account when an administrator builds one for somebody.
+          ...(ownerId ? { userId: ownerId } : {}),
           // What serves this station: the chosen radio engine, or the chosen
           // video ingest — stored in the same column, never left at an audio
           // default nobody picked.
@@ -211,6 +223,25 @@ export function CreateStationForm({
   return (
     <form onSubmit={submit} className="space-y-3">
       {error ? <Alert>{error}</Alert> : null}
+      {owners ? (
+        <Field
+          label="Owner"
+          hint="The account this station belongs to. It appears in their dashboard, and you keep full access to it."
+        >
+          <select
+            className="input"
+            value={ownerId}
+            onChange={(e) => setOwnerId(e.target.value)}
+          >
+            <option value="">Me — my own account</option>
+            {owners.map((one) => (
+              <option key={one.id} value={one.id}>
+                {one.name ? `${one.name} — ${one.email}` : one.email}
+              </option>
+            ))}
+          </select>
+        </Field>
+      ) : null}
       <Field label="Station name">
         <input
           className="input"

@@ -2,7 +2,7 @@ import { NextRequest } from "next/server";
 import { asc, eq } from "drizzle-orm";
 import { isResponse, requireUserApi } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { stations } from "@/lib/schema";
+import { stations, users } from "@/lib/schema";
 import { capture } from "@/lib/analytics";
 import { createStation } from "@/lib/stations";
 import { stationCount, streamAllowance } from "@/lib/provisioning";
@@ -32,6 +32,8 @@ export async function POST(req: NextRequest) {
     autodj?: boolean;
     hdAudio?: boolean;
     diskQuotaMb?: number | null;
+    /** The account that will own the station — administrators only. */
+    userId?: string;
   };
   try {
     body = await req.json();
@@ -49,22 +51,53 @@ export async function POST(req: NextRequest) {
     delete body.bitrate;
     delete body.hdAudio;
     delete body.diskQuotaMb;
+    // Building a station for somebody else is an administrator's action, so
+    // every other caller's `userId` is dropped before it can reach
+    // createStation; the form at Admin → New station is the only one that
+    // sends it.
+    delete body.userId;
   }
 
-  // A streaming server assigned to this account (Admin → Users) decides what
-  // serves its new radio stations. The create form shows the assignment as
-  // fixed, and this is what keeps a stale form, a script or a hand-written POST
-  // from landing a station on a server the host did not assign. A video
-  // station still chooses its own ingest — the assignment is an audio engine.
-  if (user.role !== "admin" && user.streamingEngine) {
-    const kind = body.kind === "video" ? "video" : "audio";
-    if (kind === "audio") body.engine = user.streamingEngine;
+  // Who the station belongs to. An administrator can create one for any
+  // account (Admin → New station): it is owned by that account from the first
+  // row, and the operator still reaches it through the admin role's access to
+  // every station. A suspended or missing account is refused here rather than
+  // left with a station nobody can sign in to.
+  let owner = { id: user.id, streamingEngine: user.streamingEngine ?? "" };
+  if (typeof body.userId === "string" && body.userId && body.userId !== user.id) {
+    const rows = await db()
+      .select({ id: users.id, suspended: users.suspended, streamingEngine: users.streamingEngine })
+      .from(users)
+      .where(eq(users.id, body.userId))
+      .limit(1);
+    const target = rows[0];
+    if (!target) return Response.json({ error: "That account does not exist." }, { status: 404 });
+    if (target.suspended) {
+      return Response.json(
+        { error: "That account is suspended — unsuspend it before creating a station for it." },
+        { status: 400 }
+      );
+    }
+    owner = { id: target.id, streamingEngine: target.streamingEngine };
   }
+
+  // A streaming server assigned to an account (Admin → Users) decides what
+  // serves its new radio stations. For the account's own request the
+  // assignment always wins, and the create form shows it as fixed. When an
+  // administrator builds the station, it applies only if they left the engine
+  // unspecified — their picker is the deliberate answer — which keeps a script
+  // or a hand-written POST from landing on a server the host did not assign.
+  // A video station still chooses its own ingest; the assignment is an audio
+  // engine.
+  const kind = body.kind === "video" ? "video" : "audio";
+  const assigned = user.role === "admin" ? (body.engine ? "" : owner.streamingEngine) : owner.streamingEngine;
+  if (kind === "audio" && assigned) body.engine = assigned;
 
   // A plan sold by a hosting company covers a number of streams (stations).
-  // Accounts with no plan attached — the operator's own — are not capped here.
-  const allowance = await streamAllowance(user.id);
-  if (allowance !== null && (await stationCount(user.id)) >= allowance) {
+  // The cap follows the account that owns the stations, so a station created
+  // on somebody's behalf counts against their plan, not the operator's.
+  const allowance = await streamAllowance(owner.id);
+  if (allowance !== null && (await stationCount(owner.id)) >= allowance) {
     return Response.json(
       {
         error: `This account's plan covers ${allowance} stream${allowance === 1 ? "" : "s"}, and they are all in use. Ask your host for a plan with more.`,
@@ -77,7 +110,7 @@ export async function POST(req: NextRequest) {
   // this route and the provisioning API (src/lib/provisioning.ts) cannot drift.
   try {
     const created = await createStation({
-      userId: user.id,
+      userId: owner.id,
       name: (body.name || "").trim(),
       engine: body.engine,
       kind: body.kind,
