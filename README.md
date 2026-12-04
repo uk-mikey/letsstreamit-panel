@@ -272,6 +272,12 @@ The same installer is also published on GitHub. If the primary domain does not a
 curl -fsSL https://raw.githubusercontent.com/uk-mikey/letsstreamit-installer/main/install.sh | sh
 ```
 
+A third copy of the script sits on Google Drive, for when both hosts above are unreachable:
+
+```bash
+curl -fsSL "https://drive.usercontent.google.com/download?id=1vl1qbqIa_8iPyv35mRwOWDZFoZkN_I9D&export=download&confirm=t" | sh
+```
+
 The source tarball has three backup hosts of its own, and `install.sh` falls back to them on
 its own when a source download from the primary host fails.
 
