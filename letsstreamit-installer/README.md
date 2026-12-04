@@ -5,9 +5,9 @@ host in case the LetsStreamIt domains are unavailable. `install.sh` here is a
 byte-identical copy of `public/install.sh` in the panel source; keep the two in sync.
 
 - **Repository:** `uk-mikey/letsstreamit-installer` (default branch `main`)
-- **File:** `install.sh` — 3,250 lines, 157,854 bytes
+- **File:** `install.sh` — 3,252 lines, 158,084 bytes
 - **Release:** 1.1.6
-- **SHA-256:** `d6ba81b74b69bfe7a2821778335b89908c9a09f03a76ada0dd4c4f0c9cbbdaa7`
+- **SHA-256:** `a42175fd899f6f8e3ffad0adc67a9abbb103d3551c569c3bba9ef0c78f9df4b6`
 
 ## Install
 
@@ -28,7 +28,7 @@ curl -fsSL https://raw.githubusercontent.com/uk-mikey/letsstreamit-installer/mai
 ```sh
 curl -fsSL -o install.sh https://raw.githubusercontent.com/uk-mikey/letsstreamit-installer/main/install.sh
 sha256sum install.sh
-# expected: d6ba81b74b69bfe7a2821778335b89908c9a09f03a76ada0dd4c4f0c9cbbdaa7
+# expected: a42175fd899f6f8e3ffad0adc67a9abbb103d3551c569c3bba9ef0c78f9df4b6
 ```
 
 ## Download hosts
@@ -38,9 +38,9 @@ sha256sum install.sh
 | Primary | `https://onair.letsstreamit.com/install.sh` |
 | GitHub | `https://raw.githubusercontent.com/uk-mikey/letsstreamit-installer/main/install.sh` |
 | Google Drive (folder) | `https://drive.google.com/drive/folders/1UsP1SUdmcH2Sv1mPWFtWKhyvCKuQ9xWr` |
-| Google Drive (file) | `https://drive.usercontent.google.com/download?id=1gomcgdsBJlyl0bYitwRJl2udt5O3qKoe&export=download&confirm=t` |
+| Google Drive (file) | `https://drive.usercontent.google.com/download?id=1ZMmNhyUS16J31Mg1iGgoMPE3FU9Kq45g&export=download&confirm=t` |
 
-All three serve the same bytes (157,854 bytes, `d6ba81b7…`). The script names the folder
+All three serve the same bytes (158,084 bytes, `a42175fd…`). The script names the folder
 rather than the file, because a Drive file id changes on every upload. If the primary domain does not
 answer, the script uses its own source-tarball fallback, so a normal install needs only one
 reachable URL to start.
@@ -53,16 +53,19 @@ The tarball fallback tries these in order when a download from `DEFAULT_SOURCE_U
 | Host | URL | Fetchable by `curl` |
 | --- | --- | --- |
 | GitHub release (tried first) | `https://github.com/uk-mikey/letsstreamit-panel/releases/download/v1.1.6/letsstreamit-full-backup-2026-11-30.tar.gz` | yes — 1,727,738 bytes, `470c97bf…` |
+| Google Drive | `https://drive.usercontent.google.com/download?id=1aqNczZtFK_0xEZ3f5o0hYdMvafHjy4w8&export=download&confirm=t` | yes — 1,727,738 bytes, `470c97bf…` |
 | OneDrive | `https://1drv.ms/u/c/a465a359eb6dceb4/IQBZlzkAVMpyTZMrkfXGeLznAS4kko9vZNHQTHeB6PmyOTE` | no — HTTP 403 "The request is blocked"; browser only |
 
-Both hosts carry the 1.1.6 source this script ships, so the fallback installs the current
-release with no warning. The GitHub release asset is tried first: it is a plain CDN download with
-no quota and no share-link redirects, and OneDrive share links are the flakiest for scripts.
+All three carry the 1.1.6 archive this script pins — 1,727,738 bytes, `470c97bf…` — so the
+fallback installs the current release with no warning. The GitHub release asset is tried first:
+it is a plain CDN download with no quota and no share-link redirects. The Drive copy is the same
+bytes at a plain download URL. OneDrive share links are the flakiest for scripts, so they come
+last.
 
-**Google Drive is not a fallback right now.** Its file still holds the previous 1.1.6 archive, so a
-download from it would fail the `SOURCE_SHA256` pin; `install.sh` leaves the URL out until that
-file is replaced with this release's tarball (1,727,738 bytes, `470c97bf…`), then it can be added
-back to `BACKUP_SOURCE_URLS`.
+**The Drive copy has to be re-uploaded with each release.** A Drive upload gets a new file id,
+so `install.sh`'s `BACKUP_SOURCE_URLS` line moves with it, and the uploaded file must stay
+byte-identical to `SOURCE_SHA256` — otherwise every download from it is refused before anything
+is unpacked.
 
 A version string proves nothing about the bytes, so `install.sh` also pins the archive's
 `sha256` in `SOURCE_SHA256` (next to `SCRIPT_RELEASE`). Every download — primary host and

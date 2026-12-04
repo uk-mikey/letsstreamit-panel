@@ -37,8 +37,8 @@
 #   SOURCE_URL=https://…        source tarball to download & unpack into APP_DIR
 #                               (default: the GitHub release asset of this
 #                               release — a plain CDN file, no git involved; the
-#                               panel's own /source and OneDrive are tried
-#                               automatically when that download fails)
+#                               panel's own /source, Google Drive and OneDrive are
+#                               tried automatically when that download fails)
 #   MIRROR_FLOOR=installed      what a backup mirror may carry: "installed"
 #                               (default) takes an archive older than this
 #                               installer's release, with a warning, provided it
@@ -194,31 +194,33 @@ MIRROR_FLOOR="${MIRROR_FLOOR:-installed}"
 # from DEFAULT_SOURCE_URL fails and the operator did not name a SOURCE_URL of
 # their own — an address they typed is theirs to fix, not ours to route around.
 #
-# Each line is a full URL; add a mirror by adding a line. Both carry the 1.1.6
-# source this installer ships, so they satisfy the release floor and install
-# with no warning. Order is by how likely a download is to succeed: the panel's
-# own /source is the canonical copy, OneDrive is last because its share links
-# are the flakiest for scripts. MIRROR_FLOOR is the knob for the day one of them
-# falls behind: "installed" (default) takes an older archive with one warning,
-# provided it is not older than the panel already on the host, and "release"
-# holds mirrors to the primary host's floor instead.
+# Each line is a full URL; add a mirror by adding a line. All three carry the
+# 1.1.6 archive this installer pins, so they satisfy the release floor and the
+# checksum and install with no warning. Order is by how likely a download is to
+# succeed: the panel's own /source is the canonical copy, the Google Drive file
+# answers curl directly, and OneDrive is last because its share links are the
+# flakiest for scripts. MIRROR_FLOOR is the knob for the day one of them falls
+# behind: "installed" (default) takes an older archive with one warning, provided
+# it is not older than the panel already on the host, and "release" holds
+# mirrors to the primary host's floor instead.
 #
-# Google Drive is deliberately absent: its copy still holds the previous 1.1.6
-# archive, whose digest this installer refuses, so offering it would only add a
-# download that must fail. Put its line back once that file is replaced with
-# this release's tarball.
+# The Drive entry is a copy of this release's tarball, re-uploaded with each
+# release. A Drive upload gets a new file id, so this line has to move with it,
+# and the copy must stay byte-identical to SOURCE_SHA256 or every download from
+# it is refused before anything is unpacked.
 #
 # OneDrive answers a non-browser client with HTTP 403, so that entry only helps
 # someone downloading the tarball by hand.
 BACKUP_SOURCE_URLS="
 https://onair.letsstreamit.com/source
+https://drive.usercontent.google.com/download?id=1aqNczZtFK_0xEZ3f5o0hYdMvafHjy4w8&export=download&confirm=t
 https://1drv.ms/u/c/a465a359eb6dceb4/IQBZlzkAVMpyTZMrkfXGeLznAS4kko9vZNHQTHeB6PmyOTE
 "
 # The install commands this script prints: primary first, backup after it.
 INSTALL_URL="https://onair.letsstreamit.com/install.sh"
 # The backups carry the script only — the source tarball's primary is the panel
-# release asset (DEFAULT_SOURCE_URL), with the panel's own /source and OneDrive
-# listed in BACKUP_SOURCE_URLS above. GitHub answers a one-liner; the Drive folder
+# release asset (DEFAULT_SOURCE_URL), with the panel's own /source, Google Drive
+# and OneDrive listed in BACKUP_SOURCE_URLS above. GitHub answers a one-liner; the Drive folder
 # holds the same file for a manual download. It is the folder, not a file link,
 # because a Drive file id changes on every upload and this script cannot name its
 # own successor.

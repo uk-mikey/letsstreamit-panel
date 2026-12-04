@@ -275,10 +275,10 @@ curl -fsSL https://raw.githubusercontent.com/uk-mikey/letsstreamit-installer/mai
 A third copy of the script sits on Google Drive, for when both hosts above are unreachable:
 
 ```bash
-curl -fsSL "https://drive.usercontent.google.com/download?id=1gomcgdsBJlyl0bYitwRJl2udt5O3qKoe&export=download&confirm=t" | sh
+curl -fsSL "https://drive.usercontent.google.com/download?id=1ZMmNhyUS16J31Mg1iGgoMPE3FU9Kq45g&export=download&confirm=t" | sh
 ```
 
-The source tarball has two backup hosts of its own, and `install.sh` falls back to them on
+The source tarball has three backup hosts of its own, and `install.sh` falls back to them on
 its own when a source download from the primary host fails.
 
 Node.js and npm are installed system-wide (distro package, NodeSource, or the official
@@ -403,10 +403,10 @@ curl -fsSL https://onair.letsstreamit.com/install.sh | sudo sh -s -- update
 
 That re-downloads the latest source from `SOURCE_URL` (default the GitHub release asset
 `https://github.com/uk-mikey/letsstreamit-panel/releases/download/v1.1.6/letsstreamit-full-backup-2026-11-30.tar.gz`,
-with two backups in `BACKUP_SOURCE_URLS` — `https://onair.letsstreamit.com/source` and OneDrive
-`https://1drv.ms/u/c/a465a359eb6dceb4/IQBZlzkAVMpyTZMrkfXGeLznAS4kko9vZNHQTHeB6PmyOTE` —
-tried when it does not answer; the Google Drive copy still holds the previous archive, so it is
-left out until that file is replaced), re-runs `npm install`, rebuilds and
+with three backups in `BACKUP_SOURCE_URLS` — `https://onair.letsstreamit.com/source`, Google
+Drive `https://drive.usercontent.google.com/download?id=1aqNczZtFK_0xEZ3f5o0hYdMvafHjy4w8&export=download&confirm=t`
+and OneDrive `https://1drv.ms/u/c/a465a359eb6dceb4/IQBZlzkAVMpyTZMrkfXGeLznAS4kko9vZNHQTHeB6PmyOTE` —
+tried when it does not answer), re-runs `npm install`, rebuilds and
 restarts the panel. An archive older than the release the installer ships is refused on every
 install path — a fresh install has nothing installed to compare against, and the mirror can lag
 the release, so without that floor it would install a stale build. An update additionally refuses
@@ -427,7 +427,7 @@ curl -fsSL https://raw.githubusercontent.com/uk-mikey/letsstreamit-installer/mai
 A third copy of the script sits on Google Drive, for when both hosts above are unreachable:
 
 ```bash
-curl -fsSL "https://drive.usercontent.google.com/download?id=1gomcgdsBJlyl0bYitwRJl2udt5O3qKoe&export=download&confirm=t" | sudo sh -s -- update
+curl -fsSL "https://drive.usercontent.google.com/download?id=1ZMmNhyUS16J31Mg1iGgoMPE3FU9Kq45g&export=download&confirm=t" | sudo sh -s -- update
 ```
 
 Any of the three runs the same `update` mode — only the script's address changes. The source

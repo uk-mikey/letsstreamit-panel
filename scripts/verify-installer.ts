@@ -201,20 +201,21 @@ check(
   defaultSource
 );
 check(
-  "and the backups are the panel's own /source and OneDrive",
-  backupUrls.length === 2 &&
+  "and the backups are the panel's own /source, Google Drive and OneDrive",
+  backupUrls.length === 3 &&
     backupUrls[0] === "https://onair.letsstreamit.com/source" &&
-    backupUrls[1].startsWith("https://1drv.ms/"),
+    backupUrls[1].startsWith("https://drive.usercontent.google.com/download?id=") &&
+    backupUrls[2].startsWith("https://1drv.ms/"),
   backupUrls
 );
-// The *archive* copy on Google Drive still holds the previous tarball, so listing
-// it as a source host would offer a fallback that can only fail the sha256 pin.
-// The script mirror above is a different Drive file and is listed; this check is
-// about BACKUP_SOURCE_URLS only.
+// The Drive entry is the release tarball, not the installer: a `file` link to
+// install.sh here would be unpacked as an archive and fail the checksum. The
+// script's own Drive mirror is the folder constant checked above.
+const driveBackupLine = backupUrls.find((url) => url.includes("drive.usercontent.google.com")) ?? "";
 check(
-  "the stale Google Drive copy is not offered as a fallback",
-  !backupUrls.some((url) => url.includes("drive.usercontent.google.com")),
-  backupUrls
+  "the Drive backup is a tarball download, not the installer's folder or file link",
+  /[?&]export=download/.test(driveBackupLine) && !driveBackupLine.includes("/install.sh"),
+  driveBackupLine
 );
 
 section("Installer · no install path fetches a build older than the release the script ships");
