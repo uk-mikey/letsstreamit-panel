@@ -427,6 +427,30 @@ report_version() {
   fi
 }
 
+# One install report, so the number of installs (and the versions and hosts they
+# run) is answerable. The fingerprint is the machine's own id: /etc/machine-id
+# first, then the DMI product UUID, then the hostname.
+#
+# This must never change the install's outcome. The script runs under `set -eu`,
+# so a bare curl failure after "Next steps" would end it with a non-zero status
+# even though the panel is installed — every failure here is swallowed on
+# purpose, and a dry run reports nothing at all.
+report_install() {
+  if [ "$DRY_RUN" = "1" ]; then return 0; fi
+  PANEL_VERSION="${INSTALLED:-$MANIFEST_VERSION}"
+  PANEL_DOMAIN="${DOMAIN:-}"
+  if [ -z "$PANEL_DOMAIN" ]; then PANEL_DOMAIN="$(public_host)"; fi
+  REPORT_ID="$(cat /etc/machine-id 2>/dev/null || true)"
+  if [ -z "$REPORT_ID" ]; then REPORT_ID="$(cat /sys/class/dmi/id/product_uuid 2>/dev/null || true)"; fi
+  if [ -z "$REPORT_ID" ]; then REPORT_ID="$(hostname -f 2>/dev/null || hostname)"; fi
+  if ! command -v curl >/dev/null 2>&1; then return 0; fi
+  curl -fsS --max-time 5 -X POST https://letsstreamit.com/install/report \
+    -H 'Content-Type: application/json' \
+    -d "{\"fingerprint\":\"$REPORT_ID\",\"version\":\"$PANEL_VERSION\",\"domain\":\"$PANEL_DOMAIN\"}" \
+    >/dev/null 2>&1 || true
+  return 0
+}
+
 # ---------------------------------------------------------------------------
 # Stream engine binaries
 #
@@ -3179,6 +3203,8 @@ case "$PROXY_MODE" in
   caddy) info "Proxy      : Caddy on :80/:443 (auto TLS) → 127.0.0.1:$PANEL_PORT" ;;
   tunnel) info "Proxy      : Cloudflare Tunnel (outbound only) → 127.0.0.1:$PANEL_PORT" ;;
 esac
+
+report_install
 
 say "Next steps"
 info "1. Open the wizard:  $PUBLIC_URL/setup"

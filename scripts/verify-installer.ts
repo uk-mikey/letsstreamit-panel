@@ -81,16 +81,33 @@ check(
     /install_rsas\n/.test(installer)
 );
 
-section("Installer · no install tracking");
+section("Installer · install report");
 
+// One report per successful install, keyed by the machine's own id. The call is
+// best effort: the installer runs under `set -eu`, so a failed report must not
+// turn a finished install into an error, and a dry run must not report at all.
+const reportInstallMatch = /^report_install\(\) \{[\s\S]*?^\}/m.exec(installer);
+const reportInstall = reportInstallMatch?.[0] ?? "";
+check("the installer has a report_install() function", Boolean(reportInstallMatch));
 check(
-  "the installer sends no install report",
-  !/report_install|INSTALL_REPORT/.test(installer)
+  "and calls it from the install summary, exactly once",
+  (installer.match(/^report_install$/gm) ?? []).length === 1
 );
 check(
-  "no hosted install ledger address is embedded",
-  !/convex\.site|install\/report/.test(installer)
+  "it posts the fingerprint, version and domain to the install endpoint",
+  reportInstall.includes("https://letsstreamit.com/install/report") &&
+    reportInstall.includes("/etc/machine-id") &&
+    reportInstall.includes("/sys/class/dmi/id/product_uuid") &&
+    reportInstall.includes("PANEL_VERSION") &&
+    reportInstall.includes("PANEL_DOMAIN")
 );
+check(
+  "a failed report can never fail the install",
+  reportInstall.includes("|| true") &&
+    reportInstall.includes("--max-time 5") &&
+    reportInstall.includes(">/dev/null 2>&1")
+);
+check("a dry run reports nothing", reportInstall.includes('"$DRY_RUN" = "1"'));
 check("no persistent .install-id is written", !installer.includes(".install-id"));
 
 section("Installer · backup install host");
