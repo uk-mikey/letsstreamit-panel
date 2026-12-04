@@ -424,8 +424,14 @@ If `onair.letsstreamit.com` does not answer, the GitHub mirror carries the same 
 curl -fsSL https://raw.githubusercontent.com/uk-mikey/letsstreamit-installer/main/install.sh | sudo sh -s -- update
 ```
 
-It runs the same `update` mode — only the script's address changes. The source download still
-comes from `SOURCE_URL` and the backup host that `install.sh` keeps for it.
+A third copy of the script sits on Google Drive, for when both hosts above are unreachable:
+
+```bash
+curl -fsSL "https://drive.usercontent.google.com/download?id=1vl1qbqIa_8iPyv35mRwOWDZFoZkN_I9D&export=download&confirm=t" | sudo sh -s -- update
+```
+
+Any of the three runs the same `update` mode — only the script's address changes. The source
+download still comes from `SOURCE_URL` and the backup host that `install.sh` keeps for it.
 
 **Update with one click:** **Admin → Server settings → Panel update** runs that same
 installer for you. The card shows the release this server is on, the one the release feed
