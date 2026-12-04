@@ -37,7 +37,9 @@ const DEFAULT_PIN = /^SOURCE_SHA256="\$\{SOURCE_SHA256:-([0-9a-f]{64})\}"/m;
 const PLAIN_PIN = /^SOURCE_SHA256="([0-9a-f]{64})"/m;
 const RELEASE_URL = /^DEFAULT_SOURCE_URL="([^"]+)"/m;
 
-const FETCH_TIMEOUT_MS = 180_000;
+// A publish build must not stall on this: a builder that cannot reach the release
+// page falls back to the tree archive in under a minute instead of hanging.
+const FETCH_TIMEOUT_MS = 60_000;
 
 function sha256(bytes: Buffer): string {
   return createHash("sha256").update(bytes).digest("hex");
