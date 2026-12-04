@@ -5,10 +5,10 @@
 #   curl -fsSL https://onair.letsstreamit.com/install.sh | sudo sh -s -- update
 #   curl -fsSL https://onair.letsstreamit.com/install.sh | UNINSTALL=yes sh -s -- uninstall
 #
-# The same script is also published on GitHub and Google Drive, as the backup
-# install for when the primary domain does not answer:
+# The same script is also published on GitHub, and in a Google Drive folder for a
+# manual download, when the primary domain does not answer:
 #   curl -fsSL https://raw.githubusercontent.com/uk-mikey/letsstreamit-installer/main/install.sh | sudo sh
-#   curl -fsSL "https://drive.usercontent.google.com/download?id=1vl1qbqIa_8iPyv35mRwOWDZFoZkN_I9D&export=download&confirm=t" | sudo sh
+#   https://drive.google.com/drive/folders/1UsP1SUdmcH2Sv1mPWFtWKhyvCKuQ9xWr  — download install.sh from here
 #
 # Bundles: PostgreSQL · Icecast2 · Icecast KH (built from source) ·
 #          Rocket Streaming Audio Server (RSAS) · HLS audio (Icecast origin + ffmpeg) ·
@@ -218,9 +218,12 @@ https://1drv.ms/u/c/a465a359eb6dceb4/IQBZlzkAVMpyTZMrkfXGeLznAS4kko9vZNHQTHeB6Pm
 INSTALL_URL="https://onair.letsstreamit.com/install.sh"
 # The backups carry the script only — the source tarball's primary is the panel
 # release asset (DEFAULT_SOURCE_URL), with the panel's own /source and OneDrive
-# listed in BACKUP_SOURCE_URLS above. GitHub is tried first, Google Drive second.
+# listed in BACKUP_SOURCE_URLS above. GitHub answers a one-liner; the Drive folder
+# holds the same file for a manual download. It is the folder, not a file link,
+# because a Drive file id changes on every upload and this script cannot name its
+# own successor.
 BACKUP_INSTALL_URL="https://raw.githubusercontent.com/uk-mikey/letsstreamit-installer/main/install.sh"
-BACKUP_DRIVE_URL="https://drive.usercontent.google.com/download?id=1vl1qbqIa_8iPyv35mRwOWDZFoZkN_I9D&export=download&confirm=t"
+BACKUP_DRIVE_FOLDER="https://drive.google.com/drive/folders/1UsP1SUdmcH2Sv1mPWFtWKhyvCKuQ9xWr"
 # The release this installer ships: the source tree the primary host serves.
 # check_archive_version refuses any archive older than this from the primary host
 # and from any SOURCE_URL an operator names. A mirror may be older while
@@ -3219,7 +3222,7 @@ info "3. Update later:     ${MANIFEST_UPDATE:-curl -fsSL $INSTALL_URL | sudo sh 
 # already this install's own feed, and a second address would be noise.
 if [ -z "$MANIFEST_UPDATE" ]; then
   info "   backup host:      curl -fsSL $BACKUP_INSTALL_URL | sudo sh -s -- update"
-  info "   drive mirror:     curl -fsSL \"$BACKUP_DRIVE_URL\" | sudo sh -s -- update"
+  info "   drive copy:       $BACKUP_DRIVE_FOLDER (download install.sh by hand)"
 fi
 info "Panel service: systemctl status letsstreamit   (log file: $PANEL_LOG without systemd)"
 if [ "$PROXY_MODE" = "none" ]; then
