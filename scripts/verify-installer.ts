@@ -117,6 +117,8 @@ section("Installer · backup install host");
 // pointing operators back at the host this one replaced.
 const GITHUB_INSTALL_URL =
   "https://raw.githubusercontent.com/uk-mikey/letsstreamit-installer/main/install.sh";
+const DRIVE_INSTALL_URL =
+  "https://drive.usercontent.google.com/download?id=1vl1qbqIa_8iPyv35mRwOWDZFoZkN_I9D&export=download&confirm=t";
 
 const backupInstallLine = /^BACKUP_INSTALL_URL=.*$/m.exec(installer)?.[0];
 check(
@@ -124,7 +126,14 @@ check(
   installer.includes(`BACKUP_INSTALL_URL="${GITHUB_INSTALL_URL}"`),
   backupInstallLine
 );
+const backupDriveLine = /^BACKUP_DRIVE_URL=.*$/m.exec(installer)?.[0];
+check(
+  "BACKUP_DRIVE_URL is the Google Drive copy the READMEs list",
+  installer.includes(`BACKUP_DRIVE_URL="${DRIVE_INSTALL_URL}"`),
+  backupDriveLine
+);
 const headerCommand = `#   curl -fsSL ${GITHUB_INSTALL_URL} | sudo sh`;
+const driveHeaderCommand = `#   curl -fsSL "${DRIVE_INSTALL_URL}" | sudo sh`;
 check(
   "the header lists that same command as the backup install",
   installer.includes(headerCommand),
@@ -132,11 +141,14 @@ check(
 );
 const otherHostLines = installer
   .split("\n")
-  .filter((line) => /^#\s+curl -fsSL \S+\/install\.sh/.test(line))
+  .filter((line) => /^#\s+curl -fsSL /.test(line))
+  .filter((line) => /\/install\.sh\b|export=download/.test(line))
   .filter((line) => !line.includes("https://onair.letsstreamit.com/"));
 check(
-  "the header offers exactly one non-primary install address",
-  otherHostLines.length === 1 && otherHostLines[0] === headerCommand,
+  "the header offers the GitHub and Google Drive install addresses, and nothing else",
+  otherHostLines.length === 2 &&
+    otherHostLines[0] === headerCommand &&
+    otherHostLines[1] === driveHeaderCommand,
   otherHostLines
 );
 const bannerHost = /^.*backup host:.*$/m.exec(installer)?.[0] ?? "";
@@ -151,6 +163,19 @@ check(
   "and prints it as the backup update command, not only as an install",
   /backup host:.*\| sudo sh -s -- update/.test(installer),
   bannerHost
+);
+// The docs list three hosts, so the banner has to name the Drive copy beside the
+// GitHub one; otherwise an operator reads only half the fallbacks the READMEs offer.
+const bannerDrive = /^.*drive mirror:.*$/m.exec(installer)?.[0] ?? "";
+check(
+  "the summary banner also prints the Google Drive mirror as an update command",
+  bannerDrive.includes("$BACKUP_DRIVE_URL") && /\| sudo sh -s -- update/.test(bannerDrive),
+  bannerDrive
+);
+check(
+  "and both backup lines sit behind the same no-manifest guard",
+  /if \[ -z "\$MANIFEST_UPDATE" \]; then\n[\s\S]*?backup host:[\s\S]*?drive mirror:[\s\S]*?\nfi/.test(installer),
+  installer.split("\n").filter((line) => line.includes("MANIFEST_UPDATE"))
 );
 // The install commands and source hosts are a fixed, documented set: the primary
 // domain for both, the GitHub raw copy for the script, and three hosts for the tarball.
@@ -181,9 +206,10 @@ check(
     backupUrls[1].startsWith("https://1drv.ms/"),
   backupUrls
 );
-// The Google Drive mirror holds the previous archive, so listing it would offer
-// a fallback that can only fail the sha256 pin. It comes back when that file is
-// replaced; until then the installer must not name it.
+// The *archive* copy on Google Drive still holds the previous tarball, so listing
+// it as a source host would offer a fallback that can only fail the sha256 pin.
+// The script mirror above is a different Drive file and is listed; this check is
+// about BACKUP_SOURCE_URLS only.
 check(
   "the stale Google Drive copy is not offered as a fallback",
   !backupUrls.some((url) => url.includes("drive.usercontent.google.com")),

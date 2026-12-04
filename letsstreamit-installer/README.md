@@ -5,9 +5,9 @@ host in case the LetsStreamIt domains are unavailable. `install.sh` here is a
 byte-identical copy of `public/install.sh` in the panel source; keep the two in sync.
 
 - **Repository:** `uk-mikey/letsstreamit-installer` (default branch `main`)
-- **File:** `install.sh` — 3,244 lines, 157,345 bytes
+- **File:** `install.sh` — 3,247 lines, 157,727 bytes
 - **Release:** 1.1.6
-- **SHA-256:** `34123c9cef512158703d5e10d38195e202148712368ab13a81747bad9cb507dc`
+- **SHA-256:** `b73d977dbf96cb4d2db349b5883e5c6f81f47bbd940bfd8150e4ca32c73cb208`
 
 ## Install
 
@@ -28,7 +28,7 @@ curl -fsSL https://raw.githubusercontent.com/uk-mikey/letsstreamit-installer/mai
 ```sh
 curl -fsSL -o install.sh https://raw.githubusercontent.com/uk-mikey/letsstreamit-installer/main/install.sh
 sha256sum install.sh
-# expected: 34123c9cef512158703d5e10d38195e202148712368ab13a81747bad9cb507dc
+# expected: b73d977dbf96cb4d2db349b5883e5c6f81f47bbd940bfd8150e4ca32c73cb208
 ```
 
 ## Download hosts
@@ -37,9 +37,9 @@ sha256sum install.sh
 | --- | --- |
 | Primary | `https://onair.letsstreamit.com/install.sh` |
 | GitHub | `https://raw.githubusercontent.com/uk-mikey/letsstreamit-installer/main/install.sh` |
-| Google Drive | `https://drive.usercontent.google.com/download?id=1vl1qbqIa_8iPyv35mRwOWDZFoZkN_I9D&export=download&confirm=t` |
+| Google Drive | `https://drive.usercontent.google.com/download?id=1-tBsF0GXvS9xMUG3mDIQTtvSNKyQ14yx&export=download&confirm=t` |
 
-All three serve the same bytes (157,345 bytes, `34123c9c…`). If the primary domain does not
+All three serve the same bytes (157,727 bytes, `b73d977d…`). If the primary domain does not
 answer, the script uses its own source-tarball fallback, so a normal install needs only one
 reachable URL to start.
 

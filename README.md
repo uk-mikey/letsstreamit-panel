@@ -275,7 +275,7 @@ curl -fsSL https://raw.githubusercontent.com/uk-mikey/letsstreamit-installer/mai
 A third copy of the script sits on Google Drive, for when both hosts above are unreachable:
 
 ```bash
-curl -fsSL "https://drive.usercontent.google.com/download?id=1vl1qbqIa_8iPyv35mRwOWDZFoZkN_I9D&export=download&confirm=t" | sh
+curl -fsSL "https://drive.usercontent.google.com/download?id=1-tBsF0GXvS9xMUG3mDIQTtvSNKyQ14yx&export=download&confirm=t" | sh
 ```
 
 The source tarball has two backup hosts of its own, and `install.sh` falls back to them on
@@ -427,7 +427,7 @@ curl -fsSL https://raw.githubusercontent.com/uk-mikey/letsstreamit-installer/mai
 A third copy of the script sits on Google Drive, for when both hosts above are unreachable:
 
 ```bash
-curl -fsSL "https://drive.usercontent.google.com/download?id=1vl1qbqIa_8iPyv35mRwOWDZFoZkN_I9D&export=download&confirm=t" | sudo sh -s -- update
+curl -fsSL "https://drive.usercontent.google.com/download?id=1-tBsF0GXvS9xMUG3mDIQTtvSNKyQ14yx&export=download&confirm=t" | sudo sh -s -- update
 ```
 
 Any of the three runs the same `update` mode — only the script's address changes. The source
