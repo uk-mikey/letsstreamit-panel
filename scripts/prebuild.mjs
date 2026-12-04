@@ -26,6 +26,10 @@ if (existsSync(tsx)) {
   const result = spawnSync(tsx, ["scripts/build-source-archive.ts"], {
     cwd: root,
     stdio: "inherit",
+    // A build ships whatever the installer pins, so `/source` stays a mirror an
+    // install can actually use; scripts/build-source-archive.ts explains why a
+    // tree archive cannot satisfy that pin.
+    env: { ...process.env, INSTALL_PINNED_SOURCE: "1" },
   });
   process.exit(result.status ?? 1);
 }

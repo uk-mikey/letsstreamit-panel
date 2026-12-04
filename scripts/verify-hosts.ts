@@ -11,7 +11,12 @@
  *
  * This downloads all four and compares the bytes. It fails when a host cannot be
  * read, when a body is not a shell script, when the sizes differ or when the
- * SHA-256 digests differ. The Drive file id changes on every upload, so it is
+ * SHA-256 digests differ.
+ *
+ * It also reads the panel's own `/source`, the installer's first archive
+ * fallback. That endpoint has to serve the archive `SOURCE_SHA256` pins: a
+ * tarball built from a newer tree still answers 200, and the installer refuses
+ * it as "not the release this installer ships" and moves on to another mirror. The Drive file id changes on every upload, so it is
  * read out of `letsstreamit-installer/README.md` rather than repeated here; the
  * OneDrive share link is fixed.
  *
@@ -63,6 +68,18 @@ function driveUrlFromDocs(): string {
   if (!fs.existsSync(readme)) return "";
   const row = /^\|\s*Google Drive \(file\)\s*\|\s*`([^`]+)`/m.exec(fs.readFileSync(readme, "utf8"));
   return row?.[1]?.trim() ?? "";
+}
+
+/** The digest `public/install.sh` pins for the release archive, if it pins one. */
+function pinnedArchiveSha(): string {
+  const script = path.join(process.cwd(), "public", "install.sh");
+  if (!fs.existsSync(script)) return "";
+  const text = fs.readFileSync(script, "utf8");
+  return (
+    /^SOURCE_SHA256="\$\{SOURCE_SHA256:-([0-9a-f]{64})\}"/m.exec(text)?.[1] ??
+    /^SOURCE_SHA256="([0-9a-f]{64})"/m.exec(text)?.[1] ??
+    ""
+  );
 }
 
 function oneDriveUrl(raw: string): string {
@@ -255,6 +272,31 @@ async function main(): Promise<void> {
       published === localDigest,
       `hosts ${published.slice(0, 12)}…, local ${localDigest.slice(0, 12)}…`
     );
+  }
+
+  section("The panel's own archive mirror");
+  const pin = pinnedArchiveSha();
+  const sourceUrl = process.env.SOURCE_URL?.trim() || new URL("/source", hosts[0].url).toString();
+  if (!pin) {
+    console.log("  INFO  public/install.sh pins no SOURCE_SHA256; skipping /source");
+  } else {
+    try {
+      const { status, body } = await request(sourceUrl, VERIFIER_UA, [], Math.max(timeoutMs, 120_000));
+      const digest = createHash("sha256").update(body).digest("hex");
+      check(
+        "/source answered with 200 and a body",
+        status === 200 && body.length > 0,
+        `HTTP ${status}, ${body.length} bytes`
+      );
+      check(
+        "/source serves the archive the installer pins",
+        digest === pin,
+        `source ${digest.slice(0, 12)}… (${body.length} bytes), pin ${pin.slice(0, 12)}…`
+      );
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      check("/source answered with 200 and a body", false, reason);
+    }
   }
 
   console.log("\nPer-host detail");

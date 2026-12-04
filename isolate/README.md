@@ -509,9 +509,12 @@ drives `install.sh`'s own `json_string`/`json_nested`/`read_manifest` functions 
 out of `public/install.sh` and run in a real `sh` against a stubbed `curl` — over both the
 fixture manifests and this panel's live one.
 
-**No git required.** The app bundles and serves its own source at `/source` as a
-gzip tarball, and the installer downloads it automatically when the target
-directory has no source — no repository, no checkout, no credentials:
+**No git required.** The app serves the release source at `/source` as a gzip
+tarball — the published build ships the exact archive `install.sh` pins in
+`SOURCE_SHA256`, not a snapshot of whatever tree was deployed, so a download
+from it passes the installer's checksum — and the installer downloads it
+automatically when the target directory has no source — no repository, no
+checkout, no credentials:
 
 ```bash
 # Just grab the source anywhere (unpacks into ./letsstreamit):
