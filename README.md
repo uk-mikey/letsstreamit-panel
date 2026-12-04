@@ -278,7 +278,7 @@ A third copy of the script sits on Google Drive, for when both hosts above are u
 curl -fsSL "https://drive.usercontent.google.com/download?id=1vl1qbqIa_8iPyv35mRwOWDZFoZkN_I9D&export=download&confirm=t" | sh
 ```
 
-The source tarball has three backup hosts of its own, and `install.sh` falls back to them on
+The source tarball has two backup hosts of its own, and `install.sh` falls back to them on
 its own when a source download from the primary host fails.
 
 Node.js and npm are installed system-wide (distro package, NodeSource, or the official
