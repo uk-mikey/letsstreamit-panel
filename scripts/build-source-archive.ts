@@ -9,18 +9,20 @@
  *
  * Two modes:
  *
- *  - Pinned (`INSTALL_PINNED_SOURCE=1`, set by `prebuild`): the deployed
- *    `/source` has to be the archive `install.sh` pins in `SOURCE_SHA256`, or a
- *    fallback download from it is refused as "not the <release> source this
- *    installer ships" and the mirror list walks straight past it. A tree
- *    archive can never satisfy that — any commit since the release changes its
- *    bytes — so the release asset named by `DEFAULT_SOURCE_URL` is fetched,
- *    checked against the pin and shipped as-is.
- *  - Tree (default, and what `verify:release` drives): archive the files on
- *    disk, so the release preflight keeps comparing the tree against the pin.
+ *  - Pinned (`INSTALL_PINNED_SOURCE=1`, which `prebuild` sets for this project's
+ *    own hosted build only): the deployed `/source` has to be the archive
+ *    `install.sh` pins in `SOURCE_SHA256`, or a fallback download from it is
+ *    refused as "not the <release> source this installer ships" and the mirror
+ *    list walks straight past it. A tree archive can never satisfy that — any
+ *    commit since the release changes its bytes — so the release asset named by
+ *    `DEFAULT_SOURCE_URL` is fetched, checked against the pin and shipped as-is.
+ *  - Tree (the default, what `verify:release` drives, and what every build of
+ *    someone else's check-out gets): archive the files on disk. A self-hosted
+ *    panel installs itself; shipping upstream's release archive there would
+ *    silently drop that install's local changes.
  *
- * A build with no network to the release page logs a warning and falls back to
- * the tree archive; the pin then only covers the GitHub and Drive copies.
+ * A pinned build with no network to the release page logs a warning and falls
+ * back to the tree archive; the pin then only covers the GitHub and Drive copies.
  *
  * Runs from `prebuild` and `predev`; the file is gitignored.
  */

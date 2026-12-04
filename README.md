@@ -566,12 +566,9 @@ drives `install.sh`'s own `json_string`/`json_nested`/`read_manifest` functions 
 out of `public/install.sh` and run in a real `sh` against a stubbed `curl` — over both the
 fixture manifests and this panel's live one.
 
-**No git required.** The app serves the release source at `/source` as a gzip
-tarball — the published build ships the exact archive `install.sh` pins in
-`SOURCE_SHA256`, not a snapshot of whatever tree was deployed, so a download
-from it passes the installer's checksum — and the installer downloads it
-automatically when the target directory has no source — no repository, no
-checkout, no credentials:
+**No git required.** The app serves its own source at `/source` as a gzip
+tarball, and the installer downloads it automatically when the target directory
+has no source — no repository, no checkout, no credentials:
 
 ```bash
 # Just grab the source anywhere (unpacks into ./letsstreamit):
@@ -586,6 +583,15 @@ from `SOURCE_URL`. Other options: `APP_DIR=…`, `SOURCE_URL=…`, `PANEL_PORT=3
 `PANEL_PORTS=3000` (or `80+3000` to also answer on port 80, `80+443+3000` to serve
 `https://` from the panel itself as well — see above), `SKIP_BUILD=1`,
 `DRY_RUN=1` (print actions without running them).
+
+**Which archive `/source` serves.** This project's own hosted deployment ships
+the release archive `install.sh` pins in `SOURCE_SHA256` — not a snapshot of the
+tree being deployed — because the installer refuses anything that is not that
+release, so a mirror built from a newer tree is skipped on every install. A
+build of your own check-out serves *your* tree instead, so a fork or a local
+change installs itself and nothing is dropped. `INSTALL_PINNED_SOURCE=1` opts a
+build into the release archive; `INSTALL_PINNED_SOURCE=0` forces your tree even
+on a build that would otherwise pin.
 
 **Manual:**
 
