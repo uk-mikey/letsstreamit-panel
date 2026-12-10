@@ -129,6 +129,11 @@ const DEFAULTS: Record<string, string> = {
   app_background: "",
   app_theme: "",
   panel_ports: PANEL_PORTS_DEFAULT,
+  // The licence server (src/lib/license-server.ts) — empty URL means the built-in
+  // license-s1 default; the token is stored write-only.
+  license_api_url: "",
+  license_api_token: "",
+  license_product_id: "1",
   // Licence keys (src/lib/license.ts). `auto` — the shipped default — arms the
   // gate the moment the first key is issued from Admin → Licence: an install
   // that has never issued one behaves exactly as it did before, and an install
@@ -136,6 +141,11 @@ const DEFAULTS: Record<string, string> = {
   // non-admin account activates a key even with none issued; `off` turns the
   // gate off. LICENSE_ENFORCE in the environment wins over all three.
   license_enforce: "auto",
+  // The panel's own licence (src/lib/panel-license.ts): the key entered on
+  // /license and the last read-only status the licence server returned. The key
+  // is a credential and is never sent to the browser in full.
+  panel_license_key: "",
+  panel_license_info: "",
 };
 
 export async function getSetting(key: string): Promise<string> {

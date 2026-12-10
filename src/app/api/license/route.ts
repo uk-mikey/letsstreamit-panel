@@ -1,0 +1,91 @@
+import { NextRequest } from "next/server";
+import { isResponse, requireUserApi } from "@/lib/auth";
+import {
+  PanelLicenseError,
+  refreshPanelLicense,
+  savePanelLicense,
+} from "@/lib/panel-license";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+/**
+ * Set, replace or re-check the panel licence. Every action requires a signed-in
+ * administrator, including the first key, so the licence cannot be changed by a
+ * public visitor. The licence server is hardcoded in
+ * `src/lib/panel-license.ts`; nothing here accepts a URL.
+ *
+ * Attempts are capped per client so an authenticated but careless caller cannot
+ * hammer the licence server.
+ */
+
+const ATTEMPT_WINDOW_MS = 10 * 60 * 1000;
+const MAX_ATTEMPTS = 20;
+const attempts = new Map<string, { count: number; resetAt: number }>();
+
+function clientKey(req: NextRequest): string {
+  const forwarded = req.headers.get("x-forwarded-for") || "";
+  return (
+    forwarded.split(",")[0].trim() ||
+    req.headers.get("x-real-ip") ||
+    "unknown"
+  );
+}
+
+function tooManyAttempts(key: string): boolean {
+  const now = Date.now();
+  const current = attempts.get(key);
+  if (!current || current.resetAt <= now) {
+    attempts.set(key, { count: 1, resetAt: now + ATTEMPT_WINDOW_MS });
+    return false;
+  }
+  current.count += 1;
+  return current.count > MAX_ATTEMPTS;
+}
+
+function noStore(body: unknown, status = 200): Response {
+  return Response.json(body, {
+    status,
+    headers: { "Cache-Control": "no-store" },
+  });
+}
+
+export async function POST(req: NextRequest) {
+  if (tooManyAttempts(clientKey(req))) {
+    return noStore(
+      { error: "Too many attempts. Wait a few minutes and try again." },
+      429
+    );
+  }
+
+  const user = await requireUserApi();
+  if (isResponse(user)) {
+    return noStore({ error: "Sign in as an administrator to set the licence." }, 401);
+  }
+  if (user.role !== "admin") {
+    return noStore({ error: "Only an administrator can set the licence." }, 403);
+  }
+
+  let body: { key?: unknown; action?: unknown };
+  try {
+    body = (await req.json()) as { key?: unknown; action?: unknown };
+  } catch {
+    return noStore({ error: "Invalid JSON body." }, 400);
+  }
+
+  try {
+    const info =
+      body.action === "refresh"
+        ? await refreshPanelLicense()
+        : await savePanelLicense(typeof body.key === "string" ? body.key : "");
+
+    return noStore({ ok: true, active: true, info });
+  } catch (err) {
+    if (err instanceof PanelLicenseError) {
+      const gateway = err.code === "unreachable" || err.code === "unverified";
+      return noStore({ error: err.message }, gateway ? 502 : 400);
+    }
+    console.error("[panel/license] check failed:", err);
+    return noStore({ error: "The licence check failed. Try again." }, 500);
+  }
+}

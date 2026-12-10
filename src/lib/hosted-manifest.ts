@@ -99,6 +99,8 @@ export type HostedManifestInput = {
  * changelog entry.
  */
 const RELEASE_NOTES: Record<string, string> = {
+  "1.1.7":
+    "The panel locks until an administrator saves a licence key: the key is checked with the licence server and must be for LetsStreamIt Panel, the key and its details stay admin-only, an invalid or revoked key re-locks the panel, and station creation, provisioning and imports are refused with 402 while the panel is locked.",
   "1.1.6":
     "The panel's public address is now a Server settings field, used by verification mail, password resets, digests and sponsor links (APP_URL still takes precedence); administrators can assign an account a streaming server, and the stations that account creates are built on it; the installer now sends one install report after a successful install — a machine fingerprint, the installed version and the domain — to letsstreamit.com/install/report, skipped on a dry run and unable to fail the install; every Server settings tab shares one width, Plugins returns to the top-level Admin navigation, the theme studio adds Coffee, Neon, Rosewood, Sakura and Mint, and headings across the admin and dashboard carry icons.",
   "1.1.5":

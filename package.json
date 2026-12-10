@@ -1,6 +1,6 @@
 {
   "name": "codebase",
-  "version": "1.1.6",
+  "version": "1.1.7",
   "private": true,
   "scripts": {
     "predev": "tsx scripts/build-source-archive.ts",
@@ -44,6 +44,7 @@
     "verify:themes": "tsx scripts/verify-themes.ts",
     "verify:site-templates": "tsx scripts/verify-site-templates.ts",
     "admin": "node scripts/admin.mjs",
+    "license:token": "node scripts/license-token.mjs",
     "preview": "node node_modules/.bin/next start -H 0.0.0.0"
   },
   "freebuff": {

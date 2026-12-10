@@ -179,7 +179,7 @@ check(
   installer.split("\n").filter((line) => line.includes("MANIFEST_UPDATE"))
 );
 // The install commands and source hosts are a fixed, documented set: the primary
-// domain for both, the GitHub raw copy for the script, and three hosts for the tarball.
+// domain for both, the GitHub raw copy for the script, and two hosts for the tarball.
 const backupUrlBlock = /^BACKUP_SOURCE_URLS="([\s\S]*?)"$/m.exec(installer)?.[1] ?? "";
 const backupUrls = backupUrlBlock
   .split("\n")
@@ -201,22 +201,15 @@ check(
   defaultSource
 );
 check(
-  "and the backups are the panel's own /source, Google Drive and OneDrive",
-  backupUrls.length === 3 &&
+  "and the backups are the panel's own /source and OneDrive",
+  backupUrls.length === 2 &&
     backupUrls[0] === "https://onair.letsstreamit.com/source" &&
-    backupUrls[1].startsWith("https://drive.usercontent.google.com/download?id=") &&
-    backupUrls[2].startsWith("https://1drv.ms/"),
+    backupUrls[1].startsWith("https://1drv.ms/"),
   backupUrls
 );
-// The Drive entry is the release tarball, not the installer: a `file` link to
-// install.sh here would be unpacked as an archive and fail the checksum. The
-// script's own Drive mirror is the folder constant checked above.
-const driveBackupLine = backupUrls.find((url) => url.includes("drive.usercontent.google.com")) ?? "";
-check(
-  "the Drive backup is a tarball download, not the installer's folder or file link",
-  /[?&]export=download/.test(driveBackupLine) && !driveBackupLine.includes("/install.sh"),
-  driveBackupLine
-);
+// A Drive upload gets a new file id, so the tarball list cannot name its own
+// successor. The public Drive folder (BACKUP_DRIVE_FOLDER, checked above) is the
+// manual copy, and install.sh says so where the list is written.
 
 section("Installer · no install path fetches a build older than the release the script ships");
 

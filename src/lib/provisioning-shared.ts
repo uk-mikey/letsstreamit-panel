@@ -367,6 +367,7 @@ export type ProvisioningErrorCode =
   | "stream_limit"
   | "package_unknown"
   | "terminated"
+  | "license_required"
   | "engine"
   | "internal";
 
@@ -404,6 +405,10 @@ export const PROVISIONING_ERRORS: Record<ProvisioningErrorCode, { status: number
   },
   package_unknown: { status: 400, message: "That plan code is not in this panel's catalogue." },
   terminated: { status: 409, message: "That service was terminated and cannot be reused." },
+  license_required: {
+    status: 402,
+    message: "This panel is locked until an administrator enters a licence key.",
+  },
   engine: { status: 502, message: "The stream engine did not accept the command." },
   internal: { status: 500, message: "The panel hit an unexpected error; check the server log." },
 };

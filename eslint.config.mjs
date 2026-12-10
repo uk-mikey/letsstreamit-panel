@@ -12,6 +12,12 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Generated deployment output (OpenNext / Freebuff Sites) and local
+    // preview captures. These are bundles, not source: linting them is
+    // meaningless and exhausts the heap on a full `npm run lint`.
+    ".open-next/**",
+    "freebuff-sites-build/**",
+    "artifacts/**",
   ]),
 ]);
 

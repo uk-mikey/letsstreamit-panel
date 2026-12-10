@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
+import { panelLicenseActive } from "@/lib/panel-license";
 import { Logo } from "@/components/ui";
 import { NavItem } from "@/components/nav-links";
 import { MobileMenu } from "@/components/mobile-menu";
@@ -10,6 +11,7 @@ import { FooterCredit } from "@/components/footer-credit";
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
   const user = await getCurrentUser();
   if (!user) redirect("/auth/sign-in?next=/dashboard");
+  if (!(await panelLicenseActive())) redirect("/license?next=/dashboard");
 
   return (
     <div className="flex min-h-screen flex-col">
@@ -32,6 +34,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
               <NavItem href="/dashboard/listen-later" icon="🔖">Listen later</NavItem>
               <NavItem href="/dashboard/api" icon="🔑">API</NavItem>
               <NavItem href="/dashboard/settings" icon="👤">Account</NavItem>
+              <NavItem href="/license" icon="🔑">Licence</NavItem>
               {user.role === "admin" ? (
                 <NavItem href="/admin" icon="🛡️">Admin console</NavItem>
               ) : null}
@@ -55,6 +58,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
                 { href: "/dashboard/listen-later", label: "Listen later", icon: "🔖" },
                 { href: "/dashboard/api", label: "API", icon: "🔑" },
                 { href: "/dashboard/settings", label: "Account", icon: "👤" },
+                { href: "/license", label: "Licence", icon: "🔑" },
                 ...(user.role === "admin"
                   ? [{ href: "/admin", label: "Admin console", icon: "🛡️" }]
                   : []),

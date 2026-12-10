@@ -55,6 +55,7 @@ import { HD_BITRATE } from "./station-limits";
 import { deleteStationRuntime, mediaDir, stationDir, stationStatus, stopEngine } from "./streams";
 import { getNowPlaying } from "./nowplaying";
 import { getSetting, setSetting } from "./settings";
+import { PANEL_LICENSE_MESSAGE, panelLicenseActive } from "./panel-license";
 import { panelOrigin } from "./panel-origin";
 import type { StationRow } from "./types";
 import {
@@ -503,6 +504,20 @@ async function createService(input: CreateInput, origin: string): Promise<Provis
     };
   }
 
+  // A locked panel must not create the account, the station or the service row
+  // for a new order. An existing, live service still answers its retries above.
+  if (!(await panelLicenseActive())) {
+    await logEvent({
+      serviceId: existing?.id ?? null,
+      panel: input.panel,
+      externalId: input.externalId,
+      action: "create",
+      ok: false,
+      message: PANEL_LICENSE_MESSAGE,
+    });
+    return fail("license_required", PANEL_LICENSE_MESSAGE);
+  }
+
   const client = await resolveClient(input);
   // A brand-new client cannot be over its limit, so only an existing account is
   // measured — and nothing is created for an order the plan cannot cover.
@@ -547,7 +562,9 @@ async function createService(input: CreateInput, origin: string): Promise<Provis
       message: created.error,
       detail: { stationName: input.stationName },
     });
-    return fail("bad_request", created.error);
+    return created.code === "license_required"
+      ? fail("license_required", created.error)
+      : fail("bad_request", created.error);
   }
   const station = created.station;
   const label = input.domain || station.name;

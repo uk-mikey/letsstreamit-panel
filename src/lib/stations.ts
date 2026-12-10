@@ -1,6 +1,11 @@
 import { and, eq, isNotNull } from "drizzle-orm";
 import { notFound } from "next/navigation";
 import { isResponse, requireUser, requireUserApi, type SessionUser } from "@/lib/auth";
+import {
+  panelLicenseActive,
+  panelLicenseLockedResponse,
+  panelLicenseRefusal,
+} from "@/lib/panel-license";
 import { db } from "@/lib/db";
 import { stationCrew, stations } from "@/lib/schema";
 import { getPortRange } from "@/lib/settings";
@@ -65,9 +70,16 @@ export type NewStationInput = {
  * so a station made by a billing module is indistinguishable from one made in
  * the panel.
  */
-export async function createStation(
-  input: NewStationInput
-): Promise<{ station: Station } | { error: string }> {
+export type CreateStationResult =
+  | { station: Station }
+  | { error: string; code?: "license_required" };
+
+export async function createStation(input: NewStationInput): Promise<CreateStationResult> {
+  // Last line of defence: no caller, present or future, creates a station while
+  // the panel is locked. The API and provisioning check earlier so they can
+  // return the right status and skip their own side effects.
+  if (!(await panelLicenseActive())) return panelLicenseRefusal();
+
   const name = (input.name || "").trim();
   if (!name) return { error: "Station name is required." };
   if (name.length > 60) return { error: "Station name is too long." };
@@ -216,6 +228,7 @@ export async function requireStationApi(
 ): Promise<{ user: SessionUser; st: Station; role: StationRole } | Response> {
   const user = await requireUserApi();
   if (isResponse(user)) return user;
+  if (!(await panelLicenseActive())) return panelLicenseLockedResponse();
   const access = await stationAccess(user, id);
   if (!access || (opts.owner && !canManageStation(access.role)))
     return Response.json({ error: "Station not found." }, { status: 404 });
