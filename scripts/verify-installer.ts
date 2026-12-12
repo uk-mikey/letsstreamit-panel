@@ -619,7 +619,9 @@ try {
       "LOW_MEMORY=0",
       "BUILD_HEAP_MB=768",
       'free_build_memory() { [ -n "${FORCE_LOW:-}" ] && LOW_MEMORY=1; return 0; }',
-      "run_build() { if [ -n \"${1:-}\" ]; then printf 'run-build-heap %s\\n' \"$1\" >> \"$NPM_LOG\"; else printf 'run-build\\n' >> \"$NPM_LOG\"; fi; }",
+      'pause_panel_for_build() { printf \'pause-panel\\n\' >> "$NPM_LOG"; }',
+      'resume_panel_after_build() { printf \'resume-panel\\n\' >> "$NPM_LOG"; }',
+      "run_build() { if [ -n \"${1:-}\" ]; then printf 'run-build-heap %s\\n' \"$1\" >> \"$NPM_LOG\"; else printf 'run-build\\n' >> \"$NPM_LOG\"; fi; if [ -n \"${FAIL_HEAP:-}\" ] && [ \"${1:-}\" = \"$FAIL_HEAP\" ]; then FAIL_HEAP=\"\"; return 1; fi; }",
       '. "$BUILD_APP_FILE"',
       "build_app",
       "printf 'STATUS %s\\n' \"$?\"",
@@ -627,7 +629,7 @@ try {
     ].join("\n")
   );
 
-  function runCase(opts: { tsx: boolean; postcss: boolean; failInstall?: boolean; low?: boolean }): {
+  function runCase(opts: { tsx: boolean; postcss: boolean; failInstall?: boolean; low?: boolean; failHeap?: string }): {
     calls: string[];
     status: number;
   } {
@@ -648,6 +650,7 @@ try {
         NPM_LOG: log,
         NPM_FAIL_INSTALL: opts.failInstall ? "1" : "0",
         FORCE_LOW: opts.low ? "1" : "",
+        FAIL_HEAP: opts.failHeap ?? "",
       },
     });
     const calls = fs.existsSync(log)
@@ -684,6 +687,25 @@ try {
     "a small host caps the build heap",
     small.status === 0 && small.calls.includes("run-build-heap 768"),
     small
+  );
+  check(
+    "and stops the panel for the build, then starts it again",
+    small.calls[0] === "pause-panel" &&
+      small.calls.indexOf("pause-panel") < small.calls.indexOf("run-build-heap 768") &&
+      small.calls.indexOf("run-build-heap 768") < small.calls.indexOf("resume-panel"),
+    small
+  );
+
+  // A build that dies at 768 MB must be retried once at 640 MB, and the panel
+  // must still come back when the second build is what fails.
+  const retried = runCase({ tsx: true, postcss: true, low: true, failHeap: "768" });
+  check(
+    "a failed heap-capped build retries at 640 MB",
+    retried.status === 0 &&
+      retried.calls.includes("run-build-heap 640") &&
+      retried.calls.indexOf("run-build-heap 640") > retried.calls.indexOf("run-build-heap 768") &&
+      retried.calls[retried.calls.length - 1] === "resume-panel",
+    retried
   );
 
   // The older guard: only the Tailwind plugin was checked before 1.1.2.

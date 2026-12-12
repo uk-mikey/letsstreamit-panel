@@ -238,7 +238,7 @@ SCRIPT_RELEASE="1.1.12"
 # version string is never unpacked over a panel — the version guard cannot see
 # any of those. Bump with each release, next to the archive's filename.
 if [ -n "${SOURCE_SHA256:-}" ]; then SOURCE_SHA256_GIVEN=1; else SOURCE_SHA256_GIVEN=0; fi
-SOURCE_SHA256="${SOURCE_SHA256:-2b3265b9cf5cdaf6c0073d1ff4a8a219d94d52ee09e0a399b11ea9d85ce9b325}"
+SOURCE_SHA256="${SOURCE_SHA256:-5851d4ad180a1c92f0bc96a53dde300a3d67ac6b468d0547a4f96ef00dbf51d4}"
 # A hosted manifest (src/lib/hosted-manifest.ts) can supply the source URL and the
 # version being installed; an explicit SOURCE_URL always wins over it.
 MANIFEST_URL="${MANIFEST_URL:-}"
@@ -1700,28 +1700,33 @@ fetch_source() {
   x "tar -xzf /tmp/lss-src.tar.gz -C \"$APP_DIR\" && rm -f /tmp/lss-src.tar.gz" || return 1
 }
 
-# Best-effort: give the machine swap before building when RAM is tight.
+# Best-effort: give the machine swap before building when RAM is tight. A 2 GB
+# box needs about 4 GB of swap: the build peaks near 1.5 GB and the rest of the
+# system (PostgreSQL, nginx, the shell) holds the other half. An install that
+# already has the old 2G file gets a second one, so the total reaches 3 GB.
 ensure_build_memory() {
   [ "$DRY_RUN" = "1" ] && return 0
   [ -r /proc/meminfo ] || return 0
   mem_kb="$(awk '/^MemTotal:/ {print $2}' /proc/meminfo 2>/dev/null)"
   swap_kb="$(awk '/^SwapTotal:/ {print $2}' /proc/meminfo 2>/dev/null)"
-  [ "${mem_kb:-0}" -ge 2097152 ] 2>/dev/null && return 0   # ≥2 GiB RAM — fine
-  [ "${swap_kb:-0}" -ge 1048576 ] 2>/dev/null && return 0  # ≥1 GiB swap — fine
+  [ "${mem_kb:-0}" -ge 3145728 ] 2>/dev/null && return 0   # ≥3 GiB RAM — fine
+  [ "${swap_kb:-0}" -ge 3145728 ] 2>/dev/null && return 0  # ≥3 GiB swap — fine
   say "Build memory"
-  info "only $(( ${mem_kb:-0} / 1024 )) MB RAM — adding a 2G swap file so 'next build' is not OOM-killed"
-  SWAPFILE="/swapfile-letsstreamit"
-  if [ ! -f "$SWAPFILE" ]; then
-    if x "$SUDO sh -c 'fallocate -l 2G $SWAPFILE 2>/dev/null || dd if=/dev/zero of=$SWAPFILE bs=1M count=2048 2>/dev/null; chmod 600 $SWAPFILE; mkswap $SWAPFILE >/dev/null; swapon $SWAPFILE'"; then
+  info "only $(( ${mem_kb:-0} / 1024 )) MB RAM and $(( ${swap_kb:-0} / 1024 )) MB swap — adding swap so 'next build' is not OOM-killed"
+  # At most two files: the 2G file an older release made, then a second one.
+  for SWAPFILE in /swapfile-letsstreamit /swapfile-letsstreamit-2; do
+    [ "${swap_kb:-0}" -ge 3145728 ] 2>/dev/null && break
+    if [ -f "$SWAPFILE" ]; then
+      x "$SUDO swapon $SWAPFILE" || true
+    elif x "$SUDO sh -c 'fallocate -l 2G $SWAPFILE 2>/dev/null || dd if=/dev/zero of=$SWAPFILE bs=1M count=2048 2>/dev/null; chmod 600 $SWAPFILE; mkswap $SWAPFILE >/dev/null; swapon $SWAPFILE'"; then
       fstab_line="$SWAPFILE none swap sw 0 0"
       x "$SUDO sh -c 'grep -qF \"$fstab_line\" /etc/fstab || echo \"$fstab_line\" >> /etc/fstab'" || true
       info "swap active at $SWAPFILE (persisted in /etc/fstab)"
     else
       warn "could not add swap (needs root) — the build may run out of memory"
     fi
-  else
-    x "$SUDO swapon $SWAPFILE" || true
-  fi
+    swap_kb="$(awk '/^SwapTotal:/ {print $2}' /proc/meminfo 2>/dev/null)"
+  done
   return 0
 }
 
@@ -1739,7 +1744,7 @@ free_build_memory() {
   [ "$DRY_RUN" = "1" ] && return 0
   [ -r /proc/meminfo ] || return 0
   mem_kb="$(awk '/^MemTotal:/ {print $2}' /proc/meminfo 2>/dev/null)"
-  [ "${mem_kb:-0}" -gt 2097152 ] 2>/dev/null && return 0   # more than 2 GiB — fine
+  [ "${mem_kb:-0}" -gt 3145728 ] 2>/dev/null && return 0   # more than 3 GiB — fine
   LOW_MEMORY=1
   before="$(awk '/^MemAvailable:/ {printf "%d", $2 / 1024}' /proc/meminfo 2>/dev/null)"
   info "server has $(( ${mem_kb:-0} / 1024 )) MB RAM — freeing memory before the build"
@@ -1754,6 +1759,30 @@ free_build_memory() {
   fi
   info "waiting 3s for the memory to settle"
   sleep 3
+  return 0
+}
+
+PANEL_STOPPED_FOR_BUILD=0
+# On a small host the running panel is memory the compiler can use. It is
+# stopped only for the build and started again on every exit from build_app, so
+# a failed build still leaves a panel the operator can reach.
+pause_panel_for_build() {
+  [ "$LOW_MEMORY" = "1" ] || return 0
+  [ "$DRY_RUN" = "1" ] && return 0
+  $SUDO systemctl is-active --quiet letsstreamit 2>/dev/null || return 0
+  info "stopping the panel while it builds — its memory goes to the compiler"
+  if $SUDO systemctl stop letsstreamit 2>/dev/null; then
+    PANEL_STOPPED_FOR_BUILD=1
+  else
+    warn "could not stop the panel — the build has less headroom"
+  fi
+  return 0
+}
+resume_panel_after_build() {
+  [ "$PANEL_STOPPED_FOR_BUILD" = "1" ] || return 0
+  PANEL_STOPPED_FOR_BUILD=0
+  info "starting the panel again"
+  xb "$SUDO systemctl start letsstreamit"
   return 0
 }
 
@@ -1788,12 +1817,14 @@ build_app() {
     # Keep V8 below the box's RAM: the kernel then has room for the rest of the
     # build (native modules, workers) instead of OOM-killing it. 640 MB is the
     # smallest heap a full build passed with here; 768 leaves a little slack.
+    pause_panel_for_build
     info "limiting the build heap to ${BUILD_HEAP_MB} MB so the kernel does not OOM-kill it"
-    if run_build "$BUILD_HEAP_MB"; then return 0; fi
+    if run_build "$BUILD_HEAP_MB"; then resume_panel_after_build; return 0; fi
     warn "the build failed with ${BUILD_HEAP_MB} MB of heap — freeing memory and retrying with 640 MB"
     ensure_build_memory
     free_build_memory
-    run_build 640 && return 0
+    if run_build 640; then resume_panel_after_build; return 0; fi
+    resume_panel_after_build
     return 1
   fi
   x "cd \"$APP_DIR\" && \"$NPM_BIN\" run build"
