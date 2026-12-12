@@ -185,7 +185,7 @@ set -eu
 APP_DIR_EXPLICIT="${APP_DIR:-}"
 APP_DIR="${APP_DIR:-$PWD}"
 SOURCE_URL="${SOURCE_URL:-}"
-DEFAULT_SOURCE_URL="https://github.com/uk-mikey/letsstreamit-panel/releases/download/v1.1.11/letsstreamit-full-backup-2026-12-12-1.1.11.tar.gz"
+DEFAULT_SOURCE_URL="https://github.com/uk-mikey/letsstreamit-panel/releases/download/v1.1.12/letsstreamit-full-backup-2026-12-12-1.1.12.tar.gz"
 # What a backup mirror may serve. "installed" (default) accepts an archive older
 # than SCRIPT_RELEASE — one warning, then the install continues — as long as it
 # is not older than the panel already on this host. "release" refuses anything
@@ -212,7 +212,7 @@ MIRROR_FLOOR="${MIRROR_FLOOR:-installed}"
 # someone downloading the tarball by hand.
 BACKUP_SOURCE_URLS="
 https://onair.letsstreamit.com/source
-https://1drv.ms/u/c/a465a359eb6dceb4/IQDUqvgZe7k6RbrxUpeVbSRoAaPq73Ed93QojJHWdB9GdWo
+https://1drv.ms/u/c/a465a359eb6dceb4/IQCwohSsuKjESJhfQWTkTWIgAQp1cW5LZne96HTsd50gbaQ
 "
 # The install commands this script prints: primary first, backup after it.
 INSTALL_URL="https://onair.letsstreamit.com/install.sh"
@@ -230,7 +230,7 @@ BACKUP_DRIVE_FOLDER="https://drive.google.com/drive/folders/1UsP1SUdmcH2Sv1mPWFt
 # MIRROR_FLOOR=installed (the default) — it says so and proceeds — and the
 # installed-version comparison still runs, so nothing is ever downgraded. Bump
 # with each release; scripts/verify-installer.ts pins this to package.json.
-SCRIPT_RELEASE="1.1.11"
+SCRIPT_RELEASE="1.1.12"
 # The exact bytes of the archive that release publishes: what every host in
 # BACKUP_SOURCE_URLS serves, and what the primary host is expected to serve.
 # check_archive_sha refuses anything else, so a truncated download, a provider's
@@ -238,7 +238,7 @@ SCRIPT_RELEASE="1.1.11"
 # version string is never unpacked over a panel — the version guard cannot see
 # any of those. Bump with each release, next to the archive's filename.
 if [ -n "${SOURCE_SHA256:-}" ]; then SOURCE_SHA256_GIVEN=1; else SOURCE_SHA256_GIVEN=0; fi
-SOURCE_SHA256="${SOURCE_SHA256:-627f45eed5c506f5a14bb1c818050d9291f7f0dca356c4af712ae9c19934a99a}"
+SOURCE_SHA256="${SOURCE_SHA256:-2b3265b9cf5cdaf6c0073d1ff4a8a219d94d52ee09e0a399b11ea9d85ce9b325}"
 # A hosted manifest (src/lib/hosted-manifest.ts) can supply the source URL and the
 # version being installed; an explicit SOURCE_URL always wins over it.
 MANIFEST_URL="${MANIFEST_URL:-}"
@@ -1726,15 +1726,21 @@ ensure_build_memory() {
 }
 
 # Free reclaimable memory before the build on a server with 2 GB of RAM or
-# less. The build peaks around 1.4 GB, so on a 2 GB box the pages the unpacked
-# source and npm install filled are worth releasing, and a stale build cache is
-# only disk and memory. Best effort: a machine that refuses drop_caches still
-# builds, just with less headroom.
+# less, and record that the host is small (LOW_MEMORY=1) so the build can cap
+# V8. The build peaks around 1.4 GB, so on a 2 GB box the pages the unpacked
+# source and npm install filled are worth releasing, a stale build cache is
+# only disk and memory, and a pause after the drop lets the kernel flush what
+# it just queued. Best effort: a machine that refuses drop_caches still builds,
+# just with less headroom.
+LOW_MEMORY=0
+BUILD_HEAP_MB=768
 free_build_memory() {
+  LOW_MEMORY=0
   [ "$DRY_RUN" = "1" ] && return 0
   [ -r /proc/meminfo ] || return 0
   mem_kb="$(awk '/^MemTotal:/ {print $2}' /proc/meminfo 2>/dev/null)"
   [ "${mem_kb:-0}" -gt 2097152 ] 2>/dev/null && return 0   # more than 2 GiB — fine
+  LOW_MEMORY=1
   before="$(awk '/^MemAvailable:/ {printf "%d", $2 / 1024}' /proc/meminfo 2>/dev/null)"
   info "server has $(( ${mem_kb:-0} / 1024 )) MB RAM — freeing memory before the build"
   rm -rf "$APP_DIR/.next/cache" "$APP_DIR/node_modules/.cache" 2>/dev/null || true
@@ -1746,7 +1752,20 @@ free_build_memory() {
   else
     warn "could not release the page cache — the build has less headroom"
   fi
+  info "waiting 3s for the memory to settle"
+  sleep 3
   return 0
+}
+
+# One `next build`, optionally with a V8 heap cap. `NODE_OPTIONS` is kept (npm
+# and every child inherit it), so an operator's own flags survive.
+run_build() {
+  heap="${1:-}"
+  if [ -n "$heap" ]; then
+    x "cd \"$APP_DIR\" && NODE_OPTIONS=\"${NODE_OPTIONS:-} --max-old-space-size=$heap\" \"$NPM_BIN\" run build"
+  else
+    x "cd \"$APP_DIR\" && \"$NPM_BIN\" run build"
+  fi
 }
 
 # Run the production build (with swap in place). Non-zero if npm fails.
@@ -1764,6 +1783,18 @@ build_app() {
   if [ ! -d "$APP_DIR/node_modules/tsx" ] || [ ! -d "$APP_DIR/node_modules/@tailwindcss/postcss" ]; then
     info "the build toolchain is missing — installing build dependencies"
     x "cd \"$APP_DIR\" && \"$NPM_BIN\" install --include=dev </dev/null" || return 1
+  fi
+  if [ "$LOW_MEMORY" = "1" ]; then
+    # Keep V8 below the box's RAM: the kernel then has room for the rest of the
+    # build (native modules, workers) instead of OOM-killing it. 640 MB is the
+    # smallest heap a full build passed with here; 768 leaves a little slack.
+    info "limiting the build heap to ${BUILD_HEAP_MB} MB so the kernel does not OOM-kill it"
+    if run_build "$BUILD_HEAP_MB"; then return 0; fi
+    warn "the build failed with ${BUILD_HEAP_MB} MB of heap — freeing memory and retrying with 640 MB"
+    ensure_build_memory
+    free_build_memory
+    run_build 640 && return 0
+    return 1
   fi
   x "cd \"$APP_DIR\" && \"$NPM_BIN\" run build"
 }

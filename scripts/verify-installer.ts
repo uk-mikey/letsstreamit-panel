@@ -614,6 +614,12 @@ try {
       'x() { sh -c "$1"; }',
       // Swap management is not what this test is about.
       "ensure_build_memory() { :; }",
+      // Memory freeing has its own checks: a case can mark the host as small so
+      // the heap-capped build path runs.
+      "LOW_MEMORY=0",
+      "BUILD_HEAP_MB=768",
+      'free_build_memory() { [ -n "${FORCE_LOW:-}" ] && LOW_MEMORY=1; return 0; }',
+      "run_build() { if [ -n \"${1:-}\" ]; then printf 'run-build-heap %s\\n' \"$1\" >> \"$NPM_LOG\"; else printf 'run-build\\n' >> \"$NPM_LOG\"; fi; }",
       '. "$BUILD_APP_FILE"',
       "build_app",
       "printf 'STATUS %s\\n' \"$?\"",
@@ -621,7 +627,7 @@ try {
     ].join("\n")
   );
 
-  function runCase(opts: { tsx: boolean; postcss: boolean; failInstall?: boolean }): {
+  function runCase(opts: { tsx: boolean; postcss: boolean; failInstall?: boolean; low?: boolean }): {
     calls: string[];
     status: number;
   } {
@@ -641,6 +647,7 @@ try {
         BUILD_APP_FILE: buildAppFile,
         NPM_LOG: log,
         NPM_FAIL_INSTALL: opts.failInstall ? "1" : "0",
+        FORCE_LOW: opts.low ? "1" : "",
       },
     });
     const calls = fs.existsSync(log)
@@ -668,6 +675,15 @@ try {
       !present.calls.some((call) => call.startsWith("install")) &&
       present.calls.includes("run build"),
     present
+  );
+
+  // A server with 2 GB RAM or less: the build runs with a V8 heap cap, so the
+  // kernel does not OOM-kill it half way through.
+  const small = runCase({ tsx: true, postcss: true, low: true });
+  check(
+    "a small host caps the build heap",
+    small.status === 0 && small.calls.includes("run-build-heap 768"),
+    small
   );
 
   // The older guard: only the Tailwind plugin was checked before 1.1.2.
