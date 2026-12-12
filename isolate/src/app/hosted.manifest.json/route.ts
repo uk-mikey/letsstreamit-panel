@@ -1,4 +1,4 @@
-import { hostedManifestFor } from "@/app/api/version/route";
+import { hostedManifestFor } from "@/lib/panel-manifest";
 
 export const dynamic = "force-dynamic";
 
