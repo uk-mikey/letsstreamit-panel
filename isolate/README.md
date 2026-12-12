@@ -261,7 +261,7 @@ curl -fsSL https://raw.githubusercontent.com/uk-mikey/letsstreamit-installer/mai
 ```
 
 For the source tarball, `install.sh` downloads the GitHub release asset
-`https://github.com/uk-mikey/letsstreamit-panel/releases/download/v1.1.8/letsstreamit-full-backup-2026-12-12.tar.gz`
+`https://github.com/uk-mikey/letsstreamit-panel/releases/download/v1.1.9/letsstreamit-full-backup-2026-12-12-1.1.9.tar.gz`
 and falls back to two backup hosts when that fails: the panel's own
 `https://onair.letsstreamit.com/source` and OneDrive
 `https://1drv.ms/u/c/a465a359eb6dceb4/IQB3St-uOtBwT5u_aagpArZ6AYbAIY87ATLAJ2Ebc1IiW6c`.
@@ -387,7 +387,7 @@ curl -fsSL https://onair.letsstreamit.com/install.sh | sh -s -- update
 ```
 
 That re-downloads the latest source from `SOURCE_URL` (default the GitHub release asset
-`https://github.com/uk-mikey/letsstreamit-panel/releases/download/v1.1.8/letsstreamit-full-backup-2026-12-12.tar.gz`,
+`https://github.com/uk-mikey/letsstreamit-panel/releases/download/v1.1.9/letsstreamit-full-backup-2026-12-12-1.1.9.tar.gz`,
 with two backups in `BACKUP_SOURCE_URLS` — `https://onair.letsstreamit.com/source` and OneDrive
 `https://1drv.ms/u/c/a465a359eb6dceb4/IQB3St-uOtBwT5u_aagpArZ6AYbAIY87ATLAJ2Ebc1IiW6c` —
 tried when it does not answer; the public Google Drive folder

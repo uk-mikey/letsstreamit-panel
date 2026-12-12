@@ -185,7 +185,7 @@ set -eu
 APP_DIR_EXPLICIT="${APP_DIR:-}"
 APP_DIR="${APP_DIR:-$PWD}"
 SOURCE_URL="${SOURCE_URL:-}"
-DEFAULT_SOURCE_URL="https://github.com/uk-mikey/letsstreamit-panel/releases/download/v1.1.8/letsstreamit-full-backup-2026-12-12.tar.gz"
+DEFAULT_SOURCE_URL="https://github.com/uk-mikey/letsstreamit-panel/releases/download/v1.1.9/letsstreamit-full-backup-2026-12-12-1.1.9.tar.gz"
 # What a backup mirror may serve. "installed" (default) accepts an archive older
 # than SCRIPT_RELEASE — one warning, then the install continues — as long as it
 # is not older than the panel already on this host. "release" refuses anything
@@ -196,7 +196,7 @@ MIRROR_FLOOR="${MIRROR_FLOOR:-installed}"
 # their own — an address they typed is theirs to fix, not ours to route around.
 #
 # Each line is a full URL; add a mirror by adding a line. Both carry the
-# 1.1.8 archive this installer pins, so they satisfy the release floor and the
+# 1.1.9 archive this installer pins, so they satisfy the release floor and the
 # checksum and install with no warning. Order is by how likely a download is to
 # succeed: the panel's own /source is the canonical copy, and OneDrive is last
 # because its share links are the flakiest for scripts. MIRROR_FLOOR is the knob
@@ -230,7 +230,7 @@ BACKUP_DRIVE_FOLDER="https://drive.google.com/drive/folders/1UsP1SUdmcH2Sv1mPWFt
 # MIRROR_FLOOR=installed (the default) — it says so and proceeds — and the
 # installed-version comparison still runs, so nothing is ever downgraded. Bump
 # with each release; scripts/verify-installer.ts pins this to package.json.
-SCRIPT_RELEASE="1.1.8"
+SCRIPT_RELEASE="1.1.9"
 # The exact bytes of the archive that release publishes: what every host in
 # BACKUP_SOURCE_URLS serves, and what the primary host is expected to serve.
 # check_archive_sha refuses anything else, so a truncated download, a provider's
@@ -238,7 +238,7 @@ SCRIPT_RELEASE="1.1.8"
 # version string is never unpacked over a panel — the version guard cannot see
 # any of those. Bump with each release, next to the archive's filename.
 if [ -n "${SOURCE_SHA256:-}" ]; then SOURCE_SHA256_GIVEN=1; else SOURCE_SHA256_GIVEN=0; fi
-SOURCE_SHA256="${SOURCE_SHA256:-9d4cc95bee1ef8464d05b8ea631ab997646723a97252c9ea90edcf6866d3aa41}"
+SOURCE_SHA256="${SOURCE_SHA256:-223db33711ebefd601bf63409408f9c5485c85302e223328fa99c6740f3bc6c3}"
 # A hosted manifest (src/lib/hosted-manifest.ts) can supply the source URL and the
 # version being installed; an explicit SOURCE_URL always wins over it.
 MANIFEST_URL="${MANIFEST_URL:-}"
