@@ -99,6 +99,8 @@ export type HostedManifestInput = {
  * changelog entry.
  */
 const RELEASE_NOTES: Record<string, string> = {
+  "1.1.11":
+    "1.1.11 — the panel passes a clean production type check again: the version manifest helpers moved out of the route file, so a build that checks types no longer stops on the extra `sourceDigest` export. The installer and the panel are otherwise 1.1.10.",
   "1.1.10":
     "1.1.10 — the installer's OneDrive fallback now carries the 1.1.10 archive, so the backup mirror no longer serves an older release; on servers with 2 GB RAM or less it also frees memory before the build. The panel is otherwise 1.1.9.",
   "1.1.9":

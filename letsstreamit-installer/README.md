@@ -6,7 +6,7 @@ byte-identical copy of `public/install.sh` in the panel source; keep the two in 
 
 - **Repository:** `uk-mikey/letsstreamit-installer` (default branch `main`)
 - **File:** `install.sh` — 3,250 lines
-- **Release:** 1.1.10
+- **Release:** 1.1.11
 - **Size and SHA-256:** listed in the release's `SHA256SUMS.txt`
 
 ## Install
@@ -52,8 +52,8 @@ The tarball fallback tries these in order when a download from `DEFAULT_SOURCE_U
 
 | Host | URL | Fetchable by `curl` |
 | --- | --- | --- |
-| GitHub release (tried first) | `https://github.com/uk-mikey/letsstreamit-panel/releases/download/v1.1.10/letsstreamit-full-backup-2026-12-12-1.1.10.tar.gz` | when published — see `SHA256SUMS.txt`; the Freebuff `/source` mirror carries this release |
-| OneDrive | `https://1drv.ms/u/c/a465a359eb6dceb4/IQAcOuacLNUNSJaugfo8zIMFAeyJBULAc04opJ8f8YW0blQ` | no — HTTP 403 "The request is blocked"; browser only |
+| GitHub release (tried first) | `https://github.com/uk-mikey/letsstreamit-panel/releases/download/v1.1.11/letsstreamit-full-backup-2026-12-12-1.1.11.tar.gz` | when published — see `SHA256SUMS.txt`; the Freebuff `/source` mirror carries this release |
+| OneDrive | `https://1drv.ms/u/c/a465a359eb6dceb4/IQDUqvgZe7k6RbrxUpeVbSRoAaPq73Ed93QojJHWdB9GdWo` | no — HTTP 403 "The request is blocked"; browser only |
 
 The GitHub release asset is tried first: it is a plain CDN download with no quota and no
 share-link redirects. OneDrive share links are the flakiest for scripts, so they come last.
@@ -62,7 +62,7 @@ The public Google Drive folder also holds a copy of the archive and this install
 manual download. It is not in `BACKUP_SOURCE_URLS`: a Drive upload gets a new file id, so
 the script cannot name the file its own release will upload.
 
-The 1.1.10 archive and installer are also in the OneDrive folder "LetsStreamIt Backup
+The 1.1.11 archive and installer are also in the OneDrive folder "LetsStreamIt Backup
 2026-12-12": `https://onedrive.live.com?cid=A465A359EB6DCEB4&id=A465A359EB6DCEB4!s7563449f8b1b47bc90be4576a87f59ca`.
 OneDrive share pages need a browser, so this is a manual copy.
 
@@ -71,7 +71,7 @@ A version string proves nothing about the bytes, so `install.sh` also pins the a
 mirror alike — must match it, or the install stops before anything is unpacked and prints
 the digest it expected, the one it got and the file's size. A truncated download, a
 provider's HTML error page saved as a `.tar.gz`, or a rebuilt tarball still claiming
-`1.1.10` is refused this way. An archive from an older release, accepted only while
+`1.1.11` is refused this way. An archive from an older release, accepted only while
 `MIRROR_FLOOR=installed`, has no pin and is installed with an explicit warning that its
 bytes are unverified. Installing your own build? Pass `SOURCE_SHA256=<its digest>`, or
 `SOURCE_SHA256=skip` to turn the check off.
@@ -85,7 +85,7 @@ the strict floor.
 
 The safety property that remains: an archive older than the panel already on the host is still
 refused, so a mirror can never downgrade a machine, and the primary host and any `SOURCE_URL`
-you name are held to the 1.1.10 floor exactly as before. `MIRROR_FLOOR=release` restores the
+you name are held to the 1.1.11 floor exactly as before. `MIRROR_FLOOR=release` restores the
 strict floor for mirrors too.
 
 ## Release preflight
