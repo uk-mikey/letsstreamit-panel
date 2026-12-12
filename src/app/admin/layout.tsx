@@ -13,6 +13,7 @@ const ADMIN_NAV: { href: string; label: string; exact?: boolean; icon: string }[
   { href: "/admin/users", label: "Users", icon: "👥" },
   { href: "/admin/stations", label: "Stations", icon: "📡" },
   { href: "/admin/plugins", label: "Plugins", icon: "🧩" },
+  { href: "/admin/ai", label: "AI", icon: "✨" },
   { href: "/admin/audit", label: "Audit", icon: "📋" },
   { href: "/admin/landing", label: "Landing", icon: "🎨" },
   { href: "/admin/settings", label: "Server settings", icon: "⚙️" },

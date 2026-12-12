@@ -6,6 +6,7 @@ import path from "node:path";
 import { eq, inArray } from "drizzle-orm";
 import { db } from "./db";
 import { stations } from "./schema";
+import { panelLicensePro } from "./panel-license";
 import {
   ENGINE_INFO,
   engineLabel,
@@ -1518,7 +1519,18 @@ export async function startEngine(st: StationRow): Promise<StartResult> {
   // port nothing ever publishes to, and call it on air.
   if (st.kind === "video" || isVideoEngine(st.engine)) {
     const { ensureIngest } = await import("./video");
-    const ingest = await ensureIngest(st.engine);
+    // Red5 Pro is a Pro feature. This is the start path the scheduler and the
+    // boot reconcile use; the station APIs are already behind the panel gate.
+    // The publish hook refuses new streams, so a station already on air is not
+    // cut off, but a stopped Red5 Pro station does not start without Pro.
+    const ingest =
+      st.engine === "red5" && !(await panelLicensePro())
+        ? {
+            ok: false as const,
+            error:
+              "Red5 Pro is a Pro feature. Enter a Pro licence key on the Licence page, then start the station again.",
+          }
+        : await ensureIngest(st.engine);
     if (!ingest.ok) {
       await db()
         .update(stations)

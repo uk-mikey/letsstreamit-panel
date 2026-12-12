@@ -765,6 +765,37 @@ export const apiKeys = pgTable(
   (t) => [index("api_keys_user_idx").on(t.userId)]
 );
 
+/**
+ * One AI provider key per account (the AI section, /dashboard/ai).
+ *
+ * A customer brings their own key from Anthropic, OpenAI, Google or xAI. The
+ * plaintext is encrypted before it is written (src/lib/ai-assistant.ts) and is
+ * never returned to a browser; `keyHint` is the last four characters, enough for
+ * the owner to recognise the key in a list.
+ */
+export const aiCredentials = pgTable(
+  "ai_credentials",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    provider: text("provider").notNull(), // anthropic | openai | gemini | xai
+    /** Empty = the provider's default model from src/lib/ai-shared.ts. */
+    model: text("model").notNull().default(""),
+    keyCipher: text("key_cipher").notNull(),
+    keyHint: text("key_hint").notNull().default(""),
+    lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .default(sql`now()`),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .default(sql`now()`),
+  },
+  (t) => [uniqueIndex("ai_credentials_user_idx").on(t.userId)]
+);
+
 export const healthEvents = pgTable(
   "health_events",
   {
@@ -1593,12 +1624,41 @@ export const stationEmailJobs = pgTable("station_email_jobs", {
   digestDay: integer("digest_day").notNull().default(1),
   digestHour: integer("digest_hour").notNull().default(9),
   digestLastSentAt: timestamp("digest_last_sent_at", { withTimezone: true }),
+  /** Ask the station owner's AI key for a short intro at send time. */
+  aiSummary: boolean("ai_summary").notNull().default(false),
   rightsEnabled: boolean("rights_enabled").notNull().default(false),
   rightsLastSentAt: timestamp("rights_last_sent_at", { withTimezone: true }),
   updatedAt: timestamp("updated_at", { withTimezone: true })
     .notNull()
     .default(sql`now()`),
 });
+
+/**
+ * One row for each AutoDJ action a person confirmed from an AI proposal.
+ * The model cannot write this table; only the confirm route does.
+ */
+export const aiActionLog = pgTable(
+  "ai_action_log",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    stationId: uuid("station_id")
+      .notNull()
+      .references(() => stations.id, { onDelete: "cascade" }),
+    action: text("action").notNull(),
+    ok: boolean("ok").notNull().default(false),
+    detail: text("detail").notNull().default(""),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .default(sql`now()`),
+  },
+  (t) => [
+    index("ai_action_log_user_idx").on(t.userId),
+    index("ai_action_log_station_idx").on(t.stationId),
+  ]
+);
 
 /**
  * A listener's own play-later queue (src/lib/listen-later.ts). Unique per

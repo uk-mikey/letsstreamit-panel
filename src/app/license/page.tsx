@@ -3,7 +3,7 @@ import { Logo } from "@/components/ui";
 import { SignOutButton } from "@/components/sign-out";
 import { PanelLicenseDetails, PanelLicenseForm } from "@/components/panel-license";
 import { getCurrentUser } from "@/lib/auth";
-import { PANEL_LICENSE_STATUS_URL, panelLicenseState } from "@/lib/panel-license";
+import { panelLicenseState, panelLicenseStatusUrl } from "@/lib/panel-license";
 
 export const dynamic = "force-dynamic";
 
@@ -44,7 +44,9 @@ export default async function LicensePage({
           <PanelLicenseDetails
             info={state.info}
             nextPath={nextPath}
-            statusUrl={PANEL_LICENSE_STATUS_URL}
+            statusUrl={panelLicenseStatusUrl(state.info.server)}
+            pro={state.pro}
+            plan={state.plan}
           />
         ) : (
           <PanelLicenseForm replacing={state.saved} />

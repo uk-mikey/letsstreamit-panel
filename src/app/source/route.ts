@@ -33,6 +33,18 @@ const ENTRIES = [
   ".gitignore",
 ];
 
+/**
+ * Development-only checks and diagnostics under scripts/. They are not needed
+ * to build or run an installed panel, and leaving them out keeps the install
+ * tarball small enough for the hosted /source mirror. The build tooling
+ * (prebuild.mjs, build-source-archive.ts) stays in.
+ */
+function developmentOnly(rel: string): boolean {
+  if (!rel.startsWith("scripts/")) return false;
+  const name = rel.slice("scripts/".length);
+  return !name.includes("/") && /^(verify-|_diag-).*\.ts$/.test(name);
+}
+
 /** Belt-and-braces excludes if a directory ever grows one of these. */
 const EXCLUDES = new Set([
   "node_modules",
@@ -122,6 +134,7 @@ function dirEntry(name: string, mtime: number): Buffer {
 function collect(abs: string, rel: string, out: Buffer[]): void {
   const base = rel.split("/").pop() ?? rel;
   if (EXCLUDES.has(base)) return;
+  if (developmentOnly(rel)) return;
 
   let st;
   try {

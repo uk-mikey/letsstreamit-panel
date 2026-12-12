@@ -22,6 +22,9 @@ import { TrackInfoCard } from "@/components/track-info";
 import { ListenerMap } from "@/components/listener-map";
 import { siteIsPublished } from "@/lib/site";
 import { HeadingIcon } from "@/components/heading-icon";
+import { AiStationTools } from "@/components/ai-station-tools";
+import { getAiCredential, getAiSettings } from "@/lib/ai-assistant";
+import { stationShows } from "@/lib/schedule";
 
 export const dynamic = "force-dynamic";
 
@@ -53,7 +56,7 @@ export default async function StationOverviewPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const { st } = await requireStation(id);
+  const { user, st } = await requireStation(id);
 
   const h = await headers();
   const host = h.get("x-forwarded-host") || h.get("host") || "localhost";
@@ -93,7 +96,7 @@ export default async function StationOverviewPage({
   // them (`mediaBudget` for the allocation, `diskUsage` for the volume under
   // it), so the storage card can never promise room a refused upload would not
   // have had. The library list is the same query the live-DJ tools below use.
-  const [library, budget, sitePublished] = await Promise.all([
+  const [library, budget, sitePublished, shows, aiSettings, aiCredential] = await Promise.all([
     db()
       .select({ id: mediaFiles.id, title: mediaFiles.title, artist: mediaFiles.artist })
       .from(mediaFiles)
@@ -103,7 +106,11 @@ export default async function StationOverviewPage({
     // site 404s by design (`publishedSiteBySlug`), so a quick link to it would
     // be a dead end. The Website tab is where it gets published.
     st.slug ? siteIsPublished(st.id) : Promise.resolve(false),
+    stationShows(st.id),
+    getAiSettings(),
+    getAiCredential(user.id),
   ]);
+  const aiReady = aiSettings.enabled && aiCredential !== null;
 
   return (
     <div className="space-y-6">
@@ -303,6 +310,14 @@ export default async function StationOverviewPage({
           </p>
         </div>
       </div>
+
+      {aiReady ? (
+        <AiStationTools
+          stationId={st.id}
+          hasError={Boolean(st.lastError)}
+          shows={shows.map((show) => ({ id: show.id, title: show.title }))}
+        />
+      ) : null}
 
       {/* MusicBrainz release facts and LRCLIB lyrics for the on-air song — the
           same keyless pair every listener sees on the station page. It sits

@@ -24,7 +24,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
             <nav className="hidden items-center gap-6 text-sm md:flex">
               <NavItem
                 href="/dashboard"
-                exclude={["/dashboard/settings", "/dashboard/api"]}
+                exclude={["/dashboard/settings", "/dashboard/api", "/dashboard/ai"]}
                 icon="📻"
               >
                 Stations
@@ -32,6 +32,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
               <NavItem href="/dashboard/network" icon="🌐">Network</NavItem>
               <NavItem href="/dashboard/mobile" icon="🎙️">Live console</NavItem>
               <NavItem href="/dashboard/listen-later" icon="🔖">Listen later</NavItem>
+              <NavItem href="/dashboard/ai" icon="✨">AI</NavItem>
               <NavItem href="/dashboard/api" icon="🔑">API</NavItem>
               <NavItem href="/dashboard/settings" icon="👤">Account</NavItem>
               <NavItem href="/license" icon="🔑">Licence</NavItem>
@@ -52,10 +53,11 @@ export default async function DashboardLayout({ children }: { children: React.Re
               below="md"
               ariaLabel="navigation"
               items={[
-                { href: "/dashboard", label: "Stations", exclude: ["/dashboard/settings", "/dashboard/api", "/dashboard/network", "/dashboard/mobile", "/dashboard/listen-later"], icon: "📻" },
+                { href: "/dashboard", label: "Stations", exclude: ["/dashboard/settings", "/dashboard/api", "/dashboard/network", "/dashboard/mobile", "/dashboard/listen-later", "/dashboard/ai"], icon: "📻" },
                 { href: "/dashboard/network", label: "Network", icon: "🌐" },
                 { href: "/dashboard/mobile", label: "Live console", icon: "🎙️" },
                 { href: "/dashboard/listen-later", label: "Listen later", icon: "🔖" },
+                { href: "/dashboard/ai", label: "AI", icon: "✨" },
                 { href: "/dashboard/api", label: "API", icon: "🔑" },
                 { href: "/dashboard/settings", label: "Account", icon: "👤" },
                 { href: "/license", label: "Licence", icon: "🔑" },

@@ -6,6 +6,22 @@ import { useRouter } from "next/navigation";
 import { Alert, Field } from "@/components/ui";
 import type { PanelLicenseInfo } from "@/lib/panel-license";
 
+/**
+ * The notice a Pro feature shows on an active licence of another plan. AI and
+ * Red5 Pro both use it, so the sentence and the link live in one place.
+ */
+export function ProFeatureNotice({ feature }: { feature: "AI" | "Red5 Pro" }) {
+  return (
+    <p className="card p-4 text-sm">
+      {feature} is a Pro feature. Enter a Pro licence key on the{" "}
+      <Link href="/license" className="underline">
+        Licence page
+      </Link>{" "}
+      to use it.
+    </p>
+  );
+}
+
 /** The key form an administrator uses to set or replace the licence. */
 export function PanelLicenseForm({ replacing = false }: { replacing?: boolean }) {
   const router = useRouter();
@@ -80,13 +96,18 @@ export function PanelLicenseDetails({
   info,
   nextPath,
   statusUrl,
+  pro,
+  plan,
 }: {
   info: PanelLicenseInfo;
   nextPath: string;
   statusUrl: string;
+  pro: boolean;
+  plan: string | null;
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
+  const [removing, setRemoving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function refresh() {
@@ -111,6 +132,29 @@ export function PanelLicenseDetails({
     }
   }
 
+  async function remove() {
+    if (!window.confirm("Remove the licence from this panel and release its seat?")) return;
+    setRemoving(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/license", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "deactivate" }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) {
+        setError(data.error || "The licence could not be removed.");
+        return;
+      }
+      router.refresh();
+    } catch {
+      setError("Network error — the licence was not removed.");
+    } finally {
+      setRemoving(false);
+    }
+  }
+
   const fields = info.fields.filter((field) => !/key/i.test(field.label));
 
   return (
@@ -119,6 +163,13 @@ export function PanelLicenseDetails({
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Licence</h1>
           <p className="mt-1 text-sm text-muted">This panel is unlocked.</p>
+          <p className="mt-1 text-sm text-muted">
+            {pro
+              ? "This licence includes AI and Red5 Pro."
+              : plan
+                ? `The ${plan} plan does not include AI or Red5 Pro. Both need a Pro licence.`
+                : "This licence does not include AI or Red5 Pro. Both need a Pro licence."}
+          </p>
         </div>
         <span className="badge badge-ok">{info.status}</span>
       </div>
@@ -127,6 +178,10 @@ export function PanelLicenseDetails({
         <div className="flex flex-wrap justify-between gap-2 text-sm">
           <dt className="text-muted">Key</dt>
           <dd className="font-mono">{info.keyMasked}</dd>
+        </div>
+        <div className="flex flex-wrap justify-between gap-2 text-sm">
+          <dt className="text-muted">Server</dt>
+          <dd className="font-mono">{info.server.replace(/^https?:\/\//, "")}</dd>
         </div>
         {fields.map((field) => (
           <div key={field.label} className="flex flex-wrap justify-between gap-2 text-sm">
@@ -162,10 +217,18 @@ export function PanelLicenseDetails({
         <button
           type="button"
           className="btn btn-ghost"
-          disabled={busy}
+          disabled={busy || removing}
           onClick={() => void refresh()}
         >
           {busy ? "Checking…" : "Check again"}
+        </button>
+        <button
+          type="button"
+          className="btn btn-ghost"
+          disabled={busy || removing}
+          onClick={() => void remove()}
+        >
+          {removing ? "Removing…" : "Remove licence"}
         </button>
       </div>
 

@@ -99,6 +99,8 @@ export type HostedManifestInput = {
  * changelog entry.
  */
 const RELEASE_NOTES: Record<string, string> = {
+  "1.1.8":
+    "1.1.8 Beta AI — an AI assistant answers questions about a station from the account's own Claude, ChatGPT, Gemini or Grok key: what is on air, listener counts, repeats, errors and the schedule, with read-only look-ups and station tools for an error summary, a listener summary and show notes. AI and Red5 Pro need a Pro panel licence; the licence is now activated and validated through the licence servers' JSON API, with a stable install id, a daily check and a release action, and both licence-s1 and licence-s2 are asked.",
   "1.1.7":
     "The panel locks until an administrator saves a licence key: the key is checked with the licence server and must be for LetsStreamIt Panel, the key and its details stay admin-only, an invalid or revoked key re-locks the panel, and station creation, provisioning and imports are refused with 402 while the panel is locked.",
   "1.1.6":

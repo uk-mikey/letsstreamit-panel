@@ -1,4 +1,5 @@
 import { red5PublishAllowed, type Red5AuthHook } from "@/lib/video";
+import { panelLicenseFeatureGate } from "@/lib/panel-license";
 
 /**
  * Red5 Pro round-trip authentication hook.
@@ -16,6 +17,11 @@ import { red5PublishAllowed, type Red5AuthHook } from "@/lib/video";
 export async function POST(req: Request) {
   const token = new URL(req.url).searchParams.get("token") ?? "";
   try {
+    // Red5 Pro is a Pro feature. A Free plan or a lapsed licence refuses each
+    // new publish; a stream already on air keeps running until its publisher
+    // reconnects.
+    const licenceBlocked = await panelLicenseFeatureGate("red5");
+    if (licenceBlocked) return Response.json({ result: false }, { status: 403 });
     const raw = await req.text();
     if (!raw || raw.length > 16_384) return Response.json({ result: false }, { status: 403 });
     const body = JSON.parse(raw) as Red5AuthHook;

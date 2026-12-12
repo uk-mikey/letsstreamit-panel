@@ -84,6 +84,15 @@ export async function register() {
     console.error("[letsstreamit] panel ports failed to start:", (err as Error).message);
   }
 
+  // The panel's own licence: validate a saved key when its last check is a day
+  // old. Best effort and not awaited, so an unreachable licence server never
+  // delays the server starting.
+  void import("./lib/panel-license")
+    .then(({ refreshPanelLicenseIfDue }) => refreshPanelLicenseIfDue())
+    .catch((err) => {
+      console.error("[letsstreamit] licence check failed:", (err as Error).message);
+    });
+
   // The host firewall, opened for every port this install needs — the panel's own
   // ports, the station range, FTP and the RTMP ingest (src/lib/firewall.ts). Run at
   // boot so a host whose ufw was tightened, or whose station range was changed

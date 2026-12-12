@@ -1,27 +1,65 @@
 /**
  * The panel's own licence.
  *
- * An install is locked until an administrator enters a key that the licence
- * server reports as active. The server is hardcoded (its public read-only status
- * form), the key is kept in this panel's `settings` table, and only an admin can
- * set or replace it. The check fails closed: a page that does not positively say
- * the licence is active never unlocks the panel.
+ * An install is locked until an administrator enters a key that a licence
+ * server reports as active. The servers are hardcoded, the key is kept in this
+ * panel's `settings` table, and only an admin can set or replace it.
+ *
+ * The check uses the licence servers' JSON API:
+ *
+ *   POST /api/v1/license/activate   { license_key, instance_id, device_name }
+ *   POST /api/v1/license/validate   { license_key, instance_id }
+ *   POST /api/v1/license/deactivate { license_key, instance_id }
+ *
+ * Activation takes a seat once, when the key is entered. A re-check validates
+ * the saved key against the same install id. Validation runs at start-up and
+ * once a day; an unreachable server keeps the last good facts, while a positive
+ * refusal locks the panel. The id that identifies this installation is random
+ * and stable, stored beside the key.
+ *
+ * The first server is asked first. The second one is asked when the first does
+ * not know the key, answers a temporary error, or cannot be reached.
  */
 
 import { getSettings, setSetting } from "./settings";
 
-/** The licence server. Hardcoded, not configurable from the browser. */
+/** The primary licence server. Hardcoded, not configurable from the browser. */
 export const PANEL_LICENSE_HOME_URL = "https://license-s1.letsstreamit.com";
 
-/** The public, read-only status form (`license_key` is the only field). */
+/** The second licence server, asked when the primary one cannot confirm a key. */
+export const PANEL_LICENSE_SECONDARY_HOME_URL = "https://license-s2.letsstreamit.com";
+
+/** Every licence server, in the order the panel asks them. */
+export const PANEL_LICENSE_SERVERS: readonly string[] = [
+  PANEL_LICENSE_HOME_URL,
+  PANEL_LICENSE_SECONDARY_HOME_URL,
+];
+
+/** The servers' JSON API bases, in the same order. */
+export const PANEL_LICENSE_API_BASES: readonly string[] = [
+  `${PANEL_LICENSE_HOME_URL}/api/v1`,
+  `${PANEL_LICENSE_SECONDARY_HOME_URL}/api/v1`,
+];
+
+/** The public, read-only status form on the primary server. */
 export const PANEL_LICENSE_STATUS_URL = `${PANEL_LICENSE_HOME_URL}/license-status`;
 
-/** The product this panel's keys must belong to, exactly as the status page names it. */
+/** The status form on the server that answered, or on the primary one. */
+export function panelLicenseStatusUrl(server?: string | null): string {
+  const base =
+    server && PANEL_LICENSE_SERVERS.includes(server)
+      ? server
+      : PANEL_LICENSE_HOME_URL;
+  return `${base}/license-status`;
+}
+
+/** The product this panel's keys must belong to. */
 export const PANEL_LICENSE_PRODUCT = "LetsStreamIt Panel";
 
 /** Settings rows (src/lib/settings.ts). */
 export const PANEL_LICENSE_KEY_SETTING = "panel_license_key";
 export const PANEL_LICENSE_INFO_SETTING = "panel_license_info";
+export const PANEL_LICENSE_INSTANCE_SETTING = "panel_license_instance";
 
 /** The sentence the guards use when the panel is locked. */
 export const PANEL_LICENSE_MESSAGE =
@@ -34,13 +72,16 @@ export function panelLicenseRefusal(): PanelLicenseRefusal {
   return { error: PANEL_LICENSE_MESSAGE, code: "license_required" };
 }
 
-const CHECK_TIMEOUT_MS = 15_000;
+const API_TIMEOUT_MS = 5_000;
+const CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
+/** After a failed check, do not retry on every request for this long. */
+const RETRY_AFTER_FAILURE_MS = 15 * 60 * 1000;
 const MAX_KEY_LENGTH = 80;
 
 /** Words that mean the licence is active. A negation in front is still refused. */
 const ACTIVE_STATUS = /\b(active|valid|enabled|licensed|in use|in-use|ok)\b/i;
 
-/** Words that lock the panel whatever else the page says. */
+/** Words that lock the panel whatever else the record says. */
 const BAD_STATUS = /\b(expired|revoked|suspended|inactive|disabled|invalid|blocked|pending)\b/i;
 
 /** "not valid", "no active licence", "isn't active" … must never pass. */
@@ -56,11 +97,17 @@ export type PanelLicenseField = { label: string; value: string };
 export type PanelLicenseInfo = {
   /** `LSI-XXXXX…` — enough to identify a key, never the whole thing. */
   keyMasked: string;
-  /** The status word the page showed; the panel only unlocks on an active one. */
+  /** The licence server that answered this check. */
+  server: string;
+  /** The status word the server gave; the panel only unlocks on an active one. */
   status: string;
-  /** The expiry instant when the page's expiry text could be read. */
+  /** The plan/tier the server named (`Pro`, `Free`, …), when it named one. */
+  plan: string | null;
+  /** The feature names the licence carries (`ai`, `red5`, …). */
+  features: string[];
+  /** The expiry instant, when the licence has one. */
   expiresAt: string | null;
-  /** Every label/value pair the page exposed, minus the full key. */
+  /** Every label/value pair shown on the licence page, minus the full key. */
   fields: PanelLicenseField[];
   checkedAt: string;
 };
@@ -69,6 +116,13 @@ export type PanelLicenseState = {
   active: boolean;
   /** A key has been saved, even when its info is missing or no longer valid. */
   saved: boolean;
+  /** The plan/tier the licence server reported, when it reported one. */
+  plan: string | null;
+  /**
+   * True when the panel may use the Pro features: active on a Pro (or
+   * Professional) plan, or on a licence that reports no plan at all.
+   */
+  pro: boolean;
   info: PanelLicenseInfo | null;
 };
 
@@ -76,11 +130,18 @@ export type PanelLicenseErrorCode = "input" | "rejected" | "unreachable" | "unve
 
 export class PanelLicenseError extends Error {
   readonly code: PanelLicenseErrorCode;
+  /** The server's machine-readable reason (`license_not_found`, …), if it gave one. */
+  readonly reason: string | null;
 
-  constructor(message: string, code: PanelLicenseErrorCode = "rejected") {
+  constructor(
+    message: string,
+    code: PanelLicenseErrorCode = "rejected",
+    reason: string | null = null
+  ) {
     super(message);
     this.name = "PanelLicenseError";
     this.code = code;
+    this.reason = reason;
   }
 }
 
@@ -91,7 +152,7 @@ export function maskPanelLicenseKey(key: string): string {
   return `${clean.slice(0, 9)}…`;
 }
 
-/** The product the status page named, or "" when it did not. */
+/** The product the details named, or "" when they did not. */
 function productFromFields(fields: PanelLicenseField[]): string {
   const exact = fields.find((field) => /^product$/i.test(field.label));
   return (
@@ -99,157 +160,336 @@ function productFromFields(fields: PanelLicenseField[]): string {
   )?.value.trim() ?? "";
 }
 
-/** Compare the page's product with this panel's, ignoring case and extra spaces. */
+/** Compare the licence's product with this panel's, ignoring case and spaces. */
 function sameProduct(value: string): boolean {
   const normalize = (text: string) => text.trim().replace(/\s+/g, " ").toLowerCase();
   return normalize(value) === normalize(PANEL_LICENSE_PRODUCT);
 }
 
-function decodeEntities(value: string): string {
-  return value
-    .replace(/&#x([0-9a-f]+);/gi, (_match, hex: string) =>
-      String.fromCodePoint(parseInt(hex, 16))
-    )
-    .replace(/&#(\d+);/g, (_match, dec: string) => String.fromCodePoint(Number(dec)))
-    .replace(/&nbsp;/gi, " ")
-    .replace(/&quot;/gi, '"')
-    .replace(/&#39;|&apos;/gi, "'")
-    .replace(/&lt;/gi, "<")
-    .replace(/&gt;/gi, ">")
-    .replace(/&amp;/gi, "&");
-}
-
-/** Visible text of a fragment, with scripts, styles and tags removed. */
-function plainText(value: string): string {
-  return decodeEntities(
-    value
-      .replace(/<script[\s\S]*?<\/script>/gi, " ")
-      .replace(/<style[\s\S]*?<\/style>/gi, " ")
-      .replace(/<[^>]*>/g, " ")
-  )
-    .replace(/\s+/g, " ")
-    .trim();
+/** The plan/tier named in a set of details, or "" when none is. */
+export function panelLicensePlan(fields: PanelLicenseField[]): string {
+  return (
+    fields.find((field) => /plan|tier|entitlement|edition|level/i.test(field.label))?.value ??
+    ""
+  ).trim();
 }
 
 /**
- * The status page's label/value pairs. The page uses `.kv-label`/`.kv-value`
- * cards for the headline facts and a table for seat/activation history; both are
- * read. If the real page changes shape the check fails closed and logs the labels
- * it did find, so the parser can be adjusted without guessing.
+ * True when a plan name carries Pro as a word: `Pro`, `PRO`, `Professional`,
+ * `tier=pro`. Free, Growth and every other plan is not Pro.
  */
-function collectFields(html: string): PanelLicenseField[] {
-  const fields: PanelLicenseField[] = [];
-  const seen = new Set<string>();
-
-  const push = (labelHtml: string, valueHtml: string) => {
-    const label = plainText(labelHtml).replace(/:$/, "").trim();
-    const value = plainText(valueHtml).trim();
-    if (!label || !value) return;
-    if (label.length > 60 || value.length > 300) return;
-    const key = label.toLowerCase();
-    if (seen.has(key)) return;
-    seen.add(key);
-    fields.push({ label, value });
-  };
-
-  for (const match of html.matchAll(
-    /<([a-z]+)[^>]*class="[^"]*kv-label[^"]*"[^>]*>([\s\S]*?)<\/\1>\s*<([a-z]+)[^>]*class="[^"]*kv-value[^"]*"[^>]*>([\s\S]*?)<\/\3>/gi
-  )) {
-    push(match[2], match[4]);
-  }
-
-  for (const row of html.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/gi)) {
-    const cells = [...row[1].matchAll(/<t[hd][^>]*>([\s\S]*?)<\/t[hd]>/gi)].map(
-      (cell) => cell[1]
-    );
-    if (cells.length >= 2) push(cells[0], cells.slice(1).join(" "));
-  }
-
-  return fields.slice(0, 16);
-}
-
-/** The red error banner the status page shows for a bad or unknown key. */
-function errorFromPage(html: string): string {
-  const alert = html.match(
-    /<[^>]*class="[^"]*alert-error[^"]*"[^>]*>([\s\S]*?)<\/[^>]+>/i
-  );
-  return alert ? plainText(alert[1]) : "";
-}
-
-/** The status badge (`badge-active`, `badge-expired`, …), if the page has one. */
-function badgeStatus(html: string): string {
-  const match = html.match(
-    /<[^>]*class="[^"]*badge-(active|suspended|revoked|expired)[^"]*"[^>]*>([\s\S]*?)<\/[^>]+>/i
-  );
-  if (!match) return "";
-  return plainText(match[2]) || match[1];
-}
-
-function fieldValue(fields: PanelLicenseField[], pattern: RegExp): string {
-  return fields.find((field) => pattern.test(field.label))?.value ?? "";
-}
-
-/** Mask the submitted key wherever the page echoes it. */
-function redactKey(value: string, submittedKey: string, keyMasked: string): string {
-  return value
-    .split(submittedKey)
-    .join(keyMasked)
-    .replace(/\bLSI[\s-]*[A-Z0-9]{4,}(?:[\s-]+[A-Z0-9]{4,}){3,}\b/gi, keyMasked);
+export function isProPanelLicensePlan(value: unknown): boolean {
+  const words = String(value ?? "")
+    .toLowerCase()
+    .split(/[^a-z0-9]+/);
+  return words.includes("pro") || words.includes("professional");
 }
 
 /**
- * Turn the status page into the facts the panel shows. Exported so the markup can
- * be tested without a database or a real key. A page without a positive active
- * status is refused with `unverified`; nothing is saved or unlocked.
+ * The gate's plan rule. A licence that reports no plan is treated as Pro
+ * rather than locked out of AI and Red5 Pro. A plan the licence does name must
+ * still be Pro: Free, Growth and every other named plan stays locked.
  */
-export function parsePanelLicensePage(html: string, submittedKey: string): PanelLicenseInfo {
-  const error = errorFromPage(html);
-  if (error) throw new PanelLicenseError(error, "rejected");
+export function panelPlanUnlocksPro(value: unknown): boolean {
+  const plan = String(value ?? "").trim();
+  if (!plan) return true;
+  return isProPanelLicensePlan(plan);
+}
 
-  const keyMasked = maskPanelLicenseKey(submittedKey);
-  const redact = (value: string) => redactKey(value, submittedKey, keyMasked);
+/* ---------------------------------------------------------- the JSON API */
 
-  const fields = collectFields(html).map((field) => ({
-    label: field.label,
-    value: /key/i.test(field.label) ? keyMasked : redact(field.value),
-  }));
+type ApiError = {
+  code?: unknown;
+  message?: unknown;
+  details?: { errors?: Array<{ field?: unknown; message?: unknown }> };
+};
 
-  const badge = badgeStatus(html);
-  const status = badge || fieldValue(fields, /status|state/i);
+type ApiPayload<T> = { data?: T; error?: ApiError };
 
-  const refuse = (message: string): never => {
-    throw new PanelLicenseError(message, "rejected");
-  };
+type ApiProduct = { name?: unknown } | string | null;
 
-  if (BAD_STATUS.test(status) || NEGATED_STATUS.test(status)) {
-    refuse(`This licence is ${status.toLowerCase()}. Ask the host for a current key.`);
+type ApiEntitlements =
+  | { tier?: unknown; plan?: unknown; features?: unknown }
+  | string
+  | null;
+
+export type ApiLicense = {
+  product?: ApiProduct;
+  plan?: unknown;
+  tier?: unknown;
+  edition?: unknown;
+  entitlements?: ApiEntitlements;
+  features?: unknown;
+  expires_at?: unknown;
+  expiresAt?: unknown;
+  expiry?: unknown;
+  valid_until?: unknown;
+  status?: unknown;
+  activations_used?: unknown;
+  activation_limit?: unknown;
+};
+
+export type ApiActivation = {
+  license?: ApiLicense;
+  product?: ApiProduct;
+  activations_used?: unknown;
+  activation_limit?: unknown;
+};
+
+export type ApiValidation = ApiActivation & {
+  valid?: unknown;
+  reason?: unknown;
+};
+
+/** The home URL for an API base (`…/api/v1` → `https://host`). */
+function homeForApiBase(base: string): string {
+  return base.replace(/\/api\/v1\/?$/, "");
+}
+
+/** The human message inside an error body, including field errors. */
+function apiErrorMessage(payload: ApiPayload<unknown> | null): string {
+  const error = payload?.error;
+  const details = error?.details?.errors;
+  if (Array.isArray(details)) {
+    const parts = details
+      .map((detail) =>
+        typeof detail?.message === "string" ? detail.message.trim() : ""
+      )
+      .filter(Boolean);
+    if (parts.length > 0) return parts.join(" ");
+  }
+  return typeof error?.message === "string" ? error.message.trim() : "";
+}
+
+/**
+ * One POST to the licence API. A 404, 429, 5xx, timeout or network failure
+ * moves on to the next server; a definitive refusal stops there. A validation
+ * that answers 200 with `valid:false, reason:"license_not_found"` is also
+ * retried, because the key can belong to the other server.
+ *
+ * Exported so the check script can exercise the retry rules without a key.
+ */
+export async function licensePost<T>(
+  path: string,
+  body: Record<string, unknown>,
+  retryNotFound = false,
+  emptyOk = false
+): Promise<{ data: T; server: string }> {
+  let lastError: PanelLicenseError | null = null;
+
+  for (const base of PANEL_LICENSE_API_BASES) {
+    const home = homeForApiBase(base);
+    let res: Response;
+    try {
+      res = await fetch(base + path, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          accept: "application/json",
+          "user-agent": "LetsStreamIt-Panel/1.0",
+        },
+        body: JSON.stringify(body),
+        cache: "no-store",
+        redirect: "error",
+        signal: AbortSignal.timeout(API_TIMEOUT_MS),
+      });
+    } catch (error) {
+      const name = (error as Error)?.name;
+      if (error instanceof TypeError || name === "TimeoutError" || name === "AbortError") {
+        lastError = new PanelLicenseError(
+          name === "TimeoutError" || name === "AbortError"
+            ? `The licence server at ${home} did not answer in time. Check that this server can reach it, then try again.`
+            : `Could not reach the licence server at ${home}. Check that this server can reach it, then try again.`,
+          "unreachable"
+        );
+        continue;
+      }
+      throw error;
+    }
+
+    if (res.status === 204 && emptyOk) {
+      return { data: undefined as T, server: home };
+    }
+
+    const payload = (await res.json().catch(() => null)) as ApiPayload<T> | null;
+    const message = apiErrorMessage(payload);
+
+    if (res.status === 404) {
+      lastError = new PanelLicenseError(
+        message || "No licence matches that key.",
+        "rejected",
+        "license_not_found"
+      );
+      continue;
+    }
+    if (res.status === 429 || res.status >= 500) {
+      lastError = new PanelLicenseError(
+        message || `The licence server at ${home} answered HTTP ${res.status}. Try again.`,
+        "unreachable"
+      );
+      continue;
+    }
+    if (!res.ok) {
+      throw new PanelLicenseError(
+        message || `The licence server at ${home} answered HTTP ${res.status}.`,
+        res.status === 400 || res.status === 422 ? "input" : "rejected"
+      );
+    }
+
+    const data = payload?.data;
+    if (!data || typeof data !== "object") {
+      lastError = new PanelLicenseError(
+        "The licence server answered without licence details.",
+        "unverified"
+      );
+      continue;
+    }
+
+    const check = data as T & { valid?: unknown; reason?: unknown };
+    const reason = typeof check.reason === "string" ? check.reason : "";
+    if (retryNotFound && check.valid === false && reason === "license_not_found") {
+      lastError = new PanelLicenseError(
+        message || "No licence matches that key.",
+        "rejected",
+        reason
+      );
+      continue;
+    }
+
+    return { data, server: home };
   }
 
-  if (!statusActive(status)) {
-    // Fail closed: a 200 page that does not positively say the licence is active
-    // must not unlock the panel. Only labels/status are logged, never the key or
-    // the page body.
-    console.warn("[panel/license] status page did not confirm an active licence", {
-      labels: fields.map((field) => redact(field.label)).slice(0, 16),
-      badge: badge ? redact(badge) : null,
-      badgeClasses: [...html.matchAll(/class="[^"]*badge-([a-z-]+)/gi)]
-        .map((match) => match[1])
-        .slice(0, 8),
-      kvCount: (html.match(/class="[^"]*kv-label/gi) || []).length,
-      rowCount: (html.match(/<tr/gi) || []).length,
-      status: status ? redact(status) : null,
-    });
-    throw new PanelLicenseError(
-      "The licence server answered, but the panel could not confirm an active licence. Ask the host to check the licence server status page.",
-      "unverified"
-    );
-  }
+  throw (
+    lastError ??
+    new PanelLicenseError("No licence server could check this key.", "unreachable")
+  );
+}
 
-  const product = productFromFields(fields);
+/** The first non-empty text among the values. */
+function firstText(...values: unknown[]): string {
+  for (const value of values) {
+    if (typeof value === "string" && value.trim()) return value.trim();
+  }
+  return "";
+}
+
+/** True when the object itself carries one of these fields. */
+function hasOwn(value: unknown, ...names: string[]): boolean {
+  if (!value || typeof value !== "object") return false;
+  return names.some((name) => Object.prototype.hasOwnProperty.call(value, name));
+}
+
+function productName(value: ApiProduct | undefined): string {
+  if (typeof value === "string") return value.trim();
+  if (value && typeof value === "object") {
+    return typeof value.name === "string" ? value.name.trim() : "";
+  }
+  return "";
+}
+
+/** A tier/plan/features object, whether given as JSON or already parsed. */
+function entitlementsOf(license: ApiLicense | undefined): {
+  plan: string;
+  features: unknown;
+  hasPlan: boolean;
+  hasFeatures: boolean;
+} {
+  const raw = license?.entitlements;
+  if (typeof raw === "string") {
+    const text = raw.trim();
+    if (!text) return { plan: "", features: undefined, hasPlan: false, hasFeatures: false };
+    try {
+      const parsed = JSON.parse(text) as unknown;
+      if (typeof parsed === "string") {
+        return { plan: parsed.trim(), features: undefined, hasPlan: true, hasFeatures: false };
+      }
+      if (parsed && typeof parsed === "object") {
+        const obj = parsed as { tier?: unknown; plan?: unknown; features?: unknown };
+        return {
+          plan: firstText(obj.tier, obj.plan),
+          features: obj.features,
+          hasPlan: hasOwn(obj, "tier", "plan"),
+          hasFeatures: hasOwn(obj, "features"),
+        };
+      }
+    } catch {
+      return { plan: text, features: undefined, hasPlan: true, hasFeatures: false };
+    }
+    return { plan: "", features: undefined, hasPlan: false, hasFeatures: false };
+  }
+  if (raw && typeof raw === "object") {
+    return {
+      plan: firstText(raw.tier, raw.plan),
+      features: raw.features,
+      hasPlan: hasOwn(raw, "tier", "plan"),
+      hasFeatures: hasOwn(raw, "features"),
+    };
+  }
+  return { plan: "", features: undefined, hasPlan: false, hasFeatures: false };
+}
+
+/** Feature names from a list, a comma/space string, or a boolean map. */
+function featureNames(value: unknown): string[] {
+  if (Array.isArray(value)) {
+    return value
+      .map((item) => (typeof item === "string" ? item.trim() : ""))
+      .filter(Boolean);
+  }
+  if (typeof value === "string") {
+    return value
+      .split(/[,\s]+/)
+      .map((item) => item.trim())
+      .filter(Boolean);
+  }
+  if (value && typeof value === "object") {
+    return Object.entries(value as Record<string, unknown>)
+      .filter(([, on]) => on === true)
+      .map(([name]) => name);
+  }
+  return [];
+}
+
+/** A parseable expiry as an ISO instant, or null when there is none. */
+function expiryIso(license: ApiLicense | undefined): string | null {
+  for (const value of [
+    license?.expires_at,
+    license?.expiresAt,
+    license?.expiry,
+    license?.valid_until,
+  ]) {
+    if (typeof value !== "string" || !value.trim()) continue;
+    const time = Date.parse(value);
+    if (Number.isFinite(time)) return new Date(time).toISOString();
+  }
+  return null;
+}
+
+function seatText(used: unknown, limit: unknown): string {
+  const count = Number(used);
+  if (!Number.isFinite(count)) return "";
+  const cap =
+    limit === null || limit === undefined || limit === "" ? null : Number(limit);
+  return `${count} of ${Number.isFinite(cap) && cap !== null ? cap : "∞"} in use`;
+}
+
+/** Facts from the last good check, used when a validation reply omits them. */
+type LicenseInfoFallback = {
+  product?: string;
+  plan?: string | null;
+  expiresAt?: string | null;
+  features?: string[];
+};
+
+/** Turn one successful API answer into the facts the panel shows. */
+function infoFromApi(
+  data: ApiActivation,
+  key: string,
+  server: string,
+  fallback?: LicenseInfoFallback
+): PanelLicenseInfo {
+  const license = data.license;
+  const product = productName(license?.product ?? data.product) || fallback?.product || "";
   if (!product) {
-    console.warn("[panel/license] status page did not name the licensed product", {
-      labels: fields.map((field) => redact(field.label)).slice(0, 16),
-    });
     throw new PanelLicenseError(
       `The licence server did not say which product this key belongs to, so the panel cannot confirm it is a ${PANEL_LICENSE_PRODUCT} key.`,
       "unverified"
@@ -257,31 +497,138 @@ export function parsePanelLicensePage(html: string, submittedKey: string): Panel
   }
   if (!sameProduct(product)) {
     throw new PanelLicenseError(
-      `This key belongs to ${redact(product)}, not ${PANEL_LICENSE_PRODUCT}. Enter a ${PANEL_LICENSE_PRODUCT} licence key.`,
+      `This key belongs to ${product}, not ${PANEL_LICENSE_PRODUCT}. Enter a ${PANEL_LICENSE_PRODUCT} licence key.`,
       "rejected"
     );
   }
 
-  const expiry = fieldValue(fields, /expir|valid until|renews/i);
-  const expiryTime = expiry ? Date.parse(expiry) : NaN;
-  if (Number.isFinite(expiryTime) && expiryTime <= Date.now()) {
-    refuse("This licence has expired. Ask the host for a current key.");
+  const entitlements = entitlementsOf(license);
+  const namedPlan = firstText(
+    entitlements.plan,
+    license?.tier,
+    license?.plan,
+    license?.edition
+  );
+  // A plan the reply names is authoritative. A reply that leaves the plan
+  // fields out keeps the last known plan; one that says `null` means no plan.
+  const saysPlan =
+    entitlements.hasPlan || hasOwn(license, "plan", "tier", "edition");
+  const plan = namedPlan || (saysPlan ? null : fallback?.plan ?? null);
+
+  const saysExpiry = hasOwn(license, "expires_at", "expiresAt", "expiry", "valid_until");
+  const expiresAt = saysExpiry
+    ? expiryIso(license)
+    : fallback?.expiresAt ?? null;
+  if (expiresAt && Date.parse(expiresAt) <= Date.now()) {
+    throw new PanelLicenseError(
+      "This licence has expired. Ask the host for a current key.",
+      "rejected",
+      "license_expired"
+    );
+  }
+
+  const namedFeatures = featureNames(license?.features ?? entitlements.features);
+  const saysFeatures = hasOwn(license, "features") || entitlements.hasFeatures;
+  const features = saysFeatures ? namedFeatures : fallback?.features ?? [];
+  const seats = seatText(
+    data.activations_used ?? license?.activations_used,
+    data.activation_limit ?? license?.activation_limit
+  );
+
+  const fields: PanelLicenseField[] = [{ label: "Product", value: product }];
+  if (plan) fields.push({ label: "Plan", value: plan });
+  if (seats) fields.push({ label: "Seats", value: seats });
+  if (expiresAt) {
+    fields.push({ label: "Expires", value: expiresAt.slice(0, 10) });
+  }
+  if (features.length > 0) {
+    fields.push({ label: "Features", value: features.join(", ") });
   }
 
   return {
-    keyMasked,
-    status: status.trim(),
-    expiresAt: Number.isFinite(expiryTime) ? new Date(expiryTime).toISOString() : null,
+    keyMasked: maskPanelLicenseKey(key),
+    server,
+    status: "Active",
+    plan,
+    features,
+    expiresAt,
     fields,
     checkedAt: new Date().toISOString(),
   };
 }
 
+/** The facts from a successful activation. */
+export function panelLicenseInfoFromActivation(
+  data: ApiActivation,
+  key: string,
+  server: string = PANEL_LICENSE_HOME_URL
+): PanelLicenseInfo {
+  return infoFromApi(data, key, server);
+}
+
+/** A human sentence for the machine reason a validation gave. */
+export function panelLicenseReasonMessage(reason: string): string {
+  const text = reason.trim().toLowerCase().replace(/[\s-]+/g, "_");
+  if (text === "license_not_found" || text === "not_found") {
+    return "No licence matches that key.";
+  }
+  if (text.includes("expired")) {
+    return "This licence has expired. Ask the host for a current key.";
+  }
+  if (
+    text.includes("revoked") ||
+    text.includes("suspended") ||
+    text.includes("disabled") ||
+    text.includes("inactive")
+  ) {
+    return "This licence is no longer active. Ask the host for a current key.";
+  }
+  if (text.includes("not_activated") || text === "instance_not_found" || text.includes("deactivated")) {
+    return "This licence is not active on this panel. Enter the key again to activate this install.";
+  }
+  if (text.includes("limit") || text.includes("seat")) {
+    return "This licence has no free seats. Release a seat, then try again.";
+  }
+  return reason
+    ? `The licence server says this key is not valid (${reason.replace(/_/g, " ")}).`
+    : "The licence server says this key is not valid.";
+}
+
 /**
- * Ask the hardcoded licence server about one key. Read-only: the status form
- * creates nothing, so a wrong key cannot leave a licence behind.
+ * The facts from a successful validation. A 200 that says `valid:false` is a
+ * refusal: it never unlocks the panel.
  */
-export async function checkPanelLicense(key: string): Promise<PanelLicenseInfo> {
+export function panelLicenseInfoFromValidation(
+  data: ApiValidation,
+  key: string,
+  server: string = PANEL_LICENSE_HOME_URL,
+  fallback?: LicenseInfoFallback
+): PanelLicenseInfo {
+  if (data.valid !== true) {
+    const reason = typeof data.reason === "string" ? data.reason : "";
+    throw new PanelLicenseError(
+      panelLicenseReasonMessage(reason),
+      "rejected",
+      reason || null
+    );
+  }
+  return infoFromApi(data, key, server, fallback);
+}
+
+/** The saved facts, as a fallback for a validation reply that omits them. */
+function fallbackFromInfo(info: PanelLicenseInfo | null): LicenseInfoFallback | undefined {
+  if (!info) return undefined;
+  return {
+    product: productFromFields(info.fields),
+    plan: info.plan,
+    expiresAt: info.expiresAt,
+    features: info.features,
+  };
+}
+
+/* --------------------------------------------------------- the saved state */
+
+function cleanPanelLicenseKey(key: string): string {
   const clean = key.trim();
   if (!clean) throw new PanelLicenseError("Enter the licence key you were given.", "input");
   if (clean.length > MAX_KEY_LENGTH) {
@@ -290,58 +637,178 @@ export async function checkPanelLicense(key: string): Promise<PanelLicenseInfo> 
       "input"
     );
   }
+  return clean;
+}
 
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), CHECK_TIMEOUT_MS);
+/** A random id that names this install; it never changes once stored. */
+function newPanelLicenseInstanceId(): string {
+  const uuid = globalThis.crypto?.randomUUID?.();
+  if (uuid) return `panel-${uuid}`;
+  return `panel-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+}
+
+async function ensurePanelLicenseInstanceId(): Promise<string> {
+  const stored = await getSettings([PANEL_LICENSE_INSTANCE_SETTING]);
+  const existing = (stored[PANEL_LICENSE_INSTANCE_SETTING] ?? "").trim();
+  if (existing) return existing;
+  const created = newPanelLicenseInstanceId();
+  await setSetting(PANEL_LICENSE_INSTANCE_SETTING, created);
+  return created;
+}
+
+/** Take a seat for this install. */
+async function activatePanelLicense(
+  key: string,
+  instance: string
+): Promise<PanelLicenseInfo> {
+  const { data, server } = await licensePost<ApiActivation>("/license/activate", {
+    license_key: key,
+    instance_id: instance,
+    device_name: "LetsStreamIt Panel",
+  });
+  return panelLicenseInfoFromActivation(data, key, server);
+}
+
+/** Ask the servers whether the seat is still good. */
+async function validatePanelLicense(
+  key: string,
+  instance: string,
+  previous?: PanelLicenseInfo | null
+): Promise<PanelLicenseInfo> {
+  const { data, server } = await licensePost<ApiValidation>(
+    "/license/validate",
+    { license_key: key, instance_id: instance },
+    true
+  );
+  return panelLicenseInfoFromValidation(data, key, server, fallbackFromInfo(previous ?? null));
+}
+
+async function clearPanelLicense(): Promise<void> {
+  await setSetting(PANEL_LICENSE_KEY_SETTING, "");
+  await setSetting(PANEL_LICENSE_INFO_SETTING, "");
+}
+
+function savedInfo(raw: string, key: string): PanelLicenseInfo | null {
   try {
-    const res = await fetch(PANEL_LICENSE_STATUS_URL, {
-      method: "POST",
-      headers: {
-        "content-type": "application/x-www-form-urlencoded",
-        accept: "text/html",
-        "user-agent": "LetsStreamIt-Panel/1.0",
-      },
-      body: new URLSearchParams({ license_key: clean }).toString(),
-      cache: "no-store",
-      redirect: "manual",
-      signal: controller.signal,
-    });
-
-    if (res.status >= 300 && res.status < 400) {
-      throw new PanelLicenseError(
-        "The licence server redirected the check instead of answering it. Try again.",
-        "unreachable"
-      );
+    const parsed = JSON.parse(raw) as Partial<PanelLicenseInfo>;
+    if (!parsed || typeof parsed !== "object" || typeof parsed.checkedAt !== "string") {
+      return null;
     }
-    if (!res.ok) {
-      throw new PanelLicenseError(
-        `The licence server answered HTTP ${res.status}. Try again.`,
-        "unreachable"
-      );
-    }
-
-    return parsePanelLicensePage(await res.text(), clean);
-  } catch (err) {
-    if (err instanceof PanelLicenseError) throw err;
-    if ((err as Error).name === "AbortError") {
-      throw new PanelLicenseError(
-        "The licence server did not answer in time. Check that this server can reach it, then try again.",
-        "unreachable"
-      );
-    }
-    throw new PanelLicenseError(
-      `Could not reach the licence server at ${PANEL_LICENSE_HOME_URL}: ${(err as Error).message}`,
-      "unreachable"
-    );
-  } finally {
-    clearTimeout(timer);
+    return {
+      keyMasked:
+        typeof parsed.keyMasked === "string" ? parsed.keyMasked : maskPanelLicenseKey(key),
+      server:
+        typeof parsed.server === "string" && parsed.server.trim()
+          ? parsed.server
+          : PANEL_LICENSE_HOME_URL,
+      status: typeof parsed.status === "string" ? parsed.status : "",
+      plan: typeof parsed.plan === "string" && parsed.plan.trim() ? parsed.plan : null,
+      features: Array.isArray(parsed.features)
+        ? parsed.features.filter((item): item is string => typeof item === "string")
+        : [],
+      expiresAt: typeof parsed.expiresAt === "string" ? parsed.expiresAt : null,
+      fields: Array.isArray(parsed.fields)
+        ? parsed.fields.filter(
+            (field): field is PanelLicenseField =>
+              Boolean(field) &&
+              typeof field.label === "string" &&
+              typeof field.value === "string"
+          )
+        : [],
+      checkedAt: parsed.checkedAt,
+    };
+  } catch {
+    return null;
   }
+}
+
+let lastCheckAttempt = 0;
+let checkInFlight: Promise<PanelLicenseInfo> | null = null;
+
+/**
+ * Validate the saved key when its last check is a day old. An unreachable
+ * server keeps the last good facts; a refusal clears the key so the panel
+ * locks. The attempt is throttled in memory, so an outage does not add a
+ * network wait to every request.
+ */
+async function revalidateIfDue(
+  key: string,
+  info: PanelLicenseInfo | null
+): Promise<PanelLicenseInfo | null> {
+  if (!info) return null;
+  const checkedAt = Date.parse(info.checkedAt);
+  const due = !Number.isFinite(checkedAt) || Date.now() - checkedAt >= CHECK_INTERVAL_MS;
+  if (!due) return info;
+  if (Date.now() - lastCheckAttempt < RETRY_AFTER_FAILURE_MS) return info;
+  lastCheckAttempt = Date.now();
+
+  if (!checkInFlight) {
+    checkInFlight = (async () => {
+      const instance = await ensurePanelLicenseInstanceId();
+      return validatePanelLicense(key, instance, info);
+    })().finally(() => {
+      checkInFlight = null;
+    });
+  }
+
+  try {
+    const fresh = await checkInFlight;
+    await setSetting(PANEL_LICENSE_INFO_SETTING, JSON.stringify(fresh));
+    return fresh;
+  } catch (err) {
+    if (err instanceof PanelLicenseError && err.code !== "unreachable") {
+      await clearPanelLicense().catch(() => {});
+      return null;
+    }
+    return info;
+  }
+}
+
+/**
+ * Validate the saved licence at start-up when its last check is a day old.
+ * Best effort: this is called from the instrumentation hook.
+ */
+export async function refreshPanelLicenseIfDue(): Promise<void> {
+  const stored = await getSettings([
+    PANEL_LICENSE_KEY_SETTING,
+    PANEL_LICENSE_INFO_SETTING,
+  ]);
+  const key = (stored[PANEL_LICENSE_KEY_SETTING] ?? "").trim();
+  if (!key) return;
+  const info = savedInfo(stored[PANEL_LICENSE_INFO_SETTING] ?? "", key);
+  await revalidateIfDue(key, info);
 }
 
 /** Check a key and remember it only after the server accepted it. */
 export async function savePanelLicense(key: string): Promise<PanelLicenseInfo> {
-  const clean = key.trim();
-  const info = await checkPanelLicense(clean);
+  const clean = cleanPanelLicenseKey(key);
+  const stored = await getSettings([
+    PANEL_LICENSE_KEY_SETTING,
+    PANEL_LICENSE_INSTANCE_SETTING,
+    PANEL_LICENSE_INFO_SETTING,
+  ]);
+  const savedKey = (stored[PANEL_LICENSE_KEY_SETTING] ?? "").trim();
+  const instance = await ensurePanelLicenseInstanceId();
+
+  let info: PanelLicenseInfo;
+  if (savedKey === clean) {
+    try {
+      info = await validatePanelLicense(
+        clean,
+        instance,
+        savedInfo(stored[PANEL_LICENSE_INFO_SETTING] ?? "", clean)
+      );
+    } catch (err) {
+      // The key is the one this panel already holds, but the server does not
+      // know this instance (for example after a restore). Activating again
+      // restores the seat; a genuinely dead key fails here too.
+      if (!(err instanceof PanelLicenseError) || err.code === "unreachable") throw err;
+      info = await activatePanelLicense(clean, instance);
+    }
+  } else {
+    info = await activatePanelLicense(clean, instance);
+  }
+
   await setSetting(PANEL_LICENSE_KEY_SETTING, clean);
   await setSetting(PANEL_LICENSE_INFO_SETTING, JSON.stringify(info));
   return info;
@@ -349,31 +816,75 @@ export async function savePanelLicense(key: string): Promise<PanelLicenseInfo> {
 
 /** Re-check the saved key (the admin's "Check again" button). */
 export async function refreshPanelLicense(): Promise<PanelLicenseInfo> {
-  const stored = await getSettings([PANEL_LICENSE_KEY_SETTING]);
+  const stored = await getSettings([
+    PANEL_LICENSE_KEY_SETTING,
+    PANEL_LICENSE_INSTANCE_SETTING,
+    PANEL_LICENSE_INFO_SETTING,
+  ]);
   const key = (stored[PANEL_LICENSE_KEY_SETTING] ?? "").trim();
   if (!key) throw new PanelLicenseError("No licence key is saved on this panel.", "input");
 
+  const instance = (stored[PANEL_LICENSE_INSTANCE_SETTING] ?? "").trim();
+  const previous = savedInfo(stored[PANEL_LICENSE_INFO_SETTING] ?? "", key);
   try {
-    const info = await checkPanelLicense(key);
+    const info = instance
+      ? await validatePanelLicense(key, instance, previous)
+      : await activatePanelLicense(key, await ensurePanelLicenseInstanceId());
     await setSetting(PANEL_LICENSE_INFO_SETTING, JSON.stringify(info));
     return info;
   } catch (err) {
-    // An explicit rejection, or a page that no longer confirms an active
-    // licence/product, means the saved key cannot be trusted. Clear it so the
-    // next page load is locked. A network failure keeps the last good facts:
-    // an unreachable licence server must not take a licensed panel offline.
+    // An explicit rejection means the saved key cannot be trusted. Clear it so
+    // the next page load is locked. A network failure keeps the last good
+    // facts: an unreachable licence server must not take a licensed panel
+    // offline.
     if (err instanceof PanelLicenseError && err.code !== "unreachable") {
-      await setSetting(PANEL_LICENSE_KEY_SETTING, "");
-      await setSetting(PANEL_LICENSE_INFO_SETTING, "");
+      await clearPanelLicense();
     }
     throw err;
   }
 }
 
 /**
- * The gate every panel page asks. A key only counts when the last status check
- * said the licence was active; an expiry that has passed since then locks the
- * panel again without another network call.
+ * Release this install's seat and forget the key. An unreachable server keeps
+ * the key and the seat, because a release that did not reach the server must
+ * not look like one that did.
+ */
+export async function deactivatePanelLicense(): Promise<void> {
+  const stored = await getSettings([
+    PANEL_LICENSE_KEY_SETTING,
+    PANEL_LICENSE_INSTANCE_SETTING,
+  ]);
+  const key = (stored[PANEL_LICENSE_KEY_SETTING] ?? "").trim();
+  const instance = (stored[PANEL_LICENSE_INSTANCE_SETTING] ?? "").trim();
+  if (!key) return;
+  if (!instance) {
+    await clearPanelLicense();
+    return;
+  }
+
+  try {
+    await licensePost<unknown>(
+      "/license/deactivate",
+      { license_key: key, instance_id: instance },
+      false,
+      true
+    );
+    await clearPanelLicense();
+  } catch (err) {
+    // A key the server no longer knows has no seat to release: clearing the
+    // local copy is the correct end state.
+    if (err instanceof PanelLicenseError && err.code !== "unreachable") {
+      await clearPanelLicense();
+      return;
+    }
+    throw err;
+  }
+}
+
+/**
+ * The gate every panel page asks. A key only counts when the last check said
+ * the licence was active; an expiry that has passed since then locks the panel
+ * again without another network call.
  */
 export async function panelLicenseState(): Promise<PanelLicenseState> {
   const stored = await getSettings([
@@ -381,39 +892,24 @@ export async function panelLicenseState(): Promise<PanelLicenseState> {
     PANEL_LICENSE_INFO_SETTING,
   ]);
   const key = (stored[PANEL_LICENSE_KEY_SETTING] ?? "").trim();
-  if (!key) return { active: false, saved: false, info: null };
+  if (!key) return { active: false, saved: false, plan: null, pro: false, info: null };
 
-  let info: PanelLicenseInfo | null = null;
-  try {
-    const parsed = JSON.parse(stored[PANEL_LICENSE_INFO_SETTING] ?? "") as Partial<PanelLicenseInfo>;
-    if (parsed && typeof parsed === "object" && typeof parsed.checkedAt === "string") {
-      info = {
-        keyMasked:
-          typeof parsed.keyMasked === "string" ? parsed.keyMasked : maskPanelLicenseKey(key),
-        status: typeof parsed.status === "string" ? parsed.status : "",
-        expiresAt: typeof parsed.expiresAt === "string" ? parsed.expiresAt : null,
-        fields: Array.isArray(parsed.fields)
-          ? parsed.fields.filter(
-              (field): field is PanelLicenseField =>
-                Boolean(field) &&
-                typeof field.label === "string" &&
-                typeof field.value === "string"
-            )
-          : [],
-        checkedAt: parsed.checkedAt,
-      };
-    }
-  } catch {
-    info = null;
-  }
-
-  if (!info) return { active: false, saved: true, info: null };
+  const info = await revalidateIfDue(
+    key,
+    savedInfo(stored[PANEL_LICENSE_INFO_SETTING] ?? "", key)
+  );
+  if (!info) return { active: false, saved: true, plan: null, pro: false, info: null };
 
   const product = productFromFields(info.fields);
   const expiry = info.expiresAt ? Date.parse(info.expiresAt) : NaN;
   const expired = Number.isFinite(expiry) && expiry <= Date.now();
   const active = !expired && sameProduct(product) && statusActive(info.status);
-  return { active, saved: true, info };
+  // A saved row from before plans existed has no `plan`; its fields still do.
+  const plan = info.plan || panelLicensePlan(info.fields);
+  // No plan row is the normal case for the API: panelPlanUnlocksPro counts an
+  // active key as Pro then, so a valid Pro key is never locked out.
+  const pro = active && panelPlanUnlocksPro(plan);
+  return { active, saved: true, plan: plan || null, pro, info };
 }
 
 /** Cheap boolean form for layouts and API guards. */
@@ -433,4 +929,56 @@ export function panelLicenseLockedResponse(): Response {
     status: 402,
     headers: { "Cache-Control": "no-store" },
   });
+}
+
+/* ----------------------------------------------------------- Pro features */
+
+/**
+ * AI and Red5 Pro are Pro features. A Free (or any other) plan unlocks the
+ * panel but not these two, so their endpoints ask `panelLicenseFeatureGate`
+ * rather than `panelLicenseActive`.
+ */
+export type PanelLicenseFeature = "ai" | "red5";
+
+export const PANEL_LICENSE_PRO_MESSAGES: Record<PanelLicenseFeature, string> = {
+  ai: "AI is a Pro feature. Enter a Pro licence key on the Licence page to use it.",
+  red5: "Red5 Pro is a Pro feature. Enter a Pro licence key on the Licence page to use it.",
+};
+
+export type PanelLicenseProRefusal = { error: string; code: "license_pro_required" };
+
+export function panelLicenseProRefusal(feature: PanelLicenseFeature): PanelLicenseProRefusal {
+  return { error: PANEL_LICENSE_PRO_MESSAGES[feature], code: "license_pro_required" };
+}
+
+/** The 402 an AI or Red5 Pro endpoint sends when the plan is not Pro. */
+export function panelLicenseProLockedResponse(feature: PanelLicenseFeature): Response {
+  return Response.json(panelLicenseProRefusal(feature), {
+    status: 402,
+    headers: { "Cache-Control": "no-store" },
+  });
+}
+
+/**
+ * The one check the Pro endpoints make. Null means the feature may run. A
+ * locked panel keeps the panel-locked sentence; an active Free plan answers
+ * with the feature's own Pro sentence. A database error fails closed.
+ */
+export async function panelLicenseFeatureGate(
+  feature: PanelLicenseFeature
+): Promise<Response | null> {
+  const state = await panelLicenseState().catch(() => null);
+  if (!state || !state.active) return panelLicenseLockedResponse();
+  if (!state.pro) return panelLicenseProLockedResponse(feature);
+  return null;
+}
+
+/** Cheap Pro check for background callers (the Red5 start and scheduler paths). */
+export async function panelLicensePro(): Promise<boolean> {
+  try {
+    return (await panelLicenseState()).pro;
+  } catch (err) {
+    console.error("[panel/license] Pro state unreadable:", (err as Error).message);
+    return false;
+  }
 }

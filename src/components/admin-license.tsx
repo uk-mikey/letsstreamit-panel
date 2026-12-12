@@ -117,6 +117,7 @@ export function AdminLicense({ initial }: { initial: LicenseServerStatus }) {
           <p className="mt-1 max-w-3xl text-sm text-muted">
             Issue a customer key on the licence server, or suspend one by its id. The key
             is shown once here and emailed by the licence server; the panel keeps no copy.
+            AI and Red5 Pro need a key with the <code className="font-mono">pro</code> tier.
           </p>
         </div>
         <span className={`badge ${initial.configured ? "badge-ok" : "badge-ember"}`}>
@@ -193,7 +194,7 @@ export function AdminLicense({ initial }: { initial: LicenseServerStatus }) {
                   onChange={(e) => setActivations(e.target.value)}
                 />
               </Field>
-              <Field label="Tier" hint="Saved on the licence as entitlements.tier.">
+              <Field label="Tier" hint="Saved on the licence as entitlements.tier. AI and Red5 Pro need pro.">
                 <input
                   className="input"
                   required

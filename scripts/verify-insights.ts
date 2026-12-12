@@ -191,6 +191,7 @@ const settings: DigestSettings = {
   digestDay: 0,
   digestHour: 9,
   digestLastSentAt: null,
+  aiSummary: false,
   rightsEnabled: false,
   rightsLastSentAt: null,
 };

@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { isResponse, requireUserApi } from "@/lib/auth";
 import {
   PanelLicenseError,
+  deactivatePanelLicense,
   refreshPanelLicense,
   savePanelLicense,
 } from "@/lib/panel-license";
@@ -10,9 +11,9 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 /**
- * Set, replace or re-check the panel licence. Every action requires a signed-in
- * administrator, including the first key, so the licence cannot be changed by a
- * public visitor. The licence server is hardcoded in
+ * Set, replace, re-check or release the panel licence. Every action requires a
+ * signed-in administrator, including the first key, so the licence cannot be
+ * changed by a public visitor. The licence server is hardcoded in
  * `src/lib/panel-license.ts`; nothing here accepts a URL.
  *
  * Attempts are capped per client so an authenticated but careless caller cannot
@@ -74,6 +75,11 @@ export async function POST(req: NextRequest) {
   }
 
   try {
+    if (body.action === "deactivate") {
+      await deactivatePanelLicense();
+      return noStore({ ok: true, active: false });
+    }
+
     const info =
       body.action === "refresh"
         ? await refreshPanelLicense()

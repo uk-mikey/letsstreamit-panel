@@ -24,6 +24,7 @@ import { mailTransport } from "@/lib/mailer";
 import { SponsorLinks } from "@/components/sponsor-links";
 import { DigestCard } from "@/components/digest-card";
 import { ChatModeration } from "@/components/chat-moderation";
+import { AiRequestReview } from "@/components/ai-request-review";
 import { HeadingIcon } from "@/components/heading-icon";
 
 export const dynamic = "force-dynamic";
@@ -196,6 +197,7 @@ export default async function FansPage({ params }: { params: Promise<{ id: strin
             digestDay: digest.digestDay,
             digestHour: digest.digestHour,
             digestLastSentAt: digest.digestLastSentAt ? new Date(digest.digestLastSentAt).toISOString() : null,
+            aiSummary: digest.aiSummary,
             rightsEnabled: digest.rightsEnabled,
             rightsLastSentAt: digest.rightsLastSentAt ? new Date(digest.rightsLastSentAt).toISOString() : null,
           }}
@@ -289,6 +291,10 @@ export default async function FansPage({ params }: { params: Promise<{ id: strin
         <p className="mt-1 text-sm text-muted">
           The most-voted approved request plays first. Votes come from the public page.
         </p>
+        <AiRequestReview
+          stationId={st.id}
+          pendingCount={requests.filter((r) => r.status === "pending").length}
+        />
         <div className="mt-4 overflow-x-auto">
           <table className="data w-full">
             <thead>

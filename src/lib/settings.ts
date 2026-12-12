@@ -142,10 +142,19 @@ const DEFAULTS: Record<string, string> = {
   // gate off. LICENSE_ENFORCE in the environment wins over all three.
   license_enforce: "auto",
   // The panel's own licence (src/lib/panel-license.ts): the key entered on
-  // /license and the last read-only status the licence server returned. The key
-  // is a credential and is never sent to the browser in full.
+  // /license, the last status the licence server returned, and the random id
+  // that names this install to the licence server. The key is a credential and
+  // is never sent to the browser in full.
   panel_license_key: "",
   panel_license_info: "",
+  panel_license_instance: "",
+  // The AI section (src/lib/ai-assistant.ts). `ai_enabled` is the panel switch;
+  // `ai_providers` is the CSV of providers an administrator allows; `ai_secret`
+  // is the random value customer keys are encrypted with when AI_KEY_SECRET is
+  // not set in the server's environment.
+  ai_enabled: "1",
+  ai_providers: "anthropic,openai,gemini,xai",
+  ai_secret: "",
 };
 
 export async function getSetting(key: string): Promise<string> {

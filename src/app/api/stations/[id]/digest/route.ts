@@ -63,6 +63,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
       digestEnabled: body.digestEnabled === undefined ? undefined : Boolean(body.digestEnabled),
       digestDay: body.digestDay === undefined ? undefined : Number(body.digestDay),
       digestHour: body.digestHour === undefined ? undefined : Number(body.digestHour),
+      aiSummary: body.aiSummary === undefined ? undefined : Boolean(body.aiSummary),
       rightsEnabled: body.rightsEnabled === undefined ? undefined : Boolean(body.rightsEnabled),
     });
     return Response.json({ ok: true, settings });

@@ -80,6 +80,9 @@ export default async function DashboardPage() {
           <div className="lg:col-span-2">
             <MigrationImportForm />
           </div>
+          <Link href="/dashboard/ai" className="card p-6 font-bold text-ember lg:col-span-2">
+            ✨ AI desk — ask about your stations with your own key →
+          </Link>
         </div>
       ) : (
         <div className="grid gap-4 lg:grid-cols-2">
@@ -106,6 +109,7 @@ export default async function DashboardPage() {
           </div>
 
           <Link href="/dashboard/favorites" className="card p-6 font-bold text-ember">♡ Your favorite tracks →</Link>
+          <Link href="/dashboard/ai" className="card p-6 font-bold text-ember">✨ AI desk — ask about your stations →</Link>
           {rows.map((st) => {
             const tune = tuneInRelative(st);
             const video = st.kind === "video";

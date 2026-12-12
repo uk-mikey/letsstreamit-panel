@@ -9,16 +9,19 @@ type Settings = {
   digestDay: number;
   digestHour: number;
   digestLastSentAt: string | null;
+  aiSummary: boolean;
   rightsEnabled: boolean;
   rightsLastSentAt: string | null;
 };
 
 const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
+// Fixed UTC text, not toLocaleString(): the server and the browser can be in
+// different time zones, and a mismatch breaks hydration.
 function when(iso: string | null): string {
   if (!iso) return "never";
   const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? "never" : d.toLocaleString();
+  return Number.isNaN(d.getTime()) ? "never" : `${d.toISOString().slice(0, 16).replace("T", " ")} UTC`;
 }
 
 /**
@@ -26,8 +29,9 @@ function when(iso: string | null): string {
  * monthly rights report.
  *
  * The preview is the real email — built by the same function the sender calls —
- * so an operator can see exactly what subscribers will get before switching it
- * on. Tests always go to the owner's own address, never to one typed here.
+ * except the optional AI intro, which is written at send time so opening this
+ * page does not spend tokens. Tests always go to the owner's own address, never
+ * to one typed here.
  */
 export function DigestCard({
   stationId,
@@ -109,6 +113,21 @@ export function DigestCard({
             />
             <span className="text-sm font-semibold">Send the weekly digest</span>
           </label>
+          <label className="mt-3 flex items-start gap-2">
+            <input
+              type="checkbox"
+              className="mt-1"
+              checked={settings.aiSummary}
+              onChange={(e) => setSettings({ ...settings, aiSummary: e.target.checked })}
+            />
+            <span>
+              <span className="text-sm">Add an AI-written intro</span>
+              <span className="block text-xs text-muted">
+                Two sentences from your own AI key, added when the email is sent. The preview
+                below does not include it.
+              </span>
+            </span>
+          </label>
           <div className="mt-3 grid grid-cols-2 gap-3">
             <label>
               <span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-muted">Day</span>
@@ -147,6 +166,7 @@ export function DigestCard({
                   digestEnabled: settings.digestEnabled,
                   digestDay: settings.digestDay,
                   digestHour: settings.digestHour,
+                  aiSummary: settings.aiSummary,
                   rightsEnabled: settings.rightsEnabled,
                 });
                 if (saved) setStatus("Saved.");

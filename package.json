@@ -1,6 +1,6 @@
 {
   "name": "codebase",
-  "version": "1.1.7",
+  "version": "1.1.8",
   "private": true,
   "scripts": {
     "predev": "tsx scripts/build-source-archive.ts",
@@ -30,6 +30,7 @@
     "verify:usage": "tsx scripts/verify-usage.ts",
     "verify:provisioning": "tsx scripts/verify-provisioning.ts",
     "verify:api": "tsx scripts/verify-api.ts",
+    "verify:ai": "tsx scripts/verify-ai.ts",
     "verify:server": "tsx scripts/verify-server-info.ts",
     "verify:server-address": "tsx scripts/verify-server-address.ts",
     "verify:security": "tsx scripts/verify-security.ts",

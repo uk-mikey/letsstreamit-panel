@@ -49,6 +49,9 @@ export default async function AdminOverviewPage() {
           <Link href="/admin/plugins" className="btn btn-ghost !py-1.5 !text-sm">
             Plugins
           </Link>
+          <Link href="/admin/ai" className="btn btn-ghost !py-1.5 !text-sm">
+            AI console
+          </Link>
         </div>
       </div>
 

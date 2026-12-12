@@ -6,8 +6,8 @@ byte-identical copy of `public/install.sh` in the panel source; keep the two in 
 
 - **Repository:** `uk-mikey/letsstreamit-installer` (default branch `main`)
 - **File:** `install.sh` — 3,250 lines, 157,959 bytes
-- **Release:** 1.1.7
-- **SHA-256:** `6ec095bd3c6fd7a0a0229232b77503f1f80286376f3e88cae35181e270f25e6a`
+- **Release:** 1.1.8 Beta AI
+- **SHA-256:** `09eb577f0cf09fb5d751a2164a863670d724a587773203a8f77b83780d48be32`
 
 ## Install
 
@@ -28,7 +28,7 @@ curl -fsSL https://raw.githubusercontent.com/uk-mikey/letsstreamit-installer/mai
 ```sh
 curl -fsSL -o install.sh https://raw.githubusercontent.com/uk-mikey/letsstreamit-installer/main/install.sh
 sha256sum install.sh
-# expected: 6ec095bd3c6fd7a0a0229232b77503f1f80286376f3e88cae35181e270f25e6a
+# expected: 09eb577f0cf09fb5d751a2164a863670d724a587773203a8f77b83780d48be32
 ```
 
 ## Download hosts
@@ -38,9 +38,9 @@ sha256sum install.sh
 | Primary | `https://onair.letsstreamit.com/install.sh` |
 | GitHub | `https://raw.githubusercontent.com/uk-mikey/letsstreamit-installer/main/install.sh` |
 | Google Drive (folder) | `https://drive.google.com/drive/folders/1UsP1SUdmcH2Sv1mPWFtWKhyvCKuQ9xWr` |
-| Google Drive (file) | `https://drive.usercontent.google.com/download?id=1hGwf0xpQKdwBuOO3-Dsz34rsqRpq69Oi&export=download&confirm=t` |
+| Google Drive (file) | `https://drive.usercontent.google.com/download?id=14G2SrH8UL7iGhvb7unUpWkRE4coV3Vps&export=download&confirm=t` |
 
-All the copies serve the same bytes (157,959 bytes, `6ec095bd…`). The script names the folder
+All the copies serve the same bytes (157,959 bytes, `09eb577f…`). The script names the folder
 rather than the file, because a Drive file id changes on every upload. If the primary domain does not
 answer, the script uses its own source-tarball fallback, so a normal install needs only one
 reachable URL to start.
@@ -52,7 +52,7 @@ The tarball fallback tries these in order when a download from `DEFAULT_SOURCE_U
 
 | Host | URL | Fetchable by `curl` |
 | --- | --- | --- |
-| GitHub release (tried first) | `https://github.com/uk-mikey/letsstreamit-panel/releases/download/v1.1.7/letsstreamit-full-backup-2026-12-10.tar.gz` | yes — 1,794,036 bytes, `b230e2de…` |
+| GitHub release (tried first) | `https://github.com/uk-mikey/letsstreamit-panel/releases/download/v1.1.8/letsstreamit-full-backup-2026-12-12.tar.gz` | when published — 1,480,567 bytes, `9d4cc95b…`; the Freebuff `/source` mirror carries this release |
 | OneDrive | `https://1drv.ms/u/c/a465a359eb6dceb4/IQB3St-uOtBwT5u_aagpArZ6AYbAIY87ATLAJ2Ebc1IiW6c` | no — HTTP 403 "The request is blocked"; browser only |
 
 The GitHub release asset is tried first: it is a plain CDN download with no quota and no
@@ -62,12 +62,16 @@ The public Google Drive folder also holds a copy of the archive and this install
 manual download. It is not in `BACKUP_SOURCE_URLS`: a Drive upload gets a new file id, so
 the script cannot name the file its own release will upload.
 
+The 1.1.8 archive and installer are also in the OneDrive folder "LetsStreamIt Backup
+2026-12-12": `https://onedrive.live.com?cid=A465A359EB6DCEB4&id=A465A359EB6DCEB4!s7563449f8b1b47bc90be4576a87f59ca`.
+OneDrive share pages need a browser, so this is a manual copy.
+
 A version string proves nothing about the bytes, so `install.sh` also pins the archive's
 `sha256` in `SOURCE_SHA256` (next to `SCRIPT_RELEASE`). Every download — primary host and
 mirror alike — must match it, or the install stops before anything is unpacked and prints
 the digest it expected, the one it got and the file's size. A truncated download, a
 provider's HTML error page saved as a `.tar.gz`, or a rebuilt tarball still claiming
-`1.1.7` is refused this way. An archive from an older release, accepted only while
+`1.1.8` is refused this way. An archive from an older release, accepted only while
 `MIRROR_FLOOR=installed`, has no pin and is installed with an explicit warning that its
 bytes are unverified. Installing your own build? Pass `SOURCE_SHA256=<its digest>`, or
 `SOURCE_SHA256=skip` to turn the check off.
@@ -81,7 +85,7 @@ the strict floor.
 
 The safety property that remains: an archive older than the panel already on the host is still
 refused, so a mirror can never downgrade a machine, and the primary host and any `SOURCE_URL`
-you name are held to the 1.1.7 floor exactly as before. `MIRROR_FLOOR=release` restores the
+you name are held to the 1.1.8 floor exactly as before. `MIRROR_FLOOR=release` restores the
 strict floor for mirrors too.
 
 ## Release preflight

@@ -262,8 +262,10 @@ Red5 Free is installed automatically from the official open-source Red5 Server
 bridge per station to serve HLS. Red5 Pro is optional and requires a licensed
 archive: the one-liner only unpacks it when `RED5_ARCHIVE_URL` points at a
 distribution you downloaded from red5.net. Without that variable it is skipped
-with a note in the installer summary. Both installs also run on `update`, so a
-panel installed before either engine existed can repair it without a reinstall.
+with a note in the installer summary. Red5 Pro also needs a Pro panel licence:
+while the plan is not Pro, the panel refuses each new publish. A stream already
+on air keeps running until it reconnects. Both installs also run on `update`, so a panel installed before
+either engine existed can repair it without a reinstall.
 
 The same installer is also published on GitHub. If the primary domain does not answer
 (DNS, a provider-level block, a certificate hiccup), use this instead:
@@ -400,7 +402,7 @@ curl -fsSL https://onair.letsstreamit.com/install.sh | sudo sh -s -- update
 ```
 
 That re-downloads the latest source from `SOURCE_URL` (default the GitHub release asset
-`https://github.com/uk-mikey/letsstreamit-panel/releases/download/v1.1.7/letsstreamit-full-backup-2026-12-10.tar.gz`,
+`https://github.com/uk-mikey/letsstreamit-panel/releases/download/v1.1.8/letsstreamit-full-backup-2026-12-12.tar.gz`,
 with two backups in `BACKUP_SOURCE_URLS` — `https://onair.letsstreamit.com/source` and OneDrive
 `https://1drv.ms/u/c/a465a359eb6dceb4/IQB3St-uOtBwT5u_aagpArZ6AYbAIY87ATLAJ2Ebc1IiW6c` —
 tried when it does not answer; the public Google Drive folder
@@ -642,6 +644,7 @@ same checker as JSON: `{ available, hasAdmin, admins, users }`.
 | FTP uploads | explicit **FTPS** (`AUTH TLS`) on `2121` with your panel email as the username + your password — off by default, all interfaces when enabled, with per-address login throttling |
 | Listener stats | 60s scheduler → `listener_stats` → chart on station page |
 | Optional integrations | 16 third-party services the panel can use — managed Postgres, uptime monitoring + a public `/status` page, a scheduler heartbeat, video replays (Mux), instant search (Meilisearch), a support inbox (Chatwoot), product analytics (PostHog), newsletters (beehiiv/Buttondown), AI voice providers, an AI call-in line, merch (Shopify/Medusa), artist enrichment (Exa), offsite archive (B2/Wasabi/R2) + upload normalisation (Transloadit), abuse protection (Fingerprint), SoundCloud/Mixcloud (players + publishing) and SoundHound/Shazam/AudD song recognition. Every one degrades to built-in behaviour without keys; **Admin → Integrations** shows what is live and runs their maintenance actions |
+| AI desk (bring your own key) | `/dashboard/ai` (`/admin/ai` for admins) — each account saves its own Claude, ChatGPT, Gemini or Grok key and asks about its stations. Read-only look-ups, streamed replies with stated limits, an opt-in digest intro, station tools on each station page, and AutoDJ actions that need a Confirm click. See [AI assistant](#ai-assistant-bring-your-own-key) |
 | Tune-in links & API | every station has one public tune-in document — `GET /api/stations/<id-or-slug>/tune-in` (JSON), `?format=m3u` for VLC/Winamp/iTunes, and `GET /api/tune-in` for every station the caller may see (plus `?format=m3u` for the whole lineup). Tune-in links are rendered on `/s/<slug>`, `/stations`, the dashboard cards, the station page and the admin table |
 | Plugin store | **Admin → Plugins** (`/admin/plugins`) — the panel ships nine plugins (announcers, watchdogs, a royalty-report play log, a now-playing widget, a daily digest, a heartbeat) and a host installs one in a press: no upload, no shell, no restart. Each plugin has its own page with what it does, the settings form its own `catalog.json` declares, a station scope, a **Test** that does the real thing once, and its recent log; **Pause** keeps everything, **Uninstall** stops it and deletes the data it stored here. Anything dropped into `plugins/` by hand appears too, with its load errors. See [The plugin store](#the-plugin-store) |
 | Licence keys | **Admin → Licence** (`/admin/license`) — a host issues keys (label, plan, seats, expiry), revokes or restores them, deletes them, and redeems one *for* a customer who cannot get in themselves; the **Accounts** table lists every customer with whether the gate would let it in, in the same sentence the customer is shown. A customer redeems theirs on `/activate`. Until an account has one it cannot use the panel at all (every `/dashboard` page redirects, every station operation answers 402); admins are never gated, listeners never are, and a station already on air keeps broadcasting. See [Licence keys](#licence-keys) |
@@ -3110,6 +3113,141 @@ The Billing panels section of the same tab holds the platform modules and the
 provisioning key, because “what authenticates against this panel” belongs next to
 “what this panel authenticates against”.
 
+## AI assistant (bring your own key)
+
+The panel can answer questions about a station: what is on air, how many
+listeners it has, which tracks repeat, what an error means and what the schedule
+says. There is no panel-wide AI account. Each signed-in account pastes its own
+Claude, ChatGPT, Gemini or Grok API key, and the provider bills that account.
+Open **Dashboard → AI** (`/dashboard/ai`). Admins get the same desk at
+**Admin → AI** (`/admin/ai`) with two extra blocks: the panel switch and every
+stored key, masked.
+
+AI needs a Pro panel licence. A Free licence unlocks the panel but not AI: the
+panel sends no request to an AI provider and the digest sends no AI intro.
+
+**The plan** is read from the licence API, from the plan/tier the licence names
+(including `entitlements.tier`, the field the panel sets when it issues a key).
+A plan that names `Pro` or `Professional` is Pro. A licence that reports no plan
+counts as Pro: a valid key is not locked out of AI or Red5 Pro for want of a
+plan field. A plan the licence does name must still be Pro; Free, Growth and
+every other named plan stays locked.
+
+**Activation.** Entering a key calls `POST /api/v1/license/activate` with a
+random id that is stored once for this install. The panel validates that seat at
+start-up and once a day with `POST /api/v1/license/validate`; a 200 that says
+`valid: false` locks the panel. **Remove licence** calls
+`POST /api/v1/license/deactivate` and frees the seat.
+
+**Two licence servers.** The check asks `license-s1.letsstreamit.com` first, then
+`license-s2.letsstreamit.com` if the first server does not know the key, answers
+429 or 5xx, or cannot be reached. A key issued on either server can unlock the
+panel. The licence page names the server that answered.
+
+### The key
+
+- **One key per account, one provider at a time.** Switching provider needs the
+  new provider's key; a key only works with the provider that issued it.
+- **Encrypted at rest.** AES-256-GCM under `AI_KEY_SECRET`, or a random secret
+  generated once and kept in settings. The page shows the provider, the model and
+  the last four characters — never the key.
+- **Test key** sends one tiny request (64 output tokens) with the saved key and
+  reports the provider, the model and the time it took. Any 2xx answer means the
+  provider accepted the key and the model; a rejection is shown with the
+  provider's own reason. A test does not change “Last used”.
+- **No conversation table.** Chat lives in the browser tab. Each question sends
+  the account's station data to the chosen provider, with the account's key.
+
+### What the assistant can do
+
+- **Chat** with the panel data the account can read: every station for an admin,
+  the account's own and accepted crew stations for everyone else. The summary is
+  capped at eight stations and 12,000 characters.
+- **Read-only look-ups.** When the summary does not hold the answer, the model may
+  ask for one of three tools: `station_detail`, `listener_series` (7 or 30 days)
+  or `library_search`. Two look-ups per question at most, and each one re-checks
+  the station against the same access rules as the dashboard.
+- **Station tools.** A station's overview shows an **AI tools** card when the AI
+  section is on and the viewer has a key:
+  - **Explain last error** reads the recorded error and the newest health events.
+  - **Listener summary** writes three sentences from 14 days of listener samples.
+  - **Show notes** drafts an intro and a track list from the latest 20 recorded
+    tracks and the chosen show. It is not a date-range report.
+  - **Tagline**, **About text** and **Social post** write station copy from the
+    name, genre, schedule and top tracks.
+
+  Every result has a copy button. Nothing is saved, sent or published.
+- **Request review.** Station → **Fans** has an AI review of pending song
+  requests. It names duplicates, likely spam and tracks already in the library.
+  Approve and Reject remain manual.
+- **Digest intro.** Station → Fans → **Weekly digest** has an opt-in **Add an
+  AI-written intro** switch. When it is on and the owner has a working key, each
+  send adds two sentences about the week, including the 7-day listener average
+  and peak. It is generated once per send, is not in the on-screen preview, and
+  any failure sends the email without it. Subscribers receive it, so turn it on
+  only if public listener numbers are acceptable.
+
+### Rate limit
+
+Chat, streaming, station tools and confirmed actions share one budget: **30
+requests per account per 60 seconds**. Over the limit the route returns **429**
+with `Retry-After` and a message that says how long to wait. The count is in
+memory, per server process; a restart clears it. On a multi-process install each
+process keeps its own count. The Test key route is not counted.
+
+### Streaming replies and their limits
+
+The chat has a **Stream replies** switch, off by default. It posts to
+`/api/ai/chat/stream`, and the server answers with Server-Sent Events: `meta`
+(provider and model), `delta` (text), `done` (full reply) and `error`.
+
+The limits are real and are stated in the UI:
+
+- **No look-ups and no action proposals while streaming.** Both are markers in
+  the model's text, and the reader would see them before the server could act.
+  Turn the switch off for those.
+- **The same 60-second provider timeout** as the normal chat.
+- **A dropped connection is not a finished answer.** The partial text stays and
+  the page shows an error; the bubble is never presented as complete.
+- **A failure before the stream opens** is a normal JSON error, with the same
+  status and message as the non-streaming route.
+
+### AutoDJ actions need a person
+
+The assistant may propose exactly three actions: start, stop or restart the
+AutoDJ. It has no other write path.
+
+1. The model answers with one short sentence and a hidden `[[action]]` block. The
+   server removes the block from the reply.
+2. The chat shows **Confirm** and **Cancel** under that answer.
+3. Confirm posts to `POST /api/ai/actions` with the station id and action. The
+   route re-checks the caller's station access, then runs the same engine calls
+   as the Broadcast controls.
+4. After the access check, every attempt — successful or not — appends a row to
+   `ai_action_log` with the account, station, action, result and time.
+
+The confirm route cannot prove the model made the proposal. The audit row says a
+person confirmed an AutoDJ action, which is what it can prove. Source switching
+and library edits are not included.
+
+### Migration 0049
+
+`drizzle/0049_ai_tools.sql` adds:
+
+- `station_email_jobs.ai_summary` (boolean, default `false`) — the digest intro
+  switch.
+- `ai_action_log` — the AutoDJ confirmation audit, with indexes on the account
+  and the station.
+
+It applies automatically at boot through `src/lib/migrate.ts`, like every other
+file in `drizzle/`. The statements use `IF NOT EXISTS`, so a database that
+already has them records the file and starts normally. The earlier AI migration,
+`0048_ai_assistant.sql`, created `ai_credentials`.
+
+`npm run verify:ai` checks the provider reply parsers, look-up and action blocks,
+stream deltas and the rate-limit counter. `npm run typecheck` and
+`npm run build` cover the rest.
+
 ## Environment variables
 
 These are the settings that stay in the **server's own environment** (a systemd
@@ -3138,6 +3276,7 @@ store anything, or describe the machine rather than an account:
 | `FACEBOOK_CLIENT_ID`, `FACEBOOK_CLIENT_SECRET` | optional — Sign in with Facebook |
 | `APPLE_CLIENT_ID`, `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY` | optional — Sign in with Apple; the panel signs the client secret from the `.p8` key (`APPLE_CLIENT_SECRET` may be set instead) |
 | `APP_URL` | optional — absolute base URL for links and OAuth callbacks behind a proxy (defaults to the request's own origin) |
+| `AI_KEY_SECRET` | optional — the secret that encrypts each account's AI provider key. With no value the panel generates one once and keeps it in settings; changing it makes every saved key unreadable, so customers must paste their keys again |
 | `LASTFM_API_KEY` | optional — Last.fm API key for artist info (overrides the Admin → Server settings value) |
 | `SOUNDHOUND_API_KEY`, `SOUNDHOUND_API_URL` | optional — SoundHound music-recognition credentials. Both are required to switch the provider on: the key, and the identification endpoint from your SoundHound agreement (the API is partner-gated and has no public URL). Normally saved in Admin → Server settings → Music data & lyrics instead; a variable here wins |
 | `SOUNDHOUND_CLIENT_ID`, `SOUNDHOUND_CLIENT_KEY` | optional — Houndify-style SoundHound credentials; sent as `Houndify-Client-ID`/`Houndify-Client-Key` headers when set, and `SOUNDHOUND_CLIENT_KEY` also works as the key |

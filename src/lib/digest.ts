@@ -14,15 +14,16 @@
  * text), which is also the honest shape for a digest that has to survive small
  * screens and screen readers.
  */
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, gte, sql } from "drizzle-orm";
 import { db } from "./db";
-import { newsletterSubscribers, stationEmailJobs, stations } from "./schema";
+import { listenerStats, newsletterSubscribers, stationEmailJobs, stations } from "./schema";
 import { appName, appUrl, sendMail, type MailResult } from "./mailer";
 import { stationShows } from "./schedule";
 import { fmtMinute } from "./schedule-shared";
 import { listRecordings } from "./recordings";
 import { topTracks } from "./history";
 import { monthRange, rightsCsv, rightsReport, rightsSummary } from "./rights";
+import { completeForOwner } from "./ai-assistant";
 
 export type EmailJobs = typeof stationEmailJobs.$inferSelect;
 
@@ -31,6 +32,7 @@ const DEFAULTS = {
   digestDay: 1,
   digestHour: 9,
   digestLastSentAt: null as Date | null,
+  aiSummary: false,
   rightsEnabled: false,
   rightsLastSentAt: null as Date | null,
 };
@@ -52,12 +54,15 @@ export async function digestSettings(stationId: string): Promise<DigestSettings>
     digestDay: rows[0].digestDay,
     digestHour: rows[0].digestHour,
     digestLastSentAt: rows[0].digestLastSentAt,
+    aiSummary: rows[0].aiSummary,
     rightsEnabled: rows[0].rightsEnabled,
     rightsLastSentAt: rows[0].rightsLastSentAt,
   };
 }
 
-export type SettingsPatch = Partial<Pick<DigestSettings, "digestEnabled" | "digestDay" | "digestHour" | "rightsEnabled">>;
+export type SettingsPatch = Partial<
+  Pick<DigestSettings, "digestEnabled" | "digestDay" | "digestHour" | "aiSummary" | "rightsEnabled">
+>;
 
 export async function saveDigestSettings(stationId: string, patch: SettingsPatch): Promise<DigestSettings> {
   const day = Math.min(6, Math.max(0, Math.round(patch.digestDay ?? 1)));
@@ -67,6 +72,7 @@ export async function saveDigestSettings(stationId: string, patch: SettingsPatch
     digestEnabled: patch.digestEnabled ?? current.digestEnabled,
     digestDay: day,
     digestHour: hour,
+    aiSummary: patch.aiSummary ?? current.aiSummary,
     rightsEnabled: patch.rightsEnabled ?? current.rightsEnabled,
   };
   await db()
@@ -129,10 +135,11 @@ export function upcomingShows(
 }
 
 /** The digest as an email. Pure: everything it needs is passed in. */
-export function digestText(content: DigestContent): { subject: string; text: string } {
+export function digestText(content: DigestContent, intro = ""): { subject: string; text: string } {
   const lines: string[] = [
     `${content.stationName} — this week`,
     content.tagline ? content.tagline : "",
+    ...(intro.trim() ? ["", intro.trim()] : []),
     "",
     content.isLive ? "On air now. Turn it up." : "Back on air this week.",
     `Listen: ${content.url}`,
@@ -199,6 +206,41 @@ export async function digestPreview(stationId: string): Promise<{ subject: strin
   return digestText(await buildContent(rows[0]));
 }
 
+/**
+ * The optional two-sentence intro. Public data only: the email goes to the
+ * station's newsletter subscribers, not to the owner. A missing key, a switched
+ * off AI section or any provider error means an email without the intro.
+ */
+async function introFor(st: typeof stations.$inferSelect, content: DigestContent): Promise<string> {
+  const since = new Date(Date.now() - 7 * 86_400_000);
+  const week = await db()
+    .select({
+      average: sql<number>`round(avg(${listenerStats.listeners}))::int`,
+      peak: sql<number>`max(${listenerStats.peak})::int`,
+    })
+    .from(listenerStats)
+    .where(and(eq(listenerStats.stationId, st.id), gte(listenerStats.ts, since)));
+  const listeners = week[0] ?? null;
+  const text = await completeForOwner(st.userId, {
+    system:
+      "You write a two-sentence introduction for a radio station's weekly email. Warm and plain, no hype, no hashtags, no invented facts, under 45 words. Mention how busy the station was in one short clause, using the listener numbers. Do not start with 'Welcome'. Write the introduction only.",
+    prompt: [
+      `Station: ${content.stationName}. Tagline: ${content.tagline || "none"}.`,
+      `On air now: ${content.isLive ? "yes" : "no"}.`,
+      listeners
+        ? `Listeners in the last 7 days: average ${listeners.average ?? 0}, peak ${listeners.peak ?? 0}.`
+        : "No listener samples in the last 7 days.",
+      content.shows.length > 0
+        ? `Shows this week: ${content.shows.slice(0, 4).map((s) => s.title).join(", ")}.`
+        : "No shows are scheduled this week.",
+      content.tracks.length > 0
+        ? `Most played: ${content.tracks.slice(0, 3).map((t) => t.title).join(", ")}.`
+        : "No track chart is available.",
+    ].join("\n"),
+  });
+  return text?.replace(/\s+/g, " ").trim().slice(0, 400) ?? "";
+}
+
 export type SendOutcome = { sent: number; skipped: string | null; outcome: MailResult | null };
 
 /**
@@ -214,7 +256,9 @@ export async function sendDigest(
   const st = rows[0];
   if (!st) return { sent: 0, skipped: "Station not found.", outcome: null };
   const content = await buildContent(st);
-  const { subject, text } = digestText(content);
+  const settings = await digestSettings(st.id);
+  const intro = settings.aiSummary ? await introFor(st, content) : "";
+  const { subject, text } = digestText(content, intro);
 
   let recipients: string[];
   if (options.to) {
@@ -309,6 +353,7 @@ export async function runDueStationEmail(now = new Date()): Promise<{ digests: n
       digestDay: job.digestDay,
       digestHour: job.digestHour,
       digestLastSentAt: job.digestLastSentAt,
+      aiSummary: job.aiSummary,
       rightsEnabled: job.rightsEnabled,
       rightsLastSentAt: job.rightsLastSentAt,
     };
