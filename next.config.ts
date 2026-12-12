@@ -111,6 +111,15 @@ const FRAMABLE_HEADERS = [
 ];
 
 const nextConfig: NextConfig = {
+  // Build with one page-data worker instead of the default four. The panel has
+  // enough routes that the extra workers are the largest memory peak of a
+  // production build, and a small build machine runs out of memory with them
+  // ("production build failed … out of memory during 'next build'"). One worker
+  // adds well under a second here and keeps the same output.
+  experimental: {
+    cpus: 1,
+  },
+
   // OpenNext only copies a package in full when it both appears here and
   // declares a `workerd` export condition. `pg` requires `pg-cloudflare`
   // under that condition; without this entry the server bundle receives the
