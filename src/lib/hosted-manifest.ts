@@ -100,7 +100,7 @@ export type HostedManifestInput = {
  */
 const RELEASE_NOTES: Record<string, string> = {
   "1.1.10":
-    "1.1.10 — the installer's OneDrive fallback now carries the 1.1.10 archive, so the backup mirror no longer serves an older release; the panel is otherwise 1.1.9.",
+    "1.1.10 — the installer's OneDrive fallback now carries the 1.1.10 archive, so the backup mirror no longer serves an older release; on servers with 2 GB RAM or less it also frees memory before the build. The panel is otherwise 1.1.9.",
   "1.1.9":
     "1.1.9 — the production build now uses one page-data worker, which halves the biggest memory peak of `next build`, so a small build machine no longer runs out of memory; the panel is otherwise 1.1.8 Beta AI.",
   "1.1.8":

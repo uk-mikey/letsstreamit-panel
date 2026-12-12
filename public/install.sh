@@ -238,7 +238,7 @@ SCRIPT_RELEASE="1.1.10"
 # version string is never unpacked over a panel — the version guard cannot see
 # any of those. Bump with each release, next to the archive's filename.
 if [ -n "${SOURCE_SHA256:-}" ]; then SOURCE_SHA256_GIVEN=1; else SOURCE_SHA256_GIVEN=0; fi
-SOURCE_SHA256="${SOURCE_SHA256:-ac61487f6534ec21db6556086a3a0ef4f009459caf8cb0d81750dc973701bcb3}"
+SOURCE_SHA256="${SOURCE_SHA256:-cf8534da01efd789c1b6a9be12dba383fb64b0b9407c1edbe952cb7a8d288e00}"
 # A hosted manifest (src/lib/hosted-manifest.ts) can supply the source URL and the
 # version being installed; an explicit SOURCE_URL always wins over it.
 MANIFEST_URL="${MANIFEST_URL:-}"
@@ -1725,9 +1725,34 @@ ensure_build_memory() {
   return 0
 }
 
+# Free reclaimable memory before the build on a server with 2 GB of RAM or
+# less. The build peaks around 1.4 GB, so on a 2 GB box the pages the unpacked
+# source and npm install filled are worth releasing, and a stale build cache is
+# only disk and memory. Best effort: a machine that refuses drop_caches still
+# builds, just with less headroom.
+free_build_memory() {
+  [ "$DRY_RUN" = "1" ] && return 0
+  [ -r /proc/meminfo ] || return 0
+  mem_kb="$(awk '/^MemTotal:/ {print $2}' /proc/meminfo 2>/dev/null)"
+  [ "${mem_kb:-0}" -gt 2097152 ] 2>/dev/null && return 0   # more than 2 GiB — fine
+  before="$(awk '/^MemAvailable:/ {printf "%d", $2 / 1024}' /proc/meminfo 2>/dev/null)"
+  info "server has $(( ${mem_kb:-0} / 1024 )) MB RAM — freeing memory before the build"
+  rm -rf "$APP_DIR/.next/cache" "$APP_DIR/node_modules/.cache" 2>/dev/null || true
+  if x "$SUDO sh -c 'sync; echo 3 > /proc/sys/vm/drop_caches' 2>/dev/null"; then
+    after="$(awk '/^MemAvailable:/ {printf "%d", $2 / 1024}' /proc/meminfo 2>/dev/null)"
+    if [ -n "$before" ] && [ -n "$after" ]; then
+      info "available memory: ${before} MB → ${after} MB"
+    fi
+  else
+    warn "could not release the page cache — the build has less headroom"
+  fi
+  return 0
+}
+
 # Run the production build (with swap in place). Non-zero if npm fails.
 build_app() {
   ensure_build_memory
+  free_build_memory
   # The build needs the dev toolchain, not just the runtime dependencies: `tsx`
   # runs the prebuild source-archive step and `typescript` type-checks
   # `next build`. With NODE_ENV=production in the caller's environment — the
