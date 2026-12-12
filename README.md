@@ -402,9 +402,9 @@ curl -fsSL https://onair.letsstreamit.com/install.sh | sudo sh -s -- update
 ```
 
 That re-downloads the latest source from `SOURCE_URL` (default the GitHub release asset
-`https://github.com/uk-mikey/letsstreamit-panel/releases/download/v1.1.9/letsstreamit-full-backup-2026-12-12-1.1.9.tar.gz`,
+`https://github.com/uk-mikey/letsstreamit-panel/releases/download/v1.1.10/letsstreamit-full-backup-2026-12-12-1.1.10.tar.gz`,
 with two backups in `BACKUP_SOURCE_URLS` — `https://onair.letsstreamit.com/source` and OneDrive
-`https://1drv.ms/u/c/a465a359eb6dceb4/IQB3St-uOtBwT5u_aagpArZ6AYbAIY87ATLAJ2Ebc1IiW6c` —
+`https://1drv.ms/u/c/a465a359eb6dceb4/IQAcOuacLNUNSJaugfo8zIMFAeyJBULAc04opJ8f8YW0blQ` —
 tried when it does not answer; the public Google Drive folder
 `https://drive.google.com/drive/folders/1UsP1SUdmcH2Sv1mPWFtWKhyvCKuQ9xWr` holds a copy of
 the archive and the installer for a manual download), re-runs `npm install`, rebuilds and

@@ -39,7 +39,7 @@ const BROWSER_UA =
 const VERIFIER_UA = "letsstreamit-verify-hosts";
 
 const ONEDRIVE_SHARE_URL =
-  "https://1drv.ms/u/c/a465a359eb6dceb4/IQB3St-uOtBwT5u_aagpArZ6AYbAIY87ATLAJ2Ebc1IiW6c";
+  "https://1drv.ms/u/c/a465a359eb6dceb4/IQBWOrpabVHJQpwbEe-J9YxwAVgbOTrPXqIeepRskqLVb-E";
 // Only used when the README no longer carries a Drive file row.
 const DRIVE_FALLBACK_URL =
   "https://drive.usercontent.google.com/download?id=1V4ZFN6ltu77Uztp2F8-RD8xuq6FdAmbX&export=download&confirm=t";
