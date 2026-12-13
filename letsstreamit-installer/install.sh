@@ -246,7 +246,7 @@ SCRIPT_RELEASE="1.1.12"
 # version string is never unpacked over a panel — the version guard cannot see
 # any of those. Bump with each release, next to the archive's filename.
 if [ -n "${SOURCE_SHA256:-}" ]; then SOURCE_SHA256_GIVEN=1; else SOURCE_SHA256_GIVEN=0; fi
-SOURCE_SHA256="${SOURCE_SHA256:-4aca9fd3b3e57fcd07d1b1bc90e47d1e1fcf812ece924a60320f617a09bab586}"
+SOURCE_SHA256="${SOURCE_SHA256:-350191b8a3cb4285383ba9eb904f8a9d85be167c5cff82c936694e02c99831db}"
 # A hosted manifest (src/lib/hosted-manifest.ts) can supply the source URL and the
 # version being installed; an explicit SOURCE_URL always wins over it.
 MANIFEST_URL="${MANIFEST_URL:-}"
@@ -1899,6 +1899,8 @@ run_build() {
   fi
   : > "$BUILD_LOG" 2>/dev/null || BUILD_LOG="/tmp/letsstreamit-build.log"
   : > "$BUILD_LOG" 2>/dev/null || true
+  # A fresh marker: only a finished `next build` writes it back.
+  rm -f "$APP_DIR/.next/BUILD_ID" 2>/dev/null || true
   info "build log: $BUILD_LOG"
   if [ -n "$heap" ]; then
     ( cd "$APP_DIR" && NODE_OPTIONS="${NODE_OPTIONS:-} --max-old-space-size=$heap" "$NPM_BIN" run build ) >"$BUILD_LOG" 2>&1 &
@@ -1918,6 +1920,12 @@ run_build() {
     kill "$tail_pid" 2>/dev/null || true
     wait "$tail_pid" 2>/dev/null || true
   fi
+  # Next 16.4 can stop at its own upgrade reminder after the compile and still
+  # exit 0, with no build written. A build that left no BUILD_ID did not finish.
+  if [ "$status" = "0" ] && [ ! -f "$APP_DIR/.next/BUILD_ID" ]; then
+    printf 'installer: npm exited 0, but .next/BUILD_ID was not written — the build stopped before it finished.\n' >> "$BUILD_LOG" 2>/dev/null || true
+    status=1
+  fi
   return "$status"
 }
 
@@ -1925,7 +1933,9 @@ run_build() {
 build_failure_kind() {
   status="${1:-0}"
   if [ "$status" = "137" ] || [ "$status" = "143" ]; then printf 'killed'; return 0; fi
-  if grep -qiE 'Reached heap limit|heap out of memory|Allocation failed' "$BUILD_LOG" 2>/dev/null; then
+  if grep -qiE 'Preparing upgrade|Upgrade: Next\.js' "$BUILD_LOG" 2>/dev/null; then
+    printf 'upgrade'
+  elif grep -qiE 'Reached heap limit|heap out of memory|Allocation failed' "$BUILD_LOG" 2>/dev/null; then
     printf 'heap'
   elif grep -qiE '(^|[^a-z])Killed' "$BUILD_LOG" 2>/dev/null; then
     printf 'killed'
@@ -1973,6 +1983,12 @@ build_app() {
     info "limiting the build heap to ${BUILD_HEAP_MB} MB so the kernel does not OOM-kill it"
     if run_build "$BUILD_HEAP_MB"; then resume_panel_after_build; return 0; else BUILD_STATUS=$?; fi
     FAIL_KIND="$(build_failure_kind "$BUILD_STATUS")"
+    if [ "$FAIL_KIND" = "upgrade" ]; then
+      warn "Next stopped the build at its own upgrade reminder: the installed Next.js has a published security advisory"
+      info "this release turns that reminder off in next.config.ts — run part 1 again so the source is current, then part 2"
+      print_build_failure
+      return 1
+    fi
     # A heap-limit failure needs a bigger heap, and swap gives it the room. A
     # kill or an unknown failure gets the smaller heap, as before.
     RETRY_HEAP=640

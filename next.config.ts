@@ -116,8 +116,22 @@ const nextConfig: NextConfig = {
   // production build, and a small build machine runs out of memory with them
   // ("production build failed … out of memory during 'next build'"). One worker
   // adds well under a second here and keeps the same output.
+  // The in-build type check shares the compiler's memory. A 2 GB host runs
+  // `tsc` as its own step instead (install.sh) and sets this, so the build
+  // process stays under the box's RAM. Nothing else sets it: a normal build
+  // still fails on a type error.
+  typescript: {
+    ignoreBuildErrors: process.env.LST_SKIP_BUILD_TYPECHECK === "1",
+  },
+
   experimental: {
     cpus: 1,
+    // Next 16.4 checks npm for security advisories during `next build`. When it
+    // finds one it stops the build and offers an agent upgrade — in a piped
+    // install that ends the build after the compile with no error and no
+    // output, which is exactly how 1.1.12 failed on 2 GB servers. The panel is
+    // updated by this installer, not by Next, so the reminder is off here.
+    agentUpgrade: false,
     // Do not write Turbopack's build cache either. A cold build on a 2 GB
     // server peaked at 1978 MB with the cache on — the snapshot that is
     // written to .next/cache at the end is what pushed it over the box's RAM

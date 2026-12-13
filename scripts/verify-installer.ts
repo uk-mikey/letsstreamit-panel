@@ -193,6 +193,69 @@ check(
   ) === "2047"
 );
 
+section("Installer · a build that stops without writing BUILD_ID is a failure");
+
+// Next 16.4's upgrade reminder stops `next build` after the compile and exits
+// 0 with no build written. That was the whole 1.1.12 failure on a 2 GB host,
+// so run_build itself has to prove that a build finished.
+const runBuildFn = /^run_build\(\) \{[\s\S]*?^\}/m.exec(installer)?.[0] ?? "";
+function buildCase(writeBuildId: boolean, status: number): { status: number; log: string } {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "lss-runbuild-"));
+  const npm = path.join(dir, "npm");
+  fs.writeFileSync(
+    npm,
+    [
+      "#!/bin/sh",
+      writeBuildId ? "mkdir -p .next && : > .next/BUILD_ID" : ":",
+      `exit ${status}`,
+      "",
+    ].join("\n")
+  );
+  fs.chmodSync(npm, 0o755);
+  const script = path.join(dir, "run.sh");
+  fs.writeFileSync(
+    script,
+    [
+      "set -u",
+      'APP_DIR="$TEST_APP"',
+      'NPM_BIN="$TEST_NPM"',
+      'BUILD_LOG="$TEST_APP/build.log"',
+      "DRY_RUN=0",
+      "info() { :; }",
+      runBuildFn,
+      "run_build",
+      "printf 'STATUS %s\\n' \"$?\"",
+      "",
+    ].join("\n")
+  );
+  try {
+    const out = execFileSync("sh", [script], {
+      encoding: "utf8",
+      stdio: "pipe",
+      env: { ...process.env, TEST_APP: dir, TEST_NPM: npm },
+      cwd: dir,
+    });
+    const logFile = path.join(dir, "build.log");
+    return {
+      status: Number(/STATUS (\d+)/.exec(out)?.[1] ?? 1),
+      log: fs.existsSync(logFile) ? fs.readFileSync(logFile, "utf8") : "",
+    };
+  } catch (error) {
+    const failure = error as { status?: number; stdout?: string; stderr?: string };
+    return { status: failure.status ?? 1, log: `${failure.stdout ?? ""}${failure.stderr ?? ""}` };
+  }
+}
+check(
+  "a build that exits 0 without a BUILD_ID is reported as failed",
+  buildCase(false, 0).status === 1
+);
+check(
+  "and the log says why, so the next reader is not left with the compile warnings",
+  buildCase(false, 0).log.includes("BUILD_ID was not written")
+);
+check("a build that writes BUILD_ID still succeeds", buildCase(true, 0).status === 0);
+check("and a real failure keeps its own status", buildCase(true, 3).status === 3);
+
 check(
   "the memory helpers use a cgroup limit, not only /proc/meminfo",
   /host_mem_mb\(\)/.test(installer) &&
