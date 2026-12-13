@@ -18,7 +18,14 @@ import type { LicenseServerStatus, LicenseVerification } from "@/lib/license-ser
  * field starts empty every time and a blank save keeps whatever is stored.
  * `Remove saved token` is the deliberate clear.
  */
-export function LicenseServerSettings({ initial }: { initial: LicenseServerStatus }) {
+export function LicenseServerSettings({
+  initial,
+  urlLocked = false,
+}: {
+  initial: LicenseServerStatus;
+  /** True while an activated panel licence fixes the server URL. */
+  urlLocked?: boolean;
+}) {
   const [config, setConfig] = useState<LicenseServerStatus>(initial);
   const [url, setUrl] = useState(initial.savedUrl);
   const [productId, setProductId] = useState(String(initial.productId));
@@ -135,7 +142,11 @@ export function LicenseServerSettings({ initial }: { initial: LicenseServerStatu
       <form onSubmit={save} className="mt-4 space-y-4">
         <Field
           label="API base URL"
-          hint="Leave empty for the built-in licence server. The panel calls this URL from the server, never from the browser."
+          hint={
+            urlLocked
+              ? "Fixed by the licence on this panel. Remove the licence on the Licence page to change it."
+              : "Leave empty for the built-in licence server. The panel calls this URL from the server, never from the browser."
+          }
         >
           <input
             className="input"
@@ -145,6 +156,8 @@ export function LicenseServerSettings({ initial }: { initial: LicenseServerStatu
             spellCheck={false}
             placeholder={config.defaultUrl}
             value={url}
+            readOnly={urlLocked}
+            aria-readonly={urlLocked}
             disabled={busy !== null}
             onChange={(e) => setUrl(e.target.value)}
           />

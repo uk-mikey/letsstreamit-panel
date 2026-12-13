@@ -27,6 +27,7 @@
  */
 
 import { getSetting, setSetting } from "./settings";
+import { panelLicenseActive, panelLicenseState, panelLicenseTier } from "./panel-license";
 
 /** Where a licence is issued when the install names no other server. */
 export const LICENSE_SERVER_DEFAULT_URL = "https://license-s1.letsstreamit.com/api/v1";
@@ -36,6 +37,55 @@ const ISSUE_TIMEOUT_MS = 65_000;
 const CALL_TIMEOUT_MS = 20_000;
 
 export type LicenseTokenSource = "settings" | "none";
+
+/**
+ * What an activated panel licence fixes for the customer-key form: the server
+ * URL, the tier, and the licence holder's own details. Empty values mean the
+ * panel licence fixes nothing and the administrator chooses.
+ */
+export type LicenseIssueDefaults = {
+  /** True when an active panel licence fixes the server URL. */
+  urlLocked: boolean;
+  /** The tier an active panel licence fixes for new keys, or null. */
+  tier: string | null;
+  /** The API base URL keys are issued from. */
+  server: string;
+  customerName: string | null;
+  customerEmail: string | null;
+};
+
+const NO_ISSUE_DEFAULTS: LicenseIssueDefaults = {
+  urlLocked: false,
+  tier: null,
+  server: "",
+  customerName: null,
+  customerEmail: null,
+};
+
+/**
+ * The facts an activated panel licence gives the customer-key form. A licence
+ * that is missing, locked or unreachable gives none, so the administrator can
+ * still fill the form in.
+ */export async function licenseIssueDefaults(): Promise<LicenseIssueDefaults> {
+  try {
+    const state = await panelLicenseState();
+    if (!state.active) return NO_ISSUE_DEFAULTS;
+    const name = state.info?.customerName ?? null;
+    const email = state.info?.customerEmail ?? null;
+    const server = state.info?.server
+      ? `${state.info.server.replace(/\/+$/, "")}/api/v1`
+      : LICENSE_SERVER_DEFAULT_URL;
+    return {
+      urlLocked: true,
+      tier: panelLicenseTier(state.plan) || null,
+      server,
+      customerName: name,
+      customerEmail: email,
+    };
+  } catch {
+    return NO_ISSUE_DEFAULTS;
+  }
+}
 
 /**
  * What the admin pages are allowed to know about the connection. There is no
@@ -166,7 +216,17 @@ export async function saveLicenseServerSettings(input: {
     if (typeof input.url !== "string") {
       throw new LicenseInputError("The licence server URL must be text.");
     }
-    await setSetting("license_api_url", normalizeLicenseApiUrl(input.url));
+    const requested = normalizeLicenseApiUrl(input.url);
+    // An activated panel licence fixes its server: saving a different URL
+    // would break the issue form's promise that the tier and URL cannot move.
+    if (requested !== (safeApiUrl(await getSetting("license_api_url")) ?? "")) {
+      if (await panelLicenseActive()) {
+        throw new LicenseInputError(
+          "The licence server URL is fixed while this panel's licence is active. Remove the licence on the Licence page to change it."
+        );
+      }
+    }
+    await setSetting("license_api_url", requested);
   }
 
   if (input.productId !== undefined) {
@@ -485,8 +545,14 @@ export async function issueLicense(input: IssueLicenseInput): Promise<IssuedLice
     throw new LicenseInputError("Activations must be between 1 and 100.");
   }
 
+  // The tier an activated panel licence fixes wins over the form's value, so a
+  // caller cannot issue a key above the panel's own plan.
+  const defaults = await licenseIssueDefaults();
   const tier =
-    typeof input.tier === "string" && input.tier.trim() ? input.tier.trim() : "pro";
+    defaults.tier ||
+    (typeof input.tier === "string" && input.tier.trim()
+      ? input.tier.trim().toLowerCase()
+      : "pro");
   if (!/^[A-Za-z0-9._-]{1,40}$/.test(tier)) {
     throw new LicenseInputError(
       "The tier should be 1-40 letters, digits or . _ - characters (for example pro)."
@@ -496,6 +562,9 @@ export async function issueLicense(input: IssueLicenseInput): Promise<IssuedLice
   const sendEmail = input.sendEmail !== false;
 
   const status = await licenseServerStatus();
+  // The panel licence's server is used while it is active, whatever a saved
+  // override says.
+  const baseUrl = defaults.urlLocked && defaults.server ? defaults.server : status.url;
   const token = await licenseToken();
   if (!token) {
     throw new LicenseServerError(
@@ -507,7 +576,7 @@ export async function issueLicense(input: IssueLicenseInput): Promise<IssuedLice
   let reply: CreateLicenseReply;
   try {
     reply = await call<CreateLicenseReply>(
-      status.url,
+      baseUrl,
       token,
       "/licenses",
       {

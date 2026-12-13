@@ -4,7 +4,11 @@ import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { Alert, CopyButton, Field } from "@/components/ui";
 import { HeadingIcon } from "@/components/heading-icon";
-import type { IssuedLicense, LicenseServerStatus } from "@/lib/license-server";
+import type {
+  IssuedLicense,
+  LicenseIssueDefaults,
+  LicenseServerStatus,
+} from "@/lib/license-server";
 
 /**
  * The licence card on Admin → System overview.
@@ -20,12 +24,22 @@ import type { IssuedLicense, LicenseServerStatus } from "@/lib/license-server";
  *     delivery, so a timeout does not mean nothing happened. The error says so
  *     rather than inviting a second click.
  */
-export function AdminLicense({ initial }: { initial: LicenseServerStatus }) {
-  const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
+export function AdminLicense({
+  initial,
+  licence,
+}: {
+  initial: LicenseServerStatus;
+  licence: LicenseIssueDefaults;
+}) {
+  // An activated panel licence fills the customer fields in, and fixes the tier
+  // and the server URL: the two that must not move while the licence is active.
+  const [name, setName] = useState(licence.customerName ?? "");
+  const [email, setEmail] = useState(licence.customerEmail ?? "");
   const [days, setDays] = useState("365");
   const [activations, setActivations] = useState("3");
-  const [tier, setTier] = useState("pro");
+  const [tier, setTier] = useState(licence.tier ?? "pro");
+  const tierLocked = Boolean(licence.tier);
+  const serverUrl = licence.urlLocked && licence.server ? licence.server : initial.url;
   const [sendEmail, setSendEmail] = useState(true);
   const [busy, setBusy] = useState(false);
   const [suspendBusy, setSuspendBusy] = useState(false);
@@ -59,8 +73,8 @@ export function AdminLicense({ initial }: { initial: LicenseServerStatus }) {
         return;
       }
       setIssued(data.license as IssuedLicense);
-      setName("");
-      setEmail("");
+      setName(licence.customerName ?? "");
+      setEmail(licence.customerEmail ?? "");
     } catch {
       setError(
         "Network error — the licence may already have been issued. Check the licence server before trying again."
@@ -142,6 +156,13 @@ export function AdminLicense({ initial }: { initial: LicenseServerStatus }) {
             {initial.productId}
           </p>
 
+          {licence.urlLocked ? (
+            <p className="mt-3 text-xs text-muted">
+              Filled from the licence on this panel. The tier and the server URL stay
+              fixed while it is active.
+            </p>
+          ) : null}
+
           <form onSubmit={issue} className="mt-4 space-y-4">
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label="Customer name">
@@ -194,7 +215,14 @@ export function AdminLicense({ initial }: { initial: LicenseServerStatus }) {
                   onChange={(e) => setActivations(e.target.value)}
                 />
               </Field>
-              <Field label="Tier" hint="Saved on the licence as entitlements.tier. AI and Red5 Pro need pro.">
+              <Field
+                label="Tier"
+                hint={
+                  tierLocked
+                    ? "Fixed by the licence on this panel. It is saved as entitlements.tier."
+                    : "Saved on the licence as entitlements.tier. AI and Red5 Pro need pro."
+                }
+              >
                 <input
                   className="input"
                   required
@@ -203,7 +231,25 @@ export function AdminLicense({ initial }: { initial: LicenseServerStatus }) {
                   spellCheck={false}
                   pattern="[A-Za-z0-9._\-]{1,40}"
                   value={tier}
+                  readOnly={tierLocked}
+                  aria-readonly={tierLocked}
                   onChange={(e) => setTier(e.target.value)}
+                />
+              </Field>
+              <Field
+                label="Server licence URL"
+                hint={
+                  licence.urlLocked
+                    ? "Fixed by the licence on this panel. Remove the licence to change it."
+                    : "Set in Server settings → Licence server."
+                }
+              >
+                <input
+                  className="input"
+                  type="url"
+                  readOnly
+                  aria-readonly
+                  value={serverUrl}
                 />
               </Field>
               <label className="flex items-start gap-2 self-end pb-1 text-sm">

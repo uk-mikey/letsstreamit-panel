@@ -118,6 +118,10 @@ export type PanelLicenseInfo = {
   status: string;
   /** The plan/tier the server named (`Pro`, `Free`, …), when it named one. */
   plan: string | null;
+  /** The licence holder's name, when the server named one. */
+  customerName: string | null;
+  /** The licence holder's email address, when the server named one. */
+  customerEmail: string | null;
   /** The feature names the licence carries (`ai`, `red5`, …). */
   features: string[];
   /** The expiry instant, when the licence has one. */
@@ -189,6 +193,54 @@ function sameProduct(value: string): boolean {
       .replace(/licence/g, "license");
   const product = normalize(value);
   return PANEL_LICENSE_PRODUCTS.some((known) => normalize(known) === product);
+}
+
+/**
+ * The customer one object names, beside the licence (`customer_name`) or in a
+ * `customer` object (`customer.name`). A server that names none gives "".
+ */
+function customerOf(value: unknown): { name: string; email: string } {
+  if (!value || typeof value !== "object") return { name: "", email: "" };
+  const record = value as Record<string, unknown>;
+  const nested =
+    record.customer && typeof record.customer === "object"
+      ? (record.customer as Record<string, unknown>)
+      : {};
+  return {
+    name: firstText(
+      record.customer_name,
+      record.customerName,
+      nested.name,
+      nested.full_name,
+      nested.fullName
+    ),
+    email: firstText(record.customer_email, record.customerEmail, nested.email),
+  };
+}
+
+/** The customer an activation or validation reply names, or "" for each part. */
+export function panelLicenseCustomer(data: ApiActivation): {
+  name: string;
+  email: string;
+} {
+  const root = customerOf(data);
+  const license = customerOf(data.license);
+  return { name: root.name || license.name, email: root.email || license.email };
+}
+
+/**
+ * The tier a licence plan fixes for the keys this panel issues: `Pro` → `pro`,
+ * `Pro Annual` → `pro-annual`. "" means the licence names no plan, so the
+ * administrator still picks the tier.
+ */
+export function panelLicenseTier(plan: string | null | undefined): string {
+  const text = String(plan ?? "")
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9._-]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 40);
+  return /^[a-z0-9._-]{1,40}$/.test(text) ? text : "";
 }
 
 /** The plan/tier named in a set of details, or "" when none is. */
@@ -562,6 +614,8 @@ type LicenseInfoFallback = {
   plan?: string | null;
   expiresAt?: string | null;
   features?: string[];
+  customerName?: string | null;
+  customerEmail?: string | null;
 };
 
 /** Turn one successful API answer into the facts the panel shows. */
@@ -619,8 +673,15 @@ function infoFromApi(
     data.activation_limit ?? license?.activation_limit
   );
 
+  // A validation reply may leave the customer out; the last good one stays.
+  const named = panelLicenseCustomer(data);
+  const customerName = named.name || fallback?.customerName || null;
+  const customerEmail = named.email || fallback?.customerEmail || null;
+
   const fields: PanelLicenseField[] = [{ label: "Product", value: product }];
   if (plan) fields.push({ label: "Plan", value: plan });
+  if (customerName) fields.push({ label: "Customer", value: customerName });
+  if (customerEmail) fields.push({ label: "Customer email", value: customerEmail });
   if (seats) fields.push({ label: "Seats", value: seats });
   if (expiresAt) {
     fields.push({ label: "Expires", value: expiresAt.slice(0, 10) });
@@ -634,6 +695,8 @@ function infoFromApi(
     server,
     status: "Active",
     plan,
+    customerName,
+    customerEmail,
     features,
     expiresAt,
     fields,
@@ -707,6 +770,8 @@ function fallbackFromInfo(info: PanelLicenseInfo | null): LicenseInfoFallback | 
     plan: info.plan,
     expiresAt: info.expiresAt,
     features: info.features,
+    customerName: info.customerName,
+    customerEmail: info.customerEmail,
   };
 }
 
@@ -791,6 +856,14 @@ function savedInfo(raw: string, key: string): PanelLicenseInfo | null {
           : PANEL_LICENSE_HOME_URL,
       status: typeof parsed.status === "string" ? parsed.status : "",
       plan: typeof parsed.plan === "string" && parsed.plan.trim() ? parsed.plan : null,
+      customerName:
+        typeof parsed.customerName === "string" && parsed.customerName.trim()
+          ? parsed.customerName
+          : null,
+      customerEmail:
+        typeof parsed.customerEmail === "string" && parsed.customerEmail.trim()
+          ? parsed.customerEmail
+          : null,
       features: Array.isArray(parsed.features)
         ? parsed.features.filter((item): item is string => typeof item === "string")
         : [],

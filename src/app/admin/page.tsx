@@ -3,7 +3,7 @@ import { requireAdmin } from "@/lib/auth";
 import { AdminHealth } from "@/components/admin-health";
 import { AdminHype } from "@/components/admin-hype";
 import { AdminLicense } from "@/components/admin-license";
-import { licenseServerStatus } from "@/lib/license-server";
+import { licenseIssueDefaults, licenseServerStatus } from "@/lib/license-server";
 import { SectionBookmark } from "@/components/overview-bookmarks";
 import { busiestStations, networkHype, networkHypeTotals } from "@/lib/reactions";
 import { HYPE_WINDOWS } from "@/lib/hype";
@@ -16,13 +16,15 @@ export default async function AdminOverviewPage() {
 
   // The hype board's default window, rendered on the server so the overview
   // shows real numbers without waiting for a client fetch.
-  const [hypeTotals, hypeTop, hypeStations, hypeBlocked, licenceServer] = await Promise.all([
-    networkHypeTotals(7),
-    networkHype(7, 10),
-    busiestStations(7, 8),
-    hypeBlockedStats(7),
-    licenseServerStatus(),
-  ]);
+  const [hypeTotals, hypeTop, hypeStations, hypeBlocked, licenceServer, licenceDefaults] =
+    await Promise.all([
+      networkHypeTotals(7),
+      networkHype(7, 10),
+      busiestStations(7, 8),
+      hypeBlockedStats(7),
+      licenseServerStatus(),
+      licenseIssueDefaults(),
+    ]);
 
   return (
     <div className="space-y-6">
@@ -81,7 +83,7 @@ export default async function AdminOverviewPage() {
         href="#hype"
       />
 
-      <AdminLicense initial={licenceServer} />
+      <AdminLicense initial={licenceServer} licence={licenceDefaults} />
 
       <AdminHealth />
 

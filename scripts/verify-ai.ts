@@ -49,6 +49,7 @@ import {
   panelLicenseWriteToken,
   panelLicenseReasonMessage,
   panelLicenseStatusUrl,
+  panelLicenseTier,
   panelPlanUnlocksPro,
 } from "../src/lib/panel-license";
 
@@ -569,6 +570,58 @@ check(
 );
 check("its expiry is shown", activationInfo.expiresAt?.startsWith("2099-01-01") === true, activationInfo.expiresAt);
 check("the full key is not in its details", !JSON.stringify(activationInfo).includes(KEY));
+
+const customerActivation = panelLicenseInfoFromActivation(
+  {
+    license: {
+      product: { name: "LetStreamIt Pro License" },
+      entitlements: { tier: "Pro" },
+      customer_name: "Kim Jones",
+      customer_email: "kim@example.com",
+    },
+  },
+  KEY
+);
+check(
+  "the customer name is read from the licence",
+  customerActivation.customerName === "Kim Jones",
+  customerActivation.customerName
+);
+check(
+  "the customer email is read from the licence",
+  customerActivation.customerEmail === "kim@example.com",
+  customerActivation.customerEmail
+);
+check(
+  "the customer is shown on the licence page",
+  customerActivation.fields.some(
+    (field) => field.label === "Customer" && field.value === "Kim Jones"
+  ),
+  customerActivation.fields
+);
+check(
+  "a customer object beside the licence is read too",
+  panelLicenseInfoFromActivation(
+    {
+      license: { product: { name: "LetsStreamIt Panel" } },
+      customer: { name: "Ann Lee", email: "ann@example.com" },
+    },
+    KEY
+  ).customerEmail === "ann@example.com"
+);
+check(
+  "a validation that omits the customer keeps the saved one",
+  panelLicenseInfoFromValidation(
+    { valid: true, license: { product: { name: "LetsStreamIt Panel" } } },
+    KEY,
+    PANEL_LICENSE_HOME_URL,
+    { customerName: "Kim Jones", customerEmail: "kim@example.com" }
+  ).customerName === "Kim Jones"
+);
+check("the tier of a new key follows the licence plan", panelLicenseTier("Pro") === "pro");
+check("a Free licence fixes a free tier", panelLicenseTier("Free") === "free");
+check("spaces in a plan do not break the tier", panelLicenseTier("Pro Annual") === "pro-annual");
+check("a licence with no plan fixes no tier", panelLicenseTier(null) === "" && panelLicenseTier("  ") === "");
 
 const activationWithWriteToken = { ...ACTIVATION, write_token: "lsk_live_write_token_12345" };
 check(
