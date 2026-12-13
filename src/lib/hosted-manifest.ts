@@ -100,7 +100,7 @@ export type HostedManifestInput = {
  */
 const RELEASE_NOTES: Record<string, string> = {
   "1.1.12":
-    "1.1.12 — a 2 GB server can finish the production build again: the installer adds swap up to 4 GB (two 2G files), stops the panel while it builds so its memory goes to the compiler, caps the build's V8 heap at 768 MB (640 MB on a retry), frees the page cache just before it, and waits three seconds for the memory to settle. The panel is otherwise 1.1.11.",
+    "1.1.12 — a 2 GB server can finish the production build again: the update now runs in two parts and says so — source and dependencies first, then the build — and part 2 can run alone with `sh -s -- build`, so a failed build no longer redoes the download and install. The installer adds swap up to 4 GB, stops the panel while it builds so its memory goes to the compiler, frees the page cache, reads a container's real memory limit instead of the host's, writes the build log, and caps the build's V8 heap at 768 MB (1024 MB when 4 GB of swap backs it); a heap-limit failure retries bigger, a killed build retries at 640 MB. The panel is otherwise 1.1.11.",
   "1.1.11":
     "1.1.11 — the panel passes a clean production type check again: the version manifest helpers moved out of the route file, so a build that checks types no longer stops on the extra `sourceDigest` export. The installer and the panel are otherwise 1.1.10.",
   "1.1.10":

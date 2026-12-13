@@ -432,6 +432,18 @@ with `sudo sh -s -- update`.
 Any of the three runs the same `update` mode — only the script's address changes. The source
 download still comes from `SOURCE_URL` and the backup host that `install.sh` keeps for it.
 
+**Update in two parts.** The update says when part 1 (source and dependencies) is done and
+when part 2 (the production build) starts. If part 2 fails — usually memory on a 2 GB
+server — part 1 is kept, so part 2 can run alone:
+
+```bash
+curl -fsSL https://onair.letsstreamit.com/install.sh | sudo APP_DIR=/root/letsstreamit sh -s -- build
+```
+
+Use the app directory the failed update printed. `SKIP_BUILD=1` stops after part 1 on
+purpose, and the same `build` command finishes it later. The build writes `build.log` in
+the app directory and prints its last lines when it fails.
+
 **Update with one click:** **Admin → Server settings → Panel update** runs that same
 installer for you. The card shows the release this server is on, the one the release feed
 announces (with its notes), the installer's output, and the result of the last update. The
@@ -580,8 +592,8 @@ files. The installer uses the source already on the server (the directory itself
 or a local copy at `/root/letsstreamit`) when it finds one, and otherwise downloads
 from `SOURCE_URL`. Other options: `APP_DIR=…`, `SOURCE_URL=…`, `PANEL_PORT=3000`,
 `PANEL_PORTS=3000` (or `80+3000` to also answer on port 80, `80+443+3000` to serve
-`https://` from the panel itself as well — see above), `SKIP_BUILD=1`,
-`DRY_RUN=1` (print actions without running them).
+`https://` from the panel itself as well — see above), `SKIP_BUILD=1` (stop after part 1;
+finish with `sh -s -- build`), `DRY_RUN=1` (print actions without running them).
 
 **Which archive `/source` serves.** This project's own hosted deployment ships
 the release archive `install.sh` pins in `SOURCE_SHA256` — not a snapshot of the

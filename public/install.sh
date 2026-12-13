@@ -4,6 +4,8 @@
 #   curl -fsSL https://onair.letsstreamit.com/install.sh | sh
 #   curl -fsSL https://onair.letsstreamit.com/install.sh | sudo sh -s -- update
 #   curl -fsSL https://onair.letsstreamit.com/install.sh | UNINSTALL=yes sh -s -- uninstall
+#   curl -fsSL https://onair.letsstreamit.com/install.sh | sudo sh -s -- build
+#                               part 2 only: build the app already at APP_DIR
 #
 # The same script is also published on GitHub, and in a Google Drive folder for a
 # manual download, when the primary domain does not answer:
@@ -177,7 +179,8 @@
 #                               <APP_DIR>/.env.local; without it the panel logs
 #                               mail instead, and the same settings can be filled
 #                               in later at Admin → Server settings → Email.
-#   SKIP_BUILD=1                skip `npm run build`
+#   SKIP_BUILD=1                part 1 only: skip `npm run build` (run part 2
+#                               later with `sh -s -- build`)
 #   DRY_RUN=1                   print actions instead of running them
 
 set -eu
@@ -238,7 +241,7 @@ SCRIPT_RELEASE="1.1.12"
 # version string is never unpacked over a panel — the version guard cannot see
 # any of those. Bump with each release, next to the archive's filename.
 if [ -n "${SOURCE_SHA256:-}" ]; then SOURCE_SHA256_GIVEN=1; else SOURCE_SHA256_GIVEN=0; fi
-SOURCE_SHA256="${SOURCE_SHA256:-5851d4ad180a1c92f0bc96a53dde300a3d67ac6b468d0547a4f96ef00dbf51d4}"
+SOURCE_SHA256="${SOURCE_SHA256:-97c333ff361029703466c6c6b544985431f0db1e5228243fc265c26b32026cde}"
 # A hosted manifest (src/lib/hosted-manifest.ts) can supply the source URL and the
 # version being installed; an explicit SOURCE_URL always wins over it.
 MANIFEST_URL="${MANIFEST_URL:-}"
@@ -1255,8 +1258,9 @@ fi
 case "$MODE_ARG" in
   ""|install) MODE="install" ;;
   update) MODE="update" ;;
+  build) MODE="build" ;;
   uninstall) MODE="uninstall" ;;
-  *) die "usage: install.sh [install|update|uninstall]" ;;
+  *) die "usage: install.sh [install|update|build|uninstall]" ;;
 esac
 
 # ---------------------------------------------------------------------------
@@ -1700,60 +1704,126 @@ fetch_source() {
   x "tar -xzf /tmp/lss-src.tar.gz -C \"$APP_DIR\" && rm -f /tmp/lss-src.tar.gz" || return 1
 }
 
-# Best-effort: give the machine swap before building when RAM is tight. A 2 GB
-# box needs about 4 GB of swap: the build peaks near 1.5 GB and the rest of the
-# system (PostgreSQL, nginx, the shell) holds the other half. An install that
-# already has the old 2G file gets a second one, so the total reaches 3 GB.
+# ---------------------------------------------------------------------------
+# Memory for the build
+#
+# `next build` peaks near 1.5 GB. A small host that also runs the panel and
+# PostgreSQL has less than that free, so the kernel kills the build or V8 stops
+# at its heap limit. Two things help:
+#
+#   1. swap, so the kernel has somewhere to put pages instead of killing;
+#   2. the effective memory, not just /proc/meminfo — a container often shows
+#      the host's 64 GB there while its cgroup allows 2 GB.
+#
+# Both are best effort. The install must not stop because swap cannot be added;
+# the build then runs with what the host has.
+# ---------------------------------------------------------------------------
+
+# Effective RAM in MB: MemTotal, lowered to a cgroup limit when one is set.
+host_mem_mb() {
+  mem_kb="$(awk '/^MemTotal:/ {print $2}' /proc/meminfo 2>/dev/null || true)"
+  mem_mb=$(( ${mem_kb:-0} / 1024 ))
+  for limit_file in /sys/fs/cgroup/memory.max /sys/fs/cgroup/memory/memory.limit_in_bytes; do
+    [ -r "$limit_file" ] || continue
+    limit="$(cat "$limit_file" 2>/dev/null || true)"
+    case "$limit" in ""|max|*[!0-9]*) continue ;; esac
+    # "Unlimited" is written as a very large number (e.g. 9223372036854771712).
+    [ "$limit" -lt 1000000000000 ] 2>/dev/null || continue
+    limit_mb=$(( limit / 1048576 ))
+    if [ "$limit_mb" -gt 0 ] && [ "$limit_mb" -lt "$mem_mb" ]; then mem_mb="$limit_mb"; fi
+  done
+  printf '%s' "$mem_mb"
+}
+
+host_swap_mb() {
+  swap_kb="$(awk '/^SwapTotal:/ {print $2}' /proc/meminfo 2>/dev/null || true)"
+  printf '%s' "$(( ${swap_kb:-0} / 1024 ))"
+}
+
+# Free memory now, or the cgroup's headroom when one is set.
+host_avail_mb() {
+  avail="$(awk '/^MemAvailable:/ {printf "%d", $2 / 1024}' /proc/meminfo 2>/dev/null || true)"
+  cg_max="/sys/fs/cgroup/memory.max"
+  cg_cur="/sys/fs/cgroup/memory.current"
+  if [ -r "$cg_max" ] && [ -r "$cg_cur" ]; then
+    max="$(cat "$cg_max" 2>/dev/null || true)"
+    cur="$(cat "$cg_cur" 2>/dev/null || true)"
+    case "$max" in ""|max|*[!0-9]*) : ;; *)
+      case "$cur" in ""|*[!0-9]*) : ;; *)
+        if [ "$max" -lt 1000000000000 ] 2>/dev/null; then
+          avail=$(( (max - cur) / 1048576 ))
+          [ "$avail" -lt 0 ] 2>/dev/null && avail=0
+        fi
+      ;; esac
+    ;; esac
+  fi
+  printf '%s' "${avail:-0}"
+}
+
+# Best effort: add swap before a build on a small host. Two 2G files, because an
+# older install already made the first one; the second raises the total to 4 GB.
+# Idempotent, and safe to run before part 1 and again before part 2.
 ensure_build_memory() {
   [ "$DRY_RUN" = "1" ] && return 0
   [ -r /proc/meminfo ] || return 0
-  mem_kb="$(awk '/^MemTotal:/ {print $2}' /proc/meminfo 2>/dev/null)"
-  swap_kb="$(awk '/^SwapTotal:/ {print $2}' /proc/meminfo 2>/dev/null)"
-  [ "${mem_kb:-0}" -ge 3145728 ] 2>/dev/null && return 0   # ≥3 GiB RAM — fine
-  [ "${swap_kb:-0}" -ge 3145728 ] 2>/dev/null && return 0  # ≥3 GiB swap — fine
+  mem_mb="$(host_mem_mb)"
+  swap_mb="$(host_swap_mb)"
+  avail_mb="$(host_avail_mb)"
+  # Enough RAM free, or enough swap already: nothing to do.
+  if [ "${mem_mb:-0}" -ge 3072 ] 2>/dev/null && [ "${avail_mb:-0}" -ge 1536 ] 2>/dev/null; then return 0; fi
+  [ "${swap_mb:-0}" -ge 3072 ] 2>/dev/null && return 0
   say "Build memory"
-  info "only $(( ${mem_kb:-0} / 1024 )) MB RAM and $(( ${swap_kb:-0} / 1024 )) MB swap — adding swap so 'next build' is not OOM-killed"
+  info "$(( ${mem_mb:-0} )) MB RAM, $(( ${swap_mb:-0} )) MB swap, $(( ${avail_mb:-0} )) MB available — adding swap so the build is not OOM-killed"
   # At most two files: the 2G file an older release made, then a second one.
   for SWAPFILE in /swapfile-letsstreamit /swapfile-letsstreamit-2; do
-    [ "${swap_kb:-0}" -ge 3145728 ] 2>/dev/null && break
+    swap_mb="$(host_swap_mb)"
+    [ "${swap_mb:-0}" -ge 3072 ] 2>/dev/null && break
     if [ -f "$SWAPFILE" ]; then
       x "$SUDO swapon $SWAPFILE" || true
+    elif free_disk_mb="$(df -Pm / 2>/dev/null | awk 'NR==2 {print $4}')" && [ "${free_disk_mb:-0}" -lt 3072 ] 2>/dev/null; then
+      warn "only ${free_disk_mb} MB free on / — not adding a 2G swap file (a full disk would fail the build too)"
+      break
     elif x "$SUDO sh -c 'fallocate -l 2G $SWAPFILE 2>/dev/null || dd if=/dev/zero of=$SWAPFILE bs=1M count=2048 2>/dev/null; chmod 600 $SWAPFILE; mkswap $SWAPFILE >/dev/null; swapon $SWAPFILE'"; then
       fstab_line="$SWAPFILE none swap sw 0 0"
       x "$SUDO sh -c 'grep -qF \"$fstab_line\" /etc/fstab || echo \"$fstab_line\" >> /etc/fstab'" || true
       info "swap active at $SWAPFILE (persisted in /etc/fstab)"
     else
-      warn "could not add swap (needs root) — the build may run out of memory"
+      warn "could not add swap (needs root, or the provider blocks it) — the build has less headroom"
+      break
     fi
-    swap_kb="$(awk '/^SwapTotal:/ {print $2}' /proc/meminfo 2>/dev/null)"
   done
+  swap_mb="$(host_swap_mb)"
+  if [ "${swap_mb:-0}" -lt 1536 ] 2>/dev/null; then
+    warn "only $(( ${swap_mb:-0} )) MB swap is active — use a bigger server if the build still fails"
+  else
+    info "swap now: $(( ${swap_mb:-0} )) MB"
+  fi
   return 0
 }
 
-# Free reclaimable memory before the build on a server with 2 GB of RAM or
-# less, and record that the host is small (LOW_MEMORY=1) so the build can cap
-# V8. The build peaks around 1.4 GB, so on a 2 GB box the pages the unpacked
-# source and npm install filled are worth releasing, a stale build cache is
-# only disk and memory, and a pause after the drop lets the kernel flush what
-# it just queued. Best effort: a machine that refuses drop_caches still builds,
-# just with less headroom.
+# Free reclaimable memory before the build when RAM is small or little is free,
+# and record that the host needs care (LOW_MEMORY=1) so the build can cap V8.
+# The pages the unpacked source and npm install filled are worth releasing, and
+# a pause after the drop lets the kernel flush what it just queued. Best effort:
+# a machine that refuses drop_caches still builds, just with less headroom.
 LOW_MEMORY=0
 BUILD_HEAP_MB=768
 free_build_memory() {
   LOW_MEMORY=0
   [ "$DRY_RUN" = "1" ] && return 0
   [ -r /proc/meminfo ] || return 0
-  mem_kb="$(awk '/^MemTotal:/ {print $2}' /proc/meminfo 2>/dev/null)"
-  [ "${mem_kb:-0}" -gt 3145728 ] 2>/dev/null && return 0   # more than 3 GiB — fine
+  mem_mb="$(host_mem_mb)"
+  avail_mb="$(host_avail_mb)"
+  # A small box, or a big box with little free memory, gets the cap and the
+  # panel stop. Otherwise the build has room and runs as before.
+  if [ "${mem_mb:-0}" -gt 3072 ] 2>/dev/null && [ "${avail_mb:-0}" -ge 1536 ] 2>/dev/null; then return 0; fi
   LOW_MEMORY=1
-  before="$(awk '/^MemAvailable:/ {printf "%d", $2 / 1024}' /proc/meminfo 2>/dev/null)"
-  info "server has $(( ${mem_kb:-0} / 1024 )) MB RAM — freeing memory before the build"
+  before="$avail_mb"
+  info "server has $(( ${mem_mb:-0} )) MB RAM and $(( ${avail_mb:-0} )) MB available — freeing memory before the build"
   rm -rf "$APP_DIR/.next/cache" "$APP_DIR/node_modules/.cache" 2>/dev/null || true
   if x "$SUDO sh -c 'sync; echo 3 > /proc/sys/vm/drop_caches' 2>/dev/null"; then
-    after="$(awk '/^MemAvailable:/ {printf "%d", $2 / 1024}' /proc/meminfo 2>/dev/null)"
-    if [ -n "$before" ] && [ -n "$after" ]; then
-      info "available memory: ${before} MB → ${after} MB"
-    fi
+    after="$(host_avail_mb)"
+    info "available memory: ${before} MB → ${after} MB"
   else
     warn "could not release the page cache — the build has less headroom"
   fi
@@ -1786,15 +1856,69 @@ resume_panel_after_build() {
   return 0
 }
 
+# The build log is what makes a failure fixable: the panel log and the terminal
+# show it live, and the last lines are printed again with the error.
+BUILD_LOG="${BUILD_LOG:-$APP_DIR/build.log}"
+
 # One `next build`, optionally with a V8 heap cap. `NODE_OPTIONS` is kept (npm
-# and every child inherit it), so an operator's own flags survive.
+# and every child inherit it), so an operator's own flags survive. The output is
+# streamed and kept in $BUILD_LOG.
 run_build() {
   heap="${1:-}"
-  if [ -n "$heap" ]; then
-    x "cd \"$APP_DIR\" && NODE_OPTIONS=\"${NODE_OPTIONS:-} --max-old-space-size=$heap\" \"$NPM_BIN\" run build"
-  else
-    x "cd \"$APP_DIR\" && \"$NPM_BIN\" run build"
+  if [ "$DRY_RUN" = "1" ]; then
+    if [ -n "$heap" ]; then
+      x "cd \"$APP_DIR\" && NODE_OPTIONS=\"${NODE_OPTIONS:-} --max-old-space-size=$heap\" \"$NPM_BIN\" run build"
+    else
+      x "cd \"$APP_DIR\" && \"$NPM_BIN\" run build"
+    fi
+    return 0
   fi
+  : > "$BUILD_LOG" 2>/dev/null || BUILD_LOG="/tmp/letsstreamit-build.log"
+  : > "$BUILD_LOG" 2>/dev/null || true
+  info "build log: $BUILD_LOG"
+  if [ -n "$heap" ]; then
+    ( cd "$APP_DIR" && NODE_OPTIONS="${NODE_OPTIONS:-} --max-old-space-size=$heap" "$NPM_BIN" run build ) >"$BUILD_LOG" 2>&1 &
+  else
+    ( cd "$APP_DIR" && "$NPM_BIN" run build ) >"$BUILD_LOG" 2>&1 &
+  fi
+  build_pid=$!
+  tail_pid=""
+  if command -v tail >/dev/null 2>&1; then
+    tail -n +1 -f "$BUILD_LOG" 2>/dev/null &
+    tail_pid=$!
+  fi
+  status=0
+  wait "$build_pid" || status=$?
+  sleep 1
+  if [ -n "$tail_pid" ]; then
+    kill "$tail_pid" 2>/dev/null || true
+    wait "$tail_pid" 2>/dev/null || true
+  fi
+  return "$status"
+}
+
+# Did V8 stop at the heap cap, or did the kernel kill the process?
+build_failure_kind() {
+  status="${1:-0}"
+  if [ "$status" = "137" ] || [ "$status" = "143" ]; then printf 'killed'; return 0; fi
+  if grep -qiE 'Reached heap limit|heap out of memory|Allocation failed' "$BUILD_LOG" 2>/dev/null; then
+    printf 'heap'
+  elif grep -qiE '(^|[^a-z])Killed' "$BUILD_LOG" 2>/dev/null; then
+    printf 'killed'
+  else
+    printf 'unknown'
+  fi
+}
+
+print_build_failure() {
+  info "memory: $(( $(host_mem_mb) )) MB RAM, $(( $(host_swap_mb) )) MB swap, $(( $(host_avail_mb) )) MB available"
+  BUILD_DISK="$(df -Pm "$APP_DIR" 2>/dev/null | awk 'NR==2 {print $4}')"
+  [ -n "$BUILD_DISK" ] && info "disk: ${BUILD_DISK} MB free at $APP_DIR"
+  if [ -s "$BUILD_LOG" ]; then
+    info "last lines of $BUILD_LOG:"
+    tail -n 15 "$BUILD_LOG" 2>/dev/null | sed 's/^/      /' || true
+  fi
+  return 0
 }
 
 # Run the production build (with swap in place). Non-zero if npm fails.
@@ -1814,20 +1938,43 @@ build_app() {
     x "cd \"$APP_DIR\" && \"$NPM_BIN\" install --include=dev </dev/null" || return 1
   fi
   if [ "$LOW_MEMORY" = "1" ]; then
-    # Keep V8 below the box's RAM: the kernel then has room for the rest of the
-    # build (native modules, workers) instead of OOM-killing it. 640 MB is the
-    # smallest heap a full build passed with here; 768 leaves a little slack.
+    # With real swap, V8 may use a larger heap: capping it at 640-768 MB on a
+    # host that has 4 GB of swap can make V8 stop at the cap while the machine
+    # still has room. Without much swap, keep the cap small so the kernel does
+    # not OOM-kill the process.
+    swap_mb="$(host_swap_mb 2>/dev/null || echo 0)"
+    if [ "${swap_mb:-0}" -ge 3072 ] 2>/dev/null; then BUILD_HEAP_MB=1024; fi
     pause_panel_for_build
     info "limiting the build heap to ${BUILD_HEAP_MB} MB so the kernel does not OOM-kill it"
-    if run_build "$BUILD_HEAP_MB"; then resume_panel_after_build; return 0; fi
-    warn "the build failed with ${BUILD_HEAP_MB} MB of heap — freeing memory and retrying with 640 MB"
+    if run_build "$BUILD_HEAP_MB"; then resume_panel_after_build; return 0; else BUILD_STATUS=$?; fi
+    FAIL_KIND="$(build_failure_kind "$BUILD_STATUS")"
+    # A heap-limit failure needs a bigger heap, and swap gives it the room. A
+    # kill or an unknown failure gets the smaller heap, as before.
+    RETRY_HEAP=640
+    if [ "$FAIL_KIND" = "heap" ]; then
+      if [ "${swap_mb:-0}" -ge 3072 ] 2>/dev/null; then RETRY_HEAP=1280
+      elif [ "${swap_mb:-0}" -ge 1536 ] 2>/dev/null; then RETRY_HEAP=1024
+      fi
+    fi
+    if [ "$RETRY_HEAP" -gt "$BUILD_HEAP_MB" ] 2>/dev/null; then
+      warn "V8 stopped at the ${BUILD_HEAP_MB} MB heap cap — retrying with ${RETRY_HEAP} MB (swap has the room)"
+    else
+      warn "the build failed with ${BUILD_HEAP_MB} MB of heap — freeing memory and retrying with ${RETRY_HEAP} MB"
+    fi
     ensure_build_memory
     free_build_memory
-    if run_build 640; then resume_panel_after_build; return 0; fi
+    if run_build "$RETRY_HEAP"; then resume_panel_after_build; return 0; fi
     resume_panel_after_build
+    print_build_failure
     return 1
   fi
   x "cd \"$APP_DIR\" && \"$NPM_BIN\" run build"
+}
+
+# The command that runs part 2 alone for this installation. APP_DIR is passed
+# explicitly: `curl | sh` often starts in /root, where the app is not.
+part_two_command() {
+  printf 'curl -fsSL %s | sudo APP_DIR="%s" sh -s -- build' "$INSTALL_URL" "$APP_DIR"
 }
 
 panel_up() {
@@ -2693,6 +2840,36 @@ if [ "$MODE" = "uninstall" ]; then
 fi
 
 # ---------------------------------------------------------------------------
+# Mode dispatch: `build` runs part 2 alone and exits. Part 1 (the source and its
+# dependencies) must already be in APP_DIR; an update with SKIP_BUILD=1 puts it
+# there, and every update now says "part 1" and "part 2" in its output.
+# ---------------------------------------------------------------------------
+if [ "$MODE" = "build" ]; then
+  say "Building LetsStreamIt ($APP_DIR)"
+  if [ "$DRY_RUN" != "1" ] && [ "$(id -u)" -ne 0 ]; then
+    if [ -z "$SUDO" ] || ! $SUDO -n true 2>/dev/null; then
+      die "root privileges required to build — rerun as: $(part_two_command)"
+    fi
+  fi
+  ensure_node
+  if [ ! -f "$APP_DIR/package.json" ]; then
+    die "no app found in $APP_DIR — run part 1 first: curl -fsSL $INSTALL_URL | sudo APP_DIR=\"$APP_DIR\" SKIP_BUILD=1 sh -s -- update (or set APP_DIR)"
+  fi
+  if [ ! -d "$APP_DIR/node_modules" ]; then
+    info "dependencies are missing — installing them before the build"
+    ensure_build_memory
+    x "cd \"$APP_DIR\" && \"$NPM_BIN\" install </dev/null" || die "npm install failed — run part 1 again"
+  fi
+  say "Part 2 of 2: production build"
+  build_app || die "the build failed — the last lines are above and in $BUILD_LOG; run part 2 again with: $(part_two_command)"
+  start_panel
+  report_version
+  say "Build complete"
+  info "Run part 2 again any time: $(part_two_command)"
+  exit 0
+fi
+
+# ---------------------------------------------------------------------------
 # Mode dispatch: `update` runs its own flow and exits.
 # ---------------------------------------------------------------------------
 if [ "$MODE" = "update" ]; then
@@ -2759,11 +2936,16 @@ if [ "$MODE" = "update" ]; then
     rm -rf "$TMPU"
   fi
 
+  say "Part 1 of 2: app files and dependencies"
+  ensure_build_memory
   x "cd \"$APP_DIR\" && \"$NPM_BIN\" install </dev/null" || die "npm install failed"
+  info "part 1 done — the app files and dependencies are in place"
   if [ "$SKIP_BUILD" != "1" ]; then
-    build_app || die "production build failed — usually out of memory during 'next build'. Add swap (done automatically when RAM is low), use a bigger server, or set SKIP_BUILD=1 and build later."
+    say "Part 2 of 2: production build"
+    build_app || die "part 2 (the build) failed — part 1 is done, so the update can finish with part 2 alone: $(part_two_command). The last build lines are in $BUILD_LOG."
   else
-    info "SKIP_BUILD=1 — skipping build"
+    info "SKIP_BUILD=1 — part 1 only"
+    info "part 2 later:  $(part_two_command)"
   fi
 
   resolve_server_ip
@@ -3105,14 +3287,20 @@ fi
 say "App source"
 if [ -f "$APP_DIR/package.json" ] && [ -d "$APP_DIR/src" ]; then
   info "found app at $APP_DIR"
+  say "Part 1 of 2: app files and dependencies"
+  ensure_build_memory
   x "cd \"$APP_DIR\" && \"$NPM_BIN\" install </dev/null" || die "npm install failed"
+  info "part 1 done — the app files and dependencies are in place"
   if [ "$SKIP_BUILD" != "1" ]; then
+    say "Part 2 of 2: production build"
     if ! build_app; then
       warn "build failed — re-downloading the source tarball from $SOURCE_URL and retrying once"
       fetch_source || die "source download failed from $SOURCE_URL"
       x "cd \"$APP_DIR\" && \"$NPM_BIN\" install </dev/null" || die "npm install failed"
-      build_app || die "production build failed even after re-fetching the source — usually out of memory during 'next build'. Add swap (done automatically when RAM is low), use a bigger server, or set SKIP_BUILD=1 and build later."
+      build_app || die "part 2 (the build) failed even after re-fetching the source — part 1 is done. Run part 2 alone: $(part_two_command). The last build lines are in $BUILD_LOG."
     fi
+  else
+    info "SKIP_BUILD=1 — part 1 only; part 2 later: $(part_two_command)"
   fi
 else
   ensure_tar
@@ -3120,9 +3308,15 @@ else
   x "$SUDO mkdir -p \"$APP_DIR\""
   fetch_source || die "source download failed from $SOURCE_URL"
   if [ "$DRY_RUN" = "1" ] || [ -f "$APP_DIR/package.json" ]; then
+    say "Part 1 of 2: app files and dependencies"
+    ensure_build_memory
     x "cd \"$APP_DIR\" && \"$NPM_BIN\" install </dev/null" || die "npm install failed"
+    info "part 1 done — the app files and dependencies are in place"
     if [ "$SKIP_BUILD" != "1" ]; then
-      build_app || die "production build failed — usually out of memory during 'next build'. Add swap (done automatically when RAM is low), use a bigger server, or set SKIP_BUILD=1 and build later."
+      say "Part 2 of 2: production build"
+      build_app || die "part 2 (the build) failed — part 1 is done. Run part 2 alone: $(part_two_command). The last build lines are in $BUILD_LOG."
+    else
+      info "SKIP_BUILD=1 — part 1 only; part 2 later: $(part_two_command)"
     fi
   else
     die "no package.json after unpacking $SOURCE_URL — check the archive layout or set APP_DIR / SOURCE_URL"

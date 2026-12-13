@@ -72,6 +72,26 @@ check(
   buildApp.includes("install --include=dev") && buildApp.includes("run build")
 );
 check(
+  "public/install.sh has a part-2-only build mode",
+  /^if \[ "\$MODE" = "build" \]; then/m.test(installer) &&
+    /^  build\) MODE="build" ;;$/m.test(installer) &&
+    /usage: install\.sh \[install\|update\|build\|uninstall\]/.test(installer)
+);
+check(
+  "an update names its two parts and can resume part 2 alone",
+  /say "Part 1 of 2: app files and dependencies"/.test(installer) &&
+    /say "Part 2 of 2: production build"/.test(installer) &&
+    /part_two_command\(\)/.test(installer) &&
+    /sh -s -- build/.test(installer)
+);
+check(
+  "the memory helpers use a cgroup limit, not only /proc/meminfo",
+  /host_mem_mb\(\)/.test(installer) &&
+    installer.includes("/sys/fs/cgroup/memory.max") &&
+    /build_failure_kind\(\)/.test(installer) &&
+    installer.includes("Reached heap limit")
+);
+check(
   "RSAS is downloaded into /opt and gets its status templates beside webroot",
   /install_rsas\(\)/.test(installer) &&
     installer.includes("rsas-$RSAS_VERSION-linux_amd64.tar.gz") &&
@@ -619,6 +639,10 @@ try {
       "LOW_MEMORY=0",
       "BUILD_HEAP_MB=768",
       'free_build_memory() { [ -n "${FORCE_LOW:-}" ] && LOW_MEMORY=1; return 0; }',
+      // Swap decides the first heap cap: 4 GB of swap allows a bigger heap.
+      'host_swap_mb() { printf "%s" "${FORCE_SWAP_MB:-0}"; }',
+      'build_failure_kind() { printf "%s" "${FAIL_KIND:-unknown}"; }',
+      'print_build_failure() { :; }',
       'pause_panel_for_build() { printf \'pause-panel\\n\' >> "$NPM_LOG"; }',
       'resume_panel_after_build() { printf \'resume-panel\\n\' >> "$NPM_LOG"; }',
       "run_build() { if [ -n \"${1:-}\" ]; then printf 'run-build-heap %s\\n' \"$1\" >> \"$NPM_LOG\"; else printf 'run-build\\n' >> \"$NPM_LOG\"; fi; if [ -n \"${FAIL_HEAP:-}\" ] && [ \"${1:-}\" = \"$FAIL_HEAP\" ]; then FAIL_HEAP=\"\"; return 1; fi; }",
@@ -629,7 +653,15 @@ try {
     ].join("\n")
   );
 
-  function runCase(opts: { tsx: boolean; postcss: boolean; failInstall?: boolean; low?: boolean; failHeap?: string }): {
+  function runCase(opts: {
+    tsx: boolean;
+    postcss: boolean;
+    failInstall?: boolean;
+    low?: boolean;
+    failHeap?: string;
+    swapMb?: number;
+    failKind?: string;
+  }): {
     calls: string[];
     status: number;
   } {
@@ -651,6 +683,8 @@ try {
         NPM_FAIL_INSTALL: opts.failInstall ? "1" : "0",
         FORCE_LOW: opts.low ? "1" : "",
         FAIL_HEAP: opts.failHeap ?? "",
+        FORCE_SWAP_MB: String(opts.swapMb ?? 0),
+        FAIL_KIND: opts.failKind ?? "unknown",
       },
     });
     const calls = fs.existsSync(log)
@@ -706,6 +740,46 @@ try {
       retried.calls.indexOf("run-build-heap 640") > retried.calls.indexOf("run-build-heap 768") &&
       retried.calls[retried.calls.length - 1] === "resume-panel",
     retried
+  );
+
+  // With 4 GB of swap the first heap cap is larger: capping a build that has
+  // swap at 768 MB can make V8 stop while the machine still has room.
+  const swapHost = runCase({ tsx: true, postcss: true, low: true, swapMb: 4096 });
+  check(
+    "a small host with 4 GB of swap gets a 1024 MB heap cap",
+    swapHost.status === 0 && swapHost.calls.includes("run-build-heap 1024"),
+    swapHost
+  );
+
+  // A V8 heap-limit failure (not a kernel kill) gets a bigger retry when swap
+  // can back it, instead of the smaller 640 MB cap.
+  const heapRetry = runCase({
+    tsx: true,
+    postcss: true,
+    low: true,
+    swapMb: 4096,
+    failHeap: "1024",
+    failKind: "heap",
+  });
+  check(
+    "a heap-limit failure retries larger when swap allows it",
+    heapRetry.status === 0 &&
+      heapRetry.calls.includes("run-build-heap 1280") &&
+      heapRetry.calls.indexOf("run-build-heap 1280") > heapRetry.calls.indexOf("run-build-heap 1024"),
+    heapRetry
+  );
+
+  const heapNoSwap = runCase({
+    tsx: true,
+    postcss: true,
+    low: true,
+    failHeap: "768",
+    failKind: "heap",
+  });
+  check(
+    "a heap-limit failure without swap still retries at 640 MB",
+    heapNoSwap.status === 0 && heapNoSwap.calls.includes("run-build-heap 640"),
+    heapNoSwap
   );
 
   // The older guard: only the Tailwind plugin was checked before 1.1.2.
