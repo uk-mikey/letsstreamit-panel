@@ -442,7 +442,12 @@ curl -fsSL https://onair.letsstreamit.com/install.sh | sudo APP_DIR=/root/letsst
 
 Use the app directory the failed update printed. `SKIP_BUILD=1` stops after part 1 on
 purpose, and the same `build` command finishes it later. The build writes `build.log` in
-the app directory and prints its last lines when it fails.
+the app directory and prints its last lines when it fails. To read that file without
+guessing the folder, run the `logs` mode — it prints the path and the last 30 lines:
+
+```bash
+curl -fsSL https://onair.letsstreamit.com/install.sh | sudo sh -s -- logs
+```
 
 **Update with one click:** **Admin → Server settings → Panel update** runs that same
 installer for you. The card shows the release this server is on, the one the release feed

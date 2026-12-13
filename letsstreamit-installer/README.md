@@ -5,7 +5,7 @@ host in case the LetsStreamIt domains are unavailable. `install.sh` here is a
 byte-identical copy of `public/install.sh` in the panel source; keep the two in sync.
 
 - **Repository:** `uk-mikey/letsstreamit-installer` (default branch `main`)
-- **File:** `install.sh` — 3,531 lines
+- **File:** `install.sh` — 3,600 lines
 - **Release:** 1.1.12
 - **Size and SHA-256:** listed in the release's `SHA256SUMS.txt`
 
@@ -21,6 +21,9 @@ curl -fsSL https://raw.githubusercontent.com/uk-mikey/letsstreamit-installer/mai
 
 # run part 2 alone after a failed build (use the APP_DIR the update printed)
 curl -fsSL https://raw.githubusercontent.com/uk-mikey/letsstreamit-installer/main/install.sh | sudo APP_DIR=/root/letsstreamit sh -s -- build
+
+# print the build log's path and its last 30 lines, without guessing the folder
+curl -fsSL https://raw.githubusercontent.com/uk-mikey/letsstreamit-installer/main/install.sh | sudo sh -s -- logs
 
 # uninstall (prints the plan unless UNINSTALL=yes)
 curl -fsSL https://raw.githubusercontent.com/uk-mikey/letsstreamit-installer/main/install.sh | sudo sh -s -- uninstall

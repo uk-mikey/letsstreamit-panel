@@ -75,7 +75,7 @@ check(
   "public/install.sh has a part-2-only build mode",
   /^if \[ "\$MODE" = "build" \]; then/m.test(installer) &&
     /^  build\) MODE="build" ;;$/m.test(installer) &&
-    /usage: install\.sh \[install\|update\|build\|uninstall\]/.test(installer)
+    /usage: install\.sh \[install\|update\|build\|logs\|uninstall\]/.test(installer)
 );
 check(
   "an update names its two parts and can resume part 2 alone",
@@ -84,6 +84,88 @@ check(
     /part_two_command\(\)/.test(installer) &&
     /sh -s -- build/.test(installer)
 );
+section("Installer · `logs` prints the build log on the server");
+
+// The point of the mode is that an operator does not have to know the folder
+// the failed build used. The dispatch is lifted out of install.sh and run
+// against a real log, so the path it prints and the lines it shows are executed
+// rather than grepped for.
+const findLog = /^find_build_log\(\) \{[\s\S]*?^\}/m.exec(installer)?.[0] ?? "";
+const logsBlock =
+  /^if \[ "\$MODE" = "logs" \]; then\n[\s\S]*?\n  exit 0\nfi\n/m.exec(installer)?.[0] ?? "";
+check(
+  "`logs` is a mode and the usage line lists it",
+  /^  logs\) MODE="logs" ;;$/m.test(installer) &&
+    /usage: install\.sh \[install\|update\|build\|logs\|uninstall\]/.test(installer),
+  installer.split("\n").find((line) => line.includes("usage: install.sh"))
+);
+check(
+  "the search covers APP_DIR, /root/letsstreamit and the unwritable-APP_DIR fallback",
+  findLog.includes("$APP_DIR/build.log") &&
+    findLog.includes("/root/letsstreamit/build.log") &&
+    findLog.includes("/tmp/letsstreamit-build.log") &&
+    logsBlock.includes('tail -n 30 "$BUILD_LOG_PATH"')
+);
+
+function runLogs(appDir: string): { status: number; out: string } {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "lss-logs-"));
+  const script = path.join(dir, "logs.sh");
+  fs.writeFileSync(
+    script,
+    [
+      "set -eu",
+      'say()  { printf "==> %s\\n" "$*"; }',
+      'info() { printf "    %s\\n" "$*"; }',
+      'INSTALL_URL="https://onair.letsstreamit.com/install.sh"',
+      'BUILD_LOG="${BUILD_LOG:-$APP_DIR/build.log}"',
+      'part_two_command() { printf \'curl -fsSL %s | sudo APP_DIR="%s" sh -s -- build\' "$INSTALL_URL" "$APP_DIR"; }',
+      findLog,
+      "MODE=logs",
+      logsBlock,
+      "",
+    ].join("\n")
+  );
+  try {
+    const out = execFileSync("sh", [script], {
+      encoding: "utf8",
+      stdio: "pipe",
+      env: { ...process.env, APP_DIR: appDir, BUILD_LOG: "" },
+    });
+    return { status: 0, out };
+  } catch (error) {
+    const failure = error as { status?: number; stdout?: string; stderr?: string };
+    return { status: failure.status ?? 1, out: `${failure.stdout ?? ""}${failure.stderr ?? ""}` };
+  }
+}
+
+const loggedApp = fs.mkdtempSync(path.join(os.tmpdir(), "lss-app-"));
+fs.writeFileSync(
+  path.join(loggedApp, "build.log"),
+  Array.from({ length: 40 }, (_, i) => `line-${i + 1}`).join("\n") + "\n"
+);
+const logged = runLogs(loggedApp);
+const shown = logged.out.split("\n").filter((line) => /^    line-/.test(line));
+check(
+  "run for real, it prints the log path, so no folder has to be guessed",
+  logged.status === 0 && logged.out.includes(path.join(loggedApp, "build.log")),
+  logged.out.slice(0, 300)
+);
+check(
+  "and the last 30 lines, not the whole log",
+  shown.length === 30 && shown[0] === "    line-11" && shown[29] === "    line-40",
+  { count: shown.length, first: shown[0], last: shown[29] }
+);
+const noLogApp = fs.mkdtempSync(path.join(os.tmpdir(), "lss-app-"));
+const missing = runLogs(noLogApp);
+check(
+  "with no log it names the places it looked and the part-2 command, and exits 1",
+  missing.status === 1 &&
+    missing.out.includes("no build log found") &&
+    missing.out.includes(path.join(noLogApp, "build.log")) &&
+    missing.out.includes("sh -s -- build"),
+  { status: missing.status, out: missing.out.slice(0, 300) }
+);
+
 check(
   "the memory helpers use a cgroup limit, not only /proc/meminfo",
   /host_mem_mb\(\)/.test(installer) &&

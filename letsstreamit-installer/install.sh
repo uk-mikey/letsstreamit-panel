@@ -6,6 +6,8 @@
 #   curl -fsSL https://onair.letsstreamit.com/install.sh | UNINSTALL=yes sh -s -- uninstall
 #   curl -fsSL https://onair.letsstreamit.com/install.sh | sudo sh -s -- build
 #                               part 2 only: build the app already at APP_DIR
+#   curl -fsSL https://onair.letsstreamit.com/install.sh | sudo sh -s -- logs
+#                               print the path of build.log and its last 30 lines
 #
 # The same script is also published on GitHub, and in a Google Drive folder for a
 # manual download, when the primary domain does not answer:
@@ -29,6 +31,9 @@
 #   update              refresh source, reinstall deps, rebuild, restart panel,
 #                       and re-check the downloaded engines (both Shoutcast
 #                       binaries, Icecast KH, RSAS and SRS)
+#   logs                print the path of the last build's log and its last 30
+#                       lines, then exit — the first thing to run when a build
+#                       fails and the app folder is not known
 #   uninstall           stop the panel + engines, drop the database and delete the
 #                       data/app directories. Without UNINSTALL=yes it only prints
 #                       the plan; combine with DRY_RUN=1 to preview every action.
@@ -241,7 +246,7 @@ SCRIPT_RELEASE="1.1.12"
 # version string is never unpacked over a panel — the version guard cannot see
 # any of those. Bump with each release, next to the archive's filename.
 if [ -n "${SOURCE_SHA256:-}" ]; then SOURCE_SHA256_GIVEN=1; else SOURCE_SHA256_GIVEN=0; fi
-SOURCE_SHA256="${SOURCE_SHA256:-97c333ff361029703466c6c6b544985431f0db1e5228243fc265c26b32026cde}"
+SOURCE_SHA256="${SOURCE_SHA256:-dfa1800e92d8bd63127a1429a2f96cccd2e1ce2252f10476c6f0d6a4208fb222}"
 # A hosted manifest (src/lib/hosted-manifest.ts) can supply the source URL and the
 # version being installed; an explicit SOURCE_URL always wins over it.
 MANIFEST_URL="${MANIFEST_URL:-}"
@@ -1259,8 +1264,9 @@ case "$MODE_ARG" in
   ""|install) MODE="install" ;;
   update) MODE="update" ;;
   build) MODE="build" ;;
+  logs) MODE="logs" ;;
   uninstall) MODE="uninstall" ;;
-  *) die "usage: install.sh [install|update|build|uninstall]" ;;
+  *) die "usage: install.sh [install|update|build|logs|uninstall]" ;;
 esac
 
 # ---------------------------------------------------------------------------
@@ -1918,6 +1924,7 @@ print_build_failure() {
     info "last lines of $BUILD_LOG:"
     tail -n 15 "$BUILD_LOG" 2>/dev/null | sed 's/^/      /' || true
   fi
+  info "print this log later: $(logs_command)"
   return 0
 }
 
@@ -1975,6 +1982,34 @@ build_app() {
 # explicitly: `curl | sh` often starts in /root, where the app is not.
 part_two_command() {
   printf 'curl -fsSL %s | sudo APP_DIR="%s" sh -s -- build' "$INSTALL_URL" "$APP_DIR"
+}
+
+# The command that prints the last build's log, passed the same way.
+logs_command() {
+  printf 'curl -fsSL %s | sudo APP_DIR="%s" sh -s -- logs' "$INSTALL_URL" "$APP_DIR"
+}
+
+# Where the last build wrote its log: BUILD_LOG (APP_DIR/build.log unless the
+# operator set it), then the places a build from another working directory, or
+# an APP_DIR that was not writable, leaves the file. Sets BUILD_LOG_PATH.
+find_build_log() {
+  BUILD_LOG_PATH=""
+  BUILD_LOG_UNREADABLE=""
+  while IFS= read -r _cand; do
+    [ -n "$_cand" ] || continue
+    [ -f "$_cand" ] || continue
+    if [ -r "$_cand" ]; then
+      BUILD_LOG_PATH="$_cand"
+      return 0
+    fi
+    [ -n "$BUILD_LOG_UNREADABLE" ] || BUILD_LOG_UNREADABLE="$_cand"
+  done <<EOF
+$BUILD_LOG
+$APP_DIR/build.log
+/root/letsstreamit/build.log
+/tmp/letsstreamit-build.log
+EOF
+  return 1
 }
 
 panel_up() {
@@ -2665,6 +2700,40 @@ start_panel() {
 
   bg_start
 }
+
+# ---------------------------------------------------------------------------
+# Mode dispatch: `logs` prints the last build's log and exits. It needs no
+# Node and no network: the answer to "why did the build stop" is a file on
+# this host, and the operator should not have to find it by hand.
+# ---------------------------------------------------------------------------
+if [ "$MODE" = "logs" ]; then
+  say "LetsStreamIt build log"
+  if ! find_build_log; then
+    info "no build log found. Looked in:"
+    info "  $BUILD_LOG"
+    info "  $APP_DIR/build.log"
+    info "  /root/letsstreamit/build.log"
+    info "  /tmp/letsstreamit-build.log"
+    if [ -n "$BUILD_LOG_UNREADABLE" ]; then
+      info ""
+      info "found $BUILD_LOG_UNREADABLE, but this user cannot read it — run the command with sudo."
+    fi
+    info ""
+    info "A build writes this file when it starts. If part 2 never ran, start it with:"
+    info "  $(part_two_command)"
+    exit 1
+  fi
+  info "path: $BUILD_LOG_PATH"
+  info "size: $(wc -c < "$BUILD_LOG_PATH" | tr -d ' ') bytes"
+  info "changed: $(date -r "$BUILD_LOG_PATH" '+%Y-%m-%d %H:%M:%S' 2>/dev/null || echo 'unknown')"
+  say "Last 30 lines"
+  if [ -s "$BUILD_LOG_PATH" ]; then
+    tail -n 30 "$BUILD_LOG_PATH" | sed 's/^/    /'
+  else
+    info "the log is empty — the build started but printed nothing, or a new build cleared it"
+  fi
+  exit 0
+fi
 
 # ---------------------------------------------------------------------------
 # Mode dispatch: `uninstall` removes what the installer created and exits.
