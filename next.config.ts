@@ -118,6 +118,11 @@ const nextConfig: NextConfig = {
   // adds well under a second here and keeps the same output.
   experimental: {
     cpus: 1,
+    // Do not write Turbopack's build cache either. A cold build on a 2 GB
+    // server peaked at 1978 MB with the cache on — the snapshot that is
+    // written to .next/cache at the end is what pushed it over the box's RAM
+    // and got the process killed. Measured without it: see the release note.
+    turbopackFileSystemCacheForBuild: false,
   },
 
   // OpenNext only copies a package in full when it both appears here and

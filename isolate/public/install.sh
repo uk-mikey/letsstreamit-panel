@@ -246,7 +246,7 @@ SCRIPT_RELEASE="1.1.12"
 # version string is never unpacked over a panel — the version guard cannot see
 # any of those. Bump with each release, next to the archive's filename.
 if [ -n "${SOURCE_SHA256:-}" ]; then SOURCE_SHA256_GIVEN=1; else SOURCE_SHA256_GIVEN=0; fi
-SOURCE_SHA256="${SOURCE_SHA256:-45689a8cf506092a11edea8384fd99d4cdd1d2beb6e7e32b9a85ecb9ee69196f}"
+SOURCE_SHA256="${SOURCE_SHA256:-4aca9fd3b3e57fcd07d1b1bc90e47d1e1fcf812ece924a60320f617a09bab586}"
 # A hosted manifest (src/lib/hosted-manifest.ts) can supply the source URL and the
 # version being installed; an explicit SOURCE_URL always wins over it.
 MANIFEST_URL="${MANIFEST_URL:-}"
@@ -1741,9 +1741,27 @@ host_mem_mb() {
   printf '%s' "$mem_mb"
 }
 
+# Swap the build can page to disk. zram swap is compressed RAM, not headroom:
+# a 2 GB host that showed 4095 MB of zram skipped the swap file, and the build
+# was killed at the end of compilation. PROC_SWAPS is a test hook.
 host_swap_mb() {
-  swap_kb="$(awk '/^SwapTotal:/ {print $2}' /proc/meminfo 2>/dev/null || true)"
-  printf '%s' "$(( ${swap_kb:-0} / 1024 ))"
+  total_kb=0
+  zram_kb=0
+  if [ -r "${PROC_SWAPS:-/proc/swaps}" ]; then
+    while read -r _dev _type _size _rest; do
+      case "${_dev:-}" in
+        ""|Filename|File) continue ;;
+        /dev/zram*) zram_kb=$(( zram_kb + ${_size:-0} )) ;;
+      esac
+      total_kb=$(( total_kb + ${_size:-0} ))
+    done < "${PROC_SWAPS:-/proc/swaps}"
+  else
+    total_kb="$(awk '/^SwapTotal:/ {print $2}' /proc/meminfo 2>/dev/null || true)"
+    total_kb="${total_kb:-0}"
+  fi
+  usable_kb=$(( total_kb - zram_kb ))
+  [ "$usable_kb" -lt 0 ] 2>/dev/null && usable_kb=0
+  printf '%s' "$(( usable_kb / 1024 ))"
 }
 
 # Free memory now, or the cgroup's headroom when one is set.

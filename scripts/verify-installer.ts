@@ -166,6 +166,33 @@ check(
   { status: missing.status, out: missing.out.slice(0, 300) }
 );
 
+// zram swap is compressed RAM; the whole point of counting swap is to know
+// whether the kernel can put pages somewhere else. Reading it as 4 GB of
+// headroom is how a 2 GB host skipped its swap file and lost the build.
+const hostSwap = /^host_swap_mb\(\) \{[\s\S]*?^\}/m.exec(installer)?.[0] ?? "";
+check("public/install.sh has a host_swap_mb() that names zram", Boolean(hostSwap) && hostSwap.includes("/dev/zram"));
+function swapCase(swaps: string): string {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "lss-swap-"));
+  const file = path.join(dir, "swaps");
+  const script = path.join(dir, "swap.sh");
+  fs.writeFileSync(file, swaps);
+  fs.writeFileSync(script, `set -eu\n${hostSwap}\nhost_swap_mb\n`);
+  return execFileSync("sh", [script], {
+    encoding: "utf8",
+    env: { ...process.env, PROC_SWAPS: file },
+  }).trim();
+}
+check(
+  "zram alone is reported as no usable swap",
+  swapCase("Filename\tType\tSize\tUsed\tPriority\n/dev/zram0\tpartition\t4194300\t0\t100\n") === "0"
+);
+check(
+  "a swap file beside zram still counts, minus the zram part",
+  swapCase(
+    "Filename\tType\tSize\tUsed\tPriority\n/swapfile-letsstreamit\tfile\t2097148\t0\t-2\n/dev/zram0\tpartition\t4194300\t0\t100\n"
+  ) === "2047"
+);
+
 check(
   "the memory helpers use a cgroup limit, not only /proc/meminfo",
   /host_mem_mb\(\)/.test(installer) &&
