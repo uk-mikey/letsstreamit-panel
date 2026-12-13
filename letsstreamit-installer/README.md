@@ -44,7 +44,7 @@ sha256sum install.sh
 | Primary | `https://onair.letsstreamit.com/install.sh` |
 | GitHub | `https://raw.githubusercontent.com/uk-mikey/letsstreamit-installer/main/install.sh` |
 | Google Drive (folder) | `https://drive.google.com/drive/folders/1UsP1SUdmcH2Sv1mPWFtWKhyvCKuQ9xWr` |
-| Google Drive (file) | `https://drive.usercontent.google.com/download?id=1vQl5dXnC5WCgFRRCxTBz0MzCiutaC2By&export=download&confirm=t` |
+| Google Drive (file) | `https://drive.usercontent.google.com/download?id=18j8bgDzj4dCC4-NyyUBrOApK-GCH12yk&export=download&confirm=t` |
 
 All the copies serve the same bytes; the release's `SHA256SUMS.txt` lists their size and sha256. The script names the folder
 rather than the file, because a Drive file id changes on every upload. If the primary domain does not
