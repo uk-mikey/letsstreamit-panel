@@ -295,7 +295,7 @@ export function renderNginxSite(host: NginxSiteHost & { tls: boolean }): string 
 export function nginxSiteDir(): string | null {
   for (const dir of SITE_DIRS) {
     try {
-      if (fs.statSync(dir).isDirectory()) return dir;
+      if (fs.statSync(/* turbopackIgnore: true */ dir).isDirectory()) return dir;
     } catch {
       /* not this layout */
     }

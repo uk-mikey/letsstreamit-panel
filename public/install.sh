@@ -246,7 +246,7 @@ SCRIPT_RELEASE="1.1.12"
 # version string is never unpacked over a panel — the version guard cannot see
 # any of those. Bump with each release, next to the archive's filename.
 if [ -n "${SOURCE_SHA256:-}" ]; then SOURCE_SHA256_GIVEN=1; else SOURCE_SHA256_GIVEN=0; fi
-SOURCE_SHA256="${SOURCE_SHA256:-398128142cdf9a45cf3b2bc276cb79144cb6cd9a8e342bbf2a292d842b05098c}"
+SOURCE_SHA256="${SOURCE_SHA256:-703ec6621452c3f23a5ecca3855087c1e8ec2b9bdb5fe2809e6641c4035c4901}"
 # A hosted manifest (src/lib/hosted-manifest.ts) can supply the source URL and the
 # version being installed; an explicit SOURCE_URL always wins over it.
 MANIFEST_URL="${MANIFEST_URL:-}"
@@ -1891,9 +1891,9 @@ run_build() {
   heap="${1:-}"
   if [ "$DRY_RUN" = "1" ]; then
     if [ -n "$heap" ]; then
-      x "cd \"$APP_DIR\" && NODE_OPTIONS=\"${NODE_OPTIONS:-} --max-old-space-size=$heap\" \"$NPM_BIN\" run build"
+      x "cd \"$APP_DIR\" && NODE_OPTIONS=\"${NODE_OPTIONS:-} --max-old-space-size=$heap\" \"$NPM_BIN\" run typecheck && LST_SKIP_BUILD_TYPECHECK=1 NODE_OPTIONS=\"${NODE_OPTIONS:-} --max-old-space-size=$heap\" \"$NPM_BIN\" run build"
     else
-      x "cd \"$APP_DIR\" && \"$NPM_BIN\" run build"
+      x "cd \"$APP_DIR\" && \"$NPM_BIN\" run typecheck && LST_SKIP_BUILD_TYPECHECK=1 \"$NPM_BIN\" run build"
     fi
     return 0
   fi
@@ -1902,10 +1902,15 @@ run_build() {
   # A fresh marker: only a finished `next build` writes it back.
   rm -f "$APP_DIR/.next/BUILD_ID" 2>/dev/null || true
   info "build log: $BUILD_LOG"
+  # Type-check first, as its own process, then build with the in-build check
+  # off (next.config.ts reads LST_SKIP_BUILD_TYPECHECK). The two together peak
+  # above a 2 GB server's RAM: the checker shares the compiler's heap when it
+  # runs inside `next build`. Separately, each phase fits. A type error still
+  # stops the build here; its message is in the same log.
   if [ -n "$heap" ]; then
-    ( cd "$APP_DIR" && NODE_OPTIONS="${NODE_OPTIONS:-} --max-old-space-size=$heap" "$NPM_BIN" run build ) >"$BUILD_LOG" 2>&1 &
+    ( cd "$APP_DIR" && NODE_OPTIONS="${NODE_OPTIONS:-} --max-old-space-size=$heap" "$NPM_BIN" run typecheck && LST_SKIP_BUILD_TYPECHECK=1 NODE_OPTIONS="${NODE_OPTIONS:-} --max-old-space-size=$heap" "$NPM_BIN" run build ) >"$BUILD_LOG" 2>&1 &
   else
-    ( cd "$APP_DIR" && "$NPM_BIN" run build ) >"$BUILD_LOG" 2>&1 &
+    ( cd "$APP_DIR" && "$NPM_BIN" run typecheck && LST_SKIP_BUILD_TYPECHECK=1 "$NPM_BIN" run build ) >"$BUILD_LOG" 2>&1 &
   fi
   build_pid=$!
   tail_pid=""
@@ -1968,7 +1973,7 @@ build_app() {
   # "sh: 1: tsx: not found". `@tailwindcss/postcss` is checked too because
   # releases before 1.1.1 kept it in devDependencies. Put the whole build
   # toolchain back rather than failing an otherwise healthy install.
-  if [ ! -d "$APP_DIR/node_modules/tsx" ] || [ ! -d "$APP_DIR/node_modules/@tailwindcss/postcss" ]; then
+  if [ ! -d "$APP_DIR/node_modules/tsx" ] || [ ! -d "$APP_DIR/node_modules/@tailwindcss/postcss" ] || [ ! -d "$APP_DIR/node_modules/typescript" ]; then
     info "the build toolchain is missing — installing build dependencies"
     x "cd \"$APP_DIR\" && \"$NPM_BIN\" install --include=dev </dev/null" || return 1
   fi

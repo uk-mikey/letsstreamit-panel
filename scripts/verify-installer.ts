@@ -72,6 +72,14 @@ check(
   buildApp.includes("install --include=dev") && buildApp.includes("run build")
 );
 check(
+  "the type check runs as its own step, and the build skips its own copy",
+  buildApp.includes("run_build") &&
+    /"\$NPM_BIN" run typecheck/.test(installer) &&
+    /LST_SKIP_BUILD_TYPECHECK=1/.test(installer) &&
+    installer.indexOf("run typecheck") < installer.indexOf("LST_SKIP_BUILD_TYPECHECK=1") &&
+    /LST_SKIP_BUILD_TYPECHECK/.test(fs.readFileSync(path.join(root, "next.config.ts"), "utf8"))
+);
+check(
   "public/install.sh has a part-2-only build mode",
   /^if \[ "\$MODE" = "build" \]; then/m.test(installer) &&
     /^  build\) MODE="build" ;;$/m.test(installer) &&
@@ -199,15 +207,23 @@ section("Installer · a build that stops without writing BUILD_ID is a failure")
 // 0 with no build written. That was the whole 1.1.12 failure on a 2 GB host,
 // so run_build itself has to prove that a build finished.
 const runBuildFn = /^run_build\(\) \{[\s\S]*?^\}/m.exec(installer)?.[0] ?? "";
-function buildCase(writeBuildId: boolean, status: number): { status: number; log: string } {
+function buildCase(opts: { writeBuildId: boolean; status: number; failTypecheck?: boolean }): {
+  status: number;
+  log: string;
+  calls: string[];
+} {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "lss-runbuild-"));
   const npm = path.join(dir, "npm");
+  const callLog = path.join(dir, "npm.log");
   fs.writeFileSync(
     npm,
     [
       "#!/bin/sh",
-      writeBuildId ? "mkdir -p .next && : > .next/BUILD_ID" : ":",
-      `exit ${status}`,
+      `printf '%s\\n' "$*" >> "$CALL_LOG"`,
+      'case "$*" in *"run typecheck"*) [ -n "${FAIL_TYPECHECK:-}" ] && exit 2 ;; esac',
+      // Only the build writes BUILD_ID, never the type check before it.
+      opts.writeBuildId ? 'case "$*" in *"run build"*) mkdir -p .next && : > .next/BUILD_ID ;; esac' : ":",
+      `exit ${opts.status}`,
       "",
     ].join("\n")
   );
@@ -232,29 +248,54 @@ function buildCase(writeBuildId: boolean, status: number): { status: number; log
     const out = execFileSync("sh", [script], {
       encoding: "utf8",
       stdio: "pipe",
-      env: { ...process.env, TEST_APP: dir, TEST_NPM: npm },
+      env: {
+        ...process.env,
+        TEST_APP: dir,
+        TEST_NPM: npm,
+        CALL_LOG: callLog,
+        FAIL_TYPECHECK: opts.failTypecheck ? "1" : "",
+      },
       cwd: dir,
     });
     const logFile = path.join(dir, "build.log");
     return {
       status: Number(/STATUS (\d+)/.exec(out)?.[1] ?? 1),
       log: fs.existsSync(logFile) ? fs.readFileSync(logFile, "utf8") : "",
+      calls: fs.existsSync(callLog)
+        ? fs.readFileSync(callLog, "utf8").trim().split("\n").filter(Boolean)
+        : [],
     };
   } catch (error) {
     const failure = error as { status?: number; stdout?: string; stderr?: string };
-    return { status: failure.status ?? 1, log: `${failure.stdout ?? ""}${failure.stderr ?? ""}` };
+    return {
+      status: failure.status ?? 1,
+      log: `${failure.stdout ?? ""}${failure.stderr ?? ""}`,
+      calls: [],
+    };
   }
 }
 check(
   "a build that exits 0 without a BUILD_ID is reported as failed",
-  buildCase(false, 0).status === 1
+  buildCase({ writeBuildId: false, status: 0 }).status === 1
 );
 check(
   "and the log says why, so the next reader is not left with the compile warnings",
-  buildCase(false, 0).log.includes("BUILD_ID was not written")
+  buildCase({ writeBuildId: false, status: 0 }).log.includes("BUILD_ID was not written")
 );
-check("a build that writes BUILD_ID still succeeds", buildCase(true, 0).status === 0);
-check("and a real failure keeps its own status", buildCase(true, 3).status === 3);
+check("a build that writes BUILD_ID still succeeds", buildCase({ writeBuildId: true, status: 0 }).status === 0);
+check("and a real failure keeps its own status", buildCase({ writeBuildId: true, status: 3 }).status === 3);
+const ranBoth = buildCase({ writeBuildId: true, status: 0 });
+check(
+  "the type check runs first, then the build",
+  ranBoth.calls[0] === "run typecheck" && ranBoth.calls.includes("run build"),
+  ranBoth.calls
+);
+const badTypes = buildCase({ writeBuildId: true, status: 0, failTypecheck: true });
+check(
+  "a failed type check stops before the build",
+  badTypes.status === 2 && !badTypes.calls.includes("run build"),
+  { status: badTypes.status, calls: badTypes.calls }
+);
 
 check(
   "the memory helpers use a cgroup limit, not only /proc/meminfo",
@@ -828,6 +869,7 @@ try {
   function runCase(opts: {
     tsx: boolean;
     postcss: boolean;
+    typeScript?: boolean;
     failInstall?: boolean;
     low?: boolean;
     failHeap?: string;
@@ -842,6 +884,9 @@ try {
     if (opts.tsx) fs.mkdirSync(path.join(app, "node_modules", "tsx"));
     if (opts.postcss) {
       fs.mkdirSync(path.join(app, "node_modules", "@tailwindcss", "postcss"), { recursive: true });
+    }
+    if (opts.typeScript !== false) {
+      fs.mkdirSync(path.join(app, "node_modules", "typescript"));
     }
     const log = path.join(app, "npm.log");
     const out = execFileSync("sh", [harness], {
@@ -952,6 +997,17 @@ try {
     "a heap-limit failure without swap still retries at 640 MB",
     heapNoSwap.status === 0 && heapNoSwap.calls.includes("run-build-heap 640"),
     heapNoSwap
+  );
+
+  // The type check needs its own compiler package, not only tsx and the
+  // Tailwind plugin.
+  const noTypeScript = runCase({ tsx: true, postcss: true, typeScript: false });
+  check(
+    "a host missing only TypeScript still installs devDependencies",
+    noTypeScript.status === 0 &&
+      noTypeScript.calls[0] === "install --include=dev" &&
+      noTypeScript.calls.includes("run build"),
+    noTypeScript
   );
 
   // The older guard: only the Tailwind plugin was checked before 1.1.2.

@@ -103,10 +103,10 @@ export function icecastWebRoot(baseDir: string): string {
   const source = firstExisting(WEB_CANDIDATES);
   if (source) {
     for (const name of TEMPLATE_ASSETS) {
-      const from = path.join(source, name);
+      const from = path.join(/* turbopackIgnore: true */ source, name);
       const to = path.join(dir, name);
       try {
-        if (fs.existsSync(to) || !fs.existsSync(from)) continue;
+        if (fs.existsSync(/* turbopackIgnore: true */ to) || !fs.existsSync(/* turbopackIgnore: true */ from)) continue;
         fs.copyFileSync(from, to);
       } catch {
         /* one missing asset must not break the rest */

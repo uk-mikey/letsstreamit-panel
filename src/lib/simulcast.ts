@@ -41,7 +41,7 @@ const relays = new Map<string, Relay>();
 
 export function simulcastAvailable(): boolean {
   try {
-    return fs.existsSync(FFMPEG);
+    return fs.existsSync(/* turbopackIgnore: true */ FFMPEG);
   } catch {
     return false;
   }

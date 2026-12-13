@@ -49,7 +49,7 @@ const sessions = new Map<string, Session>();
 
 export function browserSourceAvailable(): boolean {
   try {
-    return fs.existsSync(FFMPEG);
+    return fs.existsSync(/* turbopackIgnore: true */ FFMPEG);
   } catch {
     return false;
   }

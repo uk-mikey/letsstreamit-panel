@@ -26,7 +26,7 @@ const TIMEOUT_MS = 5 * 60_000;
 
 export function levellingAvailable(): boolean {
   try {
-    return fs.existsSync(FFMPEG);
+    return fs.existsSync(/* turbopackIgnore: true */ FFMPEG);
   } catch {
     return false;
   }
@@ -59,7 +59,7 @@ export function levelTrack(file: string, bitrate: number): Promise<LevelResult> 
       `${Math.max(32, Math.min(320, Math.round(bitrate)))}k`,
       target,
     ];
-    const child = spawn(FFMPEG, args, { stdio: ["ignore", "ignore", "pipe"] });
+    const child = spawn(/* turbopackIgnore: true */ FFMPEG, args, { stdio: ["ignore", "ignore", "pipe"] });
     let stderr = "";
     child.stderr.on("data", (chunk: Buffer) => {
       if (stderr.length < 2000) stderr += chunk.toString();

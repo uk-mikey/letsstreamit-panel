@@ -230,7 +230,7 @@ function nginxHasRtmp(): boolean {
   try {
     // `nginx -V` writes its configure arguments to stderr. This runs once per
     // process; a distro module is found above without starting nginx at all.
-    const probe = spawnSync(BIN.nginx, ["-V"], {
+    const probe = spawnSync(/* turbopackIgnore: true */ BIN.nginx, ["-V"], {
       encoding: "utf8",
       timeout: 2500,
       stdio: ["ignore", "pipe", "pipe"],
@@ -248,7 +248,7 @@ function nginxUsable(): boolean {
 }
 
 function nginxConfigIssue(): string | null {
-  if (!fs.existsSync(BIN.nginx)) {
+  if (!fs.existsSync(/* turbopackIgnore: true */ BIN.nginx)) {
     return `nginx is not installed at ${BIN.nginx}. Install nginx and its RTMP module (NGINX_BIN picks another binary).`;
   }
   try {
@@ -274,7 +274,7 @@ export function videoAvailable(engine: VideoEngine): boolean {
   if (engine === "red5") return red5Usable();
   if (engine === "red5free") return red5FreeUsable();
   if (engine === "nginx") return nginxUsable();
-  return fs.existsSync(engine === "srs" ? BIN.srs : BIN.mediamtx);
+  return fs.existsSync(/* turbopackIgnore: true */ engine === "srs" ? BIN.srs : BIN.mediamtx);
 }
 
 export function videoAvailabilities(): {
@@ -291,7 +291,7 @@ export function videoAvailabilities(): {
     red5: videoAvailable("red5"),
     red5free: videoAvailable("red5free"),
     nginx: videoAvailable("nginx"),
-    ffmpeg: fs.existsSync(BIN.ffmpeg),
+    ffmpeg: fs.existsSync(/* turbopackIgnore: true */ BIN.ffmpeg),
   };
 }
 
@@ -416,7 +416,7 @@ function secretFile(file: string, env?: string): string {
   if (env && process.env[env]) return process.env[env] as string;
   fs.mkdirSync(INGRESS_DIR, { recursive: true });
   try {
-    const existing = fs.readFileSync(file, "utf8").trim();
+    const existing = fs.readFileSync(/* turbopackIgnore: true */ file, "utf8").trim();
     if (existing) return existing;
   } catch {
     /* first use */
@@ -568,7 +568,7 @@ function writeIfChanged(file: string, text: string): boolean {
 }
 
 function red5ConfigIssue(): string | null {
-  if (!fs.existsSync(BIN.red5)) {
+  if (!fs.existsSync(/* turbopackIgnore: true */ BIN.red5)) {
     return `Red5 Pro is not installed at ${BIN.red5}. Install the licensed Red5 Pro distribution at ${RED5_HOME} (or set RED5_HOME / RED5_BIN).`;
   }
   try {
@@ -584,7 +584,7 @@ function red5ConfigIssue(): string | null {
     [RED5_WEB_XML, "webapps/live/WEB-INF/red5-web.xml"],
     [RED5_WEB_PROPERTIES, "webapps/live/WEB-INF/red5-web.properties"],
   ] as const) {
-    if (!fs.existsSync(file)) {
+    if (!fs.existsSync(/* turbopackIgnore: true */ file)) {
       return `Red5 Pro is missing ${what} under ${RED5_HOME}. This panel needs the licensed Red5 Pro distribution with its live and HLS applications included.`;
     }
   }
@@ -707,7 +707,7 @@ function configureRed5(): boolean {
  * ffmpeg.
  */
 function red5FreeConfigIssue(): string | null {
-  if (!fs.existsSync(BIN.red5free)) {
+  if (!fs.existsSync(/* turbopackIgnore: true */ BIN.red5free)) {
     return `Red5 Free is not installed at ${BIN.red5free}. Install the open-source Red5 Server release at ${RED5_FREE_HOME} (or set RED5_FREE_HOME / RED5_FREE_BIN), or run install.sh.`;
   }
   try {
@@ -719,7 +719,7 @@ function red5FreeConfigIssue(): string | null {
     [RED5_FREE_CONF_FILE, "conf/red5.properties"],
     [RED5_FREE_LIVE_DIR, "webapps/live"],
   ] as const) {
-    if (!fs.existsSync(file)) {
+    if (!fs.existsSync(/* turbopackIgnore: true */ file)) {
       return `Red5 Free is missing ${what} under ${RED5_FREE_HOME}. Install the official Red5 Server distribution, not only its launcher.`;
     }
   }
@@ -936,7 +936,7 @@ function accountEntry(name: string): { uid: number; gid: number } | null {
 function nginxBuildUser(): string | undefined {
   try {
     // `nginx -V` writes its configure arguments to stderr.
-    const probe = spawnSync(BIN.nginx, ["-V"], {
+    const probe = spawnSync(/* turbopackIgnore: true */ BIN.nginx, ["-V"], {
       encoding: "utf8",
       timeout: 2500,
       stdio: ["ignore", "pipe", "pipe"],
@@ -970,7 +970,7 @@ function ownNginxDirsFor(worker: { name: string; uid: number; gid: number }): vo
   for (const dir of [NGINX_HLS_DIR, NGINX_TMP_DIR]) {
     let current: fs.Stats;
     try {
-      current = fs.statSync(dir);
+      current = fs.statSync(/* turbopackIgnore: true */ dir);
     } catch {
       continue;
     }
@@ -981,7 +981,7 @@ function ownNginxDirsFor(worker: { name: string; uid: number; gid: number }): vo
     });
     let after: fs.Stats | null = null;
     try {
-      after = fs.statSync(dir);
+      after = fs.statSync(/* turbopackIgnore: true */ dir);
     } catch {
       after = null;
     }
@@ -1674,7 +1674,7 @@ export function ensureRed5FreeHls(
   if (!videoAvailable("red5free")) {
     return { ok: false, error: red5FreeConfigIssue() ?? "Red5 Free is unavailable." };
   }
-  if (!fs.existsSync(BIN.ffmpeg)) {
+  if (!fs.existsSync(/* turbopackIgnore: true */ BIN.ffmpeg)) {
     return {
       ok: false,
       error: `ffmpeg is required to turn Red5 Free's RTMP into HLS (expected at ${BIN.ffmpeg}).`,

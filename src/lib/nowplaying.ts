@@ -398,7 +398,7 @@ export async function playingFileNow(st: StationRow): Promise<FileTags | null> {
   try {
     // A lexical prefix alone accepts symlinks pointing outside this station.
     const realRoot = await fs.promises.realpath(root);
-    const realFile = await fs.promises.realpath(file);
+    const realFile = await fs.promises.realpath(/* turbopackIgnore: true */ file);
     if (!realFile.startsWith(realRoot + path.sep)) return null;
     return readFileTags(realFile);
   } catch {

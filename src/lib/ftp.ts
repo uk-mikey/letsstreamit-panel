@@ -662,7 +662,7 @@ async function handleCommand(s: Session, rawLine: string): Promise<void> {
           const entries = fs.readdirSync(target.abs, { withFileTypes: true });
           for (const e of entries) {
             try {
-              const st = fs.statSync(path.join(target.abs, e.name));
+              const st = fs.statSync(/* turbopackIgnore: true */ path.join(/* turbopackIgnore: true */ target.abs, e.name));
               lines += cmd === "NLST" ? `${e.name}\r\n` : listLine(e.name, st);
             } catch {
               /* skip vanished entry */

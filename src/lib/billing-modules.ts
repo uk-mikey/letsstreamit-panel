@@ -167,7 +167,7 @@ function walk(root: string, at: string, out: { rel: string; file: string }[], de
 /** The files of one platform's module, with paths relative to the folder. */
 export function moduleFiles(platform: BillingPlatform): { rel: string; file: string }[] {
   if (!platform.folder) return [];
-  const root = path.join(process.cwd(), platform.folder);
+  const root = path.join(/* turbopackIgnore: true */ process.cwd(), platform.folder);
   const out: { rel: string; file: string }[] = [];
   walk(root, root, out);
   return out;

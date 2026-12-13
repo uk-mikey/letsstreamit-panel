@@ -61,7 +61,7 @@ export async function restoreWizardBackup(input: unknown, commit: boolean, confi
    for (const row of doc.tables[name]) if (Object.keys(row).sort().join("|") !== allowed.join("|")) throw new Error(`Column mismatch in ${name}.`);
   }
   let safetyFile: string | null = null;
-  if (commit) { fs.mkdirSync(BACKUP_DIR, { recursive: true }); safetyFile = `pre-restore-${randomUUID()}.json`; fs.writeFileSync(path.join(BACKUP_DIR, safetyFile), JSON.stringify(await snapshot(c)), { mode: 0o600, flag: "wx" }); }
+  if (commit) { fs.mkdirSync(BACKUP_DIR, { recursive: true }); safetyFile = `pre-restore-${randomUUID()}.json`; fs.writeFileSync(path.join(/* turbopackIgnore: true */ BACKUP_DIR, safetyFile), JSON.stringify(await snapshot(c)), { mode: 0o600, flag: "wx" }); }
   for (const name of [...ordered].reverse()) await c.query(`DELETE FROM ${q(name)}`);
   for (const name of ordered) {
    // Imported auth sessions and one-time tokens must never become usable.

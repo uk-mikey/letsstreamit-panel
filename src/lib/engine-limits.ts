@@ -174,7 +174,7 @@ export function cgroupBase(env: NodeJS.ProcessEnv = process.env): string | null 
   const root = env.ENGINE_CGROUP_ROOT || "/sys/fs/cgroup";
   const own = ownCgroupPath(readText("/proc/self/cgroup") ?? "");
   if (!own) return null;
-  return path.join(root, own);
+  return path.join(/* turbopackIgnore: true */ root, own);
 }
 
 /** Pids listed in a cgroup directory. Empty on a missing or unreadable file. */
@@ -422,7 +422,7 @@ export function engineBaseCandidates(env: NodeJS.ProcessEnv = process.env): stri
   const own = ownCgroupPath(readText("/proc/self/cgroup") ?? "");
   if (!own) return [];
   if (own === "/" || own.endsWith(".slice")) return [];
-  return [path.join(root, own)];
+  return [path.join(/* turbopackIgnore: true */ root, own)];
 }
 
 /**

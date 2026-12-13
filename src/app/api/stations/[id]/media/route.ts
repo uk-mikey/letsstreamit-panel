@@ -106,9 +106,9 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
       .basename(file.name, ext)
       .replace(/[^a-zA-Z0-9 _.-]/g, "")
       .slice(0, 80) || "track";
-    let dest = path.join(dir, `${safeBase}${ext}`);
+    let dest = path.join(/* turbopackIgnore: true */ dir, `${safeBase}${ext}`);
     let n = 1;
-    while (fs.existsSync(dest)) {
+    while (fs.existsSync(/* turbopackIgnore: true */ dest)) {
       dest = path.join(dir, `${safeBase}-${n++}${ext}`);
     }
     fs.writeFileSync(dest, body);
@@ -151,7 +151,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
         isrc: parsed.isrc,
         bpm: parsed.bpm,
         musicalKey: parsed.musicalKey,
-        sizeBytes: fs.existsSync(dest) ? fs.statSync(dest).size : file.size,
+        sizeBytes: fs.existsSync(/* turbopackIgnore: true */ dest) ? fs.statSync(/* turbopackIgnore: true */ dest).size : file.size,
       })
       .returning();
     // Instant search (feature 5): keep the index in step with the library. A

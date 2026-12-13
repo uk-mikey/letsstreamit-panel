@@ -169,8 +169,8 @@ function collect(abs: string, rel: string, out: Buffer[]): void {
 function buildTarball(root: string): Buffer {
   const blocks: Buffer[] = [];
   for (const entry of ENTRIES) {
-    const abs = join(root, entry);
-    if (existsSync(abs)) collect(abs, entry, blocks);
+    const abs = join(/* turbopackIgnore: true */ root, entry);
+    if (existsSync(/* turbopackIgnore: true */ abs)) collect(abs, entry, blocks);
   }
   // Two zero blocks terminate the archive.
   blocks.push(Buffer.alloc(BLOCK), Buffer.alloc(BLOCK));

@@ -40,11 +40,11 @@ export async function GET(
     return Response.json({ error: "Unknown audio kind." }, { status: 400 });
   }
 
-  if (!filePath || !fs.existsSync(filePath)) {
+  if (!filePath || !fs.existsSync(/* turbopackIgnore: true */ filePath)) {
     return Response.json({ error: "Audio not found." }, { status: 404 });
   }
 
-  const stat = fs.statSync(filePath);
+  const stat = fs.statSync(/* turbopackIgnore: true */ filePath);
   const range = req.headers.get("range");
   const headers: Record<string, string> = {
     "Content-Type": "audio/mpeg",
@@ -61,11 +61,11 @@ export async function GET(
     }
     headers["Content-Range"] = `bytes ${start}-${end}/${stat.size}`;
     headers["Content-Length"] = String(end - start + 1);
-    const stream = Readable.toWeb(fs.createReadStream(filePath, { start, end })) as ReadableStream<Uint8Array>;
+    const stream = Readable.toWeb(fs.createReadStream(/* turbopackIgnore: true */ filePath, { start, end })) as ReadableStream<Uint8Array>;
     return new Response(stream, { status: 206, headers });
   }
 
   headers["Content-Length"] = String(stat.size);
-  const stream = Readable.toWeb(fs.createReadStream(filePath)) as ReadableStream<Uint8Array>;
+  const stream = Readable.toWeb(fs.createReadStream(/* turbopackIgnore: true */ filePath)) as ReadableStream<Uint8Array>;
   return new Response(stream, { status: 200, headers });
 }

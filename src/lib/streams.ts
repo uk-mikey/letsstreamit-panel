@@ -428,9 +428,9 @@ export function liquidsoapInfo(): LiquidsoapInfo {
   if (liquidsoapCache && now - liquidsoapCache.at < LIQUIDSOAP_CACHE_MS) return liquidsoapCache.value;
   const binary = BIN.liquidsoap;
   let version = "";
-  if (fs.existsSync(binary)) {
+  if (fs.existsSync(/* turbopackIgnore: true */ binary)) {
     try {
-      const out = execFileSync(binary, ["--version"], {
+      const out = execFileSync(/* turbopackIgnore: true */ binary, ["--version"], {
         encoding: "utf8",
         timeout: 5000,
         stdio: ["ignore", "pipe", "ignore"],

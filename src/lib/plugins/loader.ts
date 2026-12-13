@@ -76,7 +76,7 @@ function pluginDirs(): string[] {
   const override = (process.env.PLUGIN_DIR || "").trim();
   if (override) return [path.resolve(override)];
   return ["plugins", path.join("..", "plugins"), path.join("..", "..", "plugins")].map((rel) =>
-    path.resolve(process.cwd(), rel)
+    path.resolve(/* turbopackIgnore: true */ process.cwd(), rel)
   );
 }
 
@@ -111,9 +111,9 @@ export function scanManifests(): {
     catalog: ReturnType<typeof sanitizeCatalog>;
     error?: string;
   }[] = [];
-  for (const entry of readdirSync(root, { withFileTypes: true })) {
+  for (const entry of readdirSync(/* turbopackIgnore: true */ root, { withFileTypes: true })) {
     if (!entry.isDirectory()) continue;
-    const dir = path.join(root, entry.name);
+    const dir = path.join(/* turbopackIgnore: true */ root, entry.name);
     const file = path.join(dir, "plugin.json");
     if (!existsSync(file)) continue;
     // Read the catalog first: even a folder whose manifest is broken is worth
