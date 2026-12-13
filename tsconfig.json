@@ -30,5 +30,10 @@
     ".next/dev/types/**/*.ts",
     "**/*.mts"
   ],
-  "exclude": ["node_modules", "isolate"]
+  "exclude": [
+    "node_modules",
+    "isolate",
+    "scripts/verify-*.ts",
+    "scripts/_diag-*.ts"
+  ]
 }
