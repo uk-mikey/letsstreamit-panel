@@ -483,13 +483,23 @@ export function panelLicenseWriteToken(data: ApiActivation): string {
   return "";
 }
 
-/** Remember the server that answered and any write token it sent back. */
-async function rememberLicenseServer(data: ApiActivation, server: string): Promise<void> {
+/**
+ * Remember the server that answered and any write token it sent back. Only an
+ * activation writes the URL: a daily check must never undo a URL the
+ * administrator set in Server settings.
+ */
+async function rememberLicenseServer(
+  data: ApiActivation,
+  server: string,
+  withUrl: boolean
+): Promise<void> {
   try {
-    await setSetting(
-      PANEL_LICENSE_API_URL_SETTING,
-      `${server.replace(/\/+$/, "")}/api/v1`
-    );
+    if (withUrl) {
+      await setSetting(
+        PANEL_LICENSE_API_URL_SETTING,
+        `${server.replace(/\/+$/, "")}/api/v1`
+      );
+    }
     const token = panelLicenseWriteToken(data);
     if (token) await setSetting(PANEL_LICENSE_WRITE_TOKEN_SETTING, token);
   } catch (err) {
@@ -816,7 +826,7 @@ async function activatePanelLicense(
     device_name: "LetsStreamIt Panel",
   });
   const info = panelLicenseInfoFromActivation(data, key, server);
-  await rememberLicenseServer(data, server);
+  await rememberLicenseServer(data, server, true);
   return info;
 }
 
@@ -832,7 +842,7 @@ async function validatePanelLicense(
     true
   );
   const info = panelLicenseInfoFromValidation(data, key, server, fallbackFromInfo(previous ?? null));
-  await rememberLicenseServer(data, server);
+  await rememberLicenseServer(data, server, false);
   return info;
 }
 

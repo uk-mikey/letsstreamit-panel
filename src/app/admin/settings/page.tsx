@@ -3,16 +3,13 @@ import { ServerSettingsForm } from "@/components/server-settings";
 import { MusicDataSettings } from "@/components/music-data-settings";
 import { SettingsTabs } from "@/components/settings-tabs";
 import { LicenseServerSettings } from "@/components/license-server-settings";
-import { licenseIssueDefaults, licenseServerStatus } from "@/lib/license-server";
+import { licenseServerStatus } from "@/lib/license-server";
 
 export const dynamic = "force-dynamic";
 
 export default async function AdminSettingsPage() {
   await requireAdmin();
-  const [licenceServer, licenceDefaults] = await Promise.all([
-    licenseServerStatus(),
-    licenseIssueDefaults(),
-  ]);
+  const licenceServer = await licenseServerStatus();
   return (
     <div className="mx-auto max-w-3xl space-y-6">
       <div>
@@ -26,7 +23,7 @@ export default async function AdminSettingsPage() {
         </p>
       </div>
       <SettingsTabs />
-      <LicenseServerSettings initial={licenceServer} urlLocked={licenceDefaults.urlLocked} />
+      <LicenseServerSettings initial={licenceServer} />
       <div className="space-y-6">
         {/* MusicBrainz, the Cover Art Archive, AcoustID and lyrics (LRCLIB)
             ride in the Server form's Metadata section. */}

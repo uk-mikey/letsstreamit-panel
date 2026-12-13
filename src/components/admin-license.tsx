@@ -39,7 +39,7 @@ export function AdminLicense({
   const [activations, setActivations] = useState("3");
   const [tier, setTier] = useState(licence.tier ?? "pro");
   const tierLocked = Boolean(licence.tier);
-  const serverUrl = licence.urlLocked && licence.server ? licence.server : initial.url;
+  const serverUrl = initial.url;
   const [sendEmail, setSendEmail] = useState(true);
   const [busy, setBusy] = useState(false);
   const [suspendBusy, setSuspendBusy] = useState(false);
@@ -156,10 +156,10 @@ export function AdminLicense({
             {initial.productId}
           </p>
 
-          {licence.urlLocked ? (
+          {tierLocked ? (
             <p className="mt-3 text-xs text-muted">
-              Filled from the licence on this panel. The tier and the server URL stay
-              fixed while it is active.
+              The customer details and the tier come from the licence on this panel. The
+              tier stays fixed while the licence is active.
             </p>
           ) : null}
 
@@ -238,11 +238,7 @@ export function AdminLicense({
               </Field>
               <Field
                 label="Server licence URL"
-                hint={
-                  licence.urlLocked
-                    ? "Fixed by the licence on this panel. Remove the licence to change it."
-                    : "Set in Server settings → Licence server."
-                }
+                hint="Set in Server settings → Licence server. Changing it does not affect the licence on this panel."
               >
                 <input
                   className="input"
