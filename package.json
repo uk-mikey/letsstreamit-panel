@@ -63,7 +63,7 @@
     "drizzle-orm": "^0.45.3",
     "hls.js": "^1.7.3",
     "music-metadata": "^11.16.1",
-    "next": "16.4.3",
+    "next": "16.5.1",
     "nodemailer": "^10.0.13",
     "pg": "^8.23.1",
     "qrcode": "^1.5.4",
@@ -82,7 +82,7 @@
     "@types/react-dom": "^19",
     "drizzle-kit": "^0.31.11",
     "eslint": "^9",
-    "eslint-config-next": "16.4.3",
+    "eslint-config-next": "16.5.1",
     "tsx": "^4.23.15",
     "typescript": "5.9.3",
     "wrangler": "4.148.0"
