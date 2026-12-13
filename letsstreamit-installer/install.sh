@@ -246,7 +246,7 @@ SCRIPT_RELEASE="1.1.12"
 # version string is never unpacked over a panel — the version guard cannot see
 # any of those. Bump with each release, next to the archive's filename.
 if [ -n "${SOURCE_SHA256:-}" ]; then SOURCE_SHA256_GIVEN=1; else SOURCE_SHA256_GIVEN=0; fi
-SOURCE_SHA256="${SOURCE_SHA256:-dfa1800e92d8bd63127a1429a2f96cccd2e1ce2252f10476c6f0d6a4208fb222}"
+SOURCE_SHA256="${SOURCE_SHA256:-45689a8cf506092a11edea8384fd99d4cdd1d2beb6e7e32b9a85ecb9ee69196f}"
 # A hosted manifest (src/lib/hosted-manifest.ts) can supply the source URL and the
 # version being installed; an explicit SOURCE_URL always wins over it.
 MANIFEST_URL="${MANIFEST_URL:-}"
@@ -2710,10 +2710,12 @@ if [ "$MODE" = "logs" ]; then
   say "LetsStreamIt build log"
   if ! find_build_log; then
     info "no build log found. Looked in:"
-    info "  $BUILD_LOG"
-    info "  $APP_DIR/build.log"
-    info "  /root/letsstreamit/build.log"
-    info "  /tmp/letsstreamit-build.log"
+    BUILD_LOG_SEEN=""
+    for _p in "$BUILD_LOG" "$APP_DIR/build.log" /root/letsstreamit/build.log /tmp/letsstreamit-build.log; do
+      case " $BUILD_LOG_SEEN " in *" $_p "*) continue ;; esac
+      BUILD_LOG_SEEN="$BUILD_LOG_SEEN $_p"
+      info "  $_p"
+    done
     if [ -n "$BUILD_LOG_UNREADABLE" ]; then
       info ""
       info "found $BUILD_LOG_UNREADABLE, but this user cannot read it — run the command with sudo."

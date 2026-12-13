@@ -5,7 +5,7 @@ host in case the LetsStreamIt domains are unavailable. `install.sh` here is a
 byte-identical copy of `public/install.sh` in the panel source; keep the two in sync.
 
 - **Repository:** `uk-mikey/letsstreamit-installer` (default branch `main`)
-- **File:** `install.sh` — 3,600 lines
+- **File:** `install.sh` — 3,602 lines
 - **Release:** 1.1.12
 - **Size and SHA-256:** listed in the release's `SHA256SUMS.txt`
 
