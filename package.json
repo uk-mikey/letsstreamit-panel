@@ -9,7 +9,7 @@
     "build": "next build",
     "start": "next start -H 0.0.0.0",
     "lint": "eslint",
-    "typecheck": "tsc -b --noEmit",
+    "typecheck": "next typegen && tsc -b --noEmit",
     "manifest": "tsx scripts/hosted-manifest.ts",
     "verify:manifest": "tsx scripts/verify-manifest.ts",
     "verify:radio": "tsx scripts/verify-radio-tools.ts",
