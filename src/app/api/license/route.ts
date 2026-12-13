@@ -81,22 +81,28 @@ export async function POST(req: NextRequest) {
       return noStore({ ok: true, active: false });
     }
 
-    if (
-      body.action !== "refresh" &&
-      typeof body.writeToken === "string" &&
-      body.writeToken.trim()
-    ) {
-      // The write token is what lets this panel issue customer keys. It is
-      // optional on the form, but when given it is saved beside the licence.
-      await saveLicenseServerSettings({ token: body.writeToken.trim() });
-    }
-
     const info =
       body.action === "refresh"
         ? await refreshPanelLicense()
         : await savePanelLicense(typeof body.key === "string" ? body.key : "");
 
-    return noStore({ ok: true, active: true, info });
+    // Save the optional write token only after the key worked, so a bad token
+    // can never stop the panel from unlocking.
+    let warning: string | undefined;
+    const writeToken =
+      body.action !== "refresh" && typeof body.writeToken === "string"
+        ? body.writeToken.trim()
+        : "";
+    if (writeToken) {
+      try {
+        await saveLicenseServerSettings({ token: writeToken });
+      } catch (err) {
+        if (!(err instanceof LicenseInputError)) throw err;
+        warning = `The panel is unlocked, but the write token was not saved: ${err.message}`;
+      }
+    }
+
+    return noStore({ ok: true, active: true, info, warning });
   } catch (err) {
     if (err instanceof PanelLicenseError) {
       const gateway = err.code === "unreachable" || err.code === "unverified";

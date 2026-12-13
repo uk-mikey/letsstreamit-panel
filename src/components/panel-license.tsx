@@ -32,6 +32,13 @@ export function PanelLicenseForm({ replacing = false }: { replacing?: boolean })
 
   async function submit(event: FormEvent) {
     event.preventDefault();
+    const token = writeToken.trim();
+    if (token && !/^[A-Za-z0-9._~-]{8,200}$/.test(token)) {
+      setError(
+        "The write token should be 8-200 letters, digits or . _ ~ - characters, with no spaces. Clear it to unlock without one."
+      );
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
@@ -40,13 +47,17 @@ export function PanelLicenseForm({ replacing = false }: { replacing?: boolean })
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ key, writeToken }),
       });
-      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      const data = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        warning?: string;
+      };
       if (!res.ok) {
         setError(data.error || "That licence key could not be verified.");
         return;
       }
       setKey("");
       setWriteToken("");
+      if (data.warning) window.alert(data.warning);
       router.refresh();
     } catch {
       setError("Network error — the licence server was not reached.");
