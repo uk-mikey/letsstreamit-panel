@@ -490,9 +490,9 @@ export function AiDesk({
           Your AI key
         </h2>
         <p className="mt-1 text-sm text-muted">
-          Pick Claude, ChatGPT, Gemini or Grok, then paste your own API key. The panel stores it
-          encrypted and never shows it again. Your provider bills you directly — the panel has no AI
-          account of its own.
+          Pick a provider, then paste your own API key. Groq and OpenRouter have free plans. The panel
+          stores the key encrypted and never shows it again. A paid provider bills you directly — the
+          panel has no AI account of its own.
         </p>
 
         {credential ? (

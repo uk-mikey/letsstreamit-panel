@@ -1,9 +1,11 @@
 /**
  * The AI section, shared by the server and the browser.
  *
- * A customer brings their own key from one of four providers and asks the panel
+ * A customer brings their own key from one of six providers and asks the panel
  * questions about their stations. The panel calls the provider directly with
- * that key; it has no AI account of its own and pays for no tokens.
+ * that key; it has no AI account of its own and pays for no tokens. Two of the
+ * providers, Groq and OpenRouter, have free plans, so a customer can start
+ * without a bill.
  *
  * This module is the catalogue: who the providers are, the default model each
  * one answers on, what an allowed-provider setting means, and the prompt
@@ -11,7 +13,7 @@
  * — and the server and the page cannot describe two different lists.
  */
 
-export type AiProviderId = "anthropic" | "openai" | "gemini" | "xai";
+export type AiProviderId = "anthropic" | "openai" | "gemini" | "xai" | "groq" | "openrouter";
 
 export type AiProvider = {
   id: AiProviderId;
@@ -22,6 +24,10 @@ export type AiProvider = {
   model: string;
   /** Suggestions for the model field; any model id the provider accepts works. */
   models: string[];
+  /** The Chat Completions endpoint, for the OpenAI-compatible providers. */
+  chatUrl?: string;
+  /** True when the provider has a free plan or free models. */
+  free?: boolean;
   /** Example shape of a key, so a paste of the wrong thing is obvious. */
   keyPlaceholder: string;
   /** Where the customer creates a key. */
@@ -61,6 +67,7 @@ export const AI_PROVIDERS: AiProvider[] = [
     company: "OpenAI",
     model: "gpt-4.1-mini",
     models: ["gpt-4.1-mini", "gpt-4.1", "gpt-4o-mini"],
+    chatUrl: "https://api.openai.com/v1/chat/completions",
     keyPlaceholder: "sk-…",
     keyUrl: "https://platform.openai.com/api-keys",
     note: "An OpenAI API key. ChatGPT models answer with the OpenAI Chat Completions API.",
@@ -81,9 +88,39 @@ export const AI_PROVIDERS: AiProvider[] = [
     company: "xAI",
     model: "grok-3-mini",
     models: ["grok-3-mini", "grok-3", "grok-4"],
+    chatUrl: "https://api.x.ai/v1/chat/completions",
     keyPlaceholder: "xai-…",
     keyUrl: "https://console.x.ai/",
     note: "An xAI API key. Grok answers with the xAI Chat Completions API.",
+  },
+  {
+    id: "groq",
+    label: "Groq (free)",
+    company: "Groq",
+    model: "openai/gpt-oss-120b",
+    models: ["openai/gpt-oss-120b", "openai/gpt-oss-20b", "qwen/qwen3.8-27b"],
+    chatUrl: "https://api.groq.com/openai/v1/chat/completions",
+    free: true,
+    keyPlaceholder: "gsk_…",
+    keyUrl: "https://console.groq.com/keys",
+    note: "A free Groq API key. Its free plan allows a limited number of requests and tokens each day.",
+  },
+  {
+    id: "openrouter",
+    label: "OpenRouter (free)",
+    company: "OpenRouter",
+    model: "openrouter/free",
+    models: [
+      "openrouter/free",
+      "meta/muse-ember-1.1:free",
+      "google/gemma-4-31b-it:free",
+      "nvidia/nemotron-3-ultra-550b-a55b:free",
+    ],
+    chatUrl: "https://openrouter.ai/api/v1/chat/completions",
+    free: true,
+    keyPlaceholder: "sk-or-v1-…",
+    keyUrl: "https://openrouter.ai/keys",
+    note: "An OpenRouter API key. Its :free models cost nothing, and the free plan allows a small number of requests each day.",
   },
 ];
 

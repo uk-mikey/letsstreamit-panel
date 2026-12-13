@@ -6,7 +6,7 @@
  *
  * The first release only proved the error path — a bad key correctly produced
  * “rejected the key”. That says nothing about a *good* answer. This script feeds
- * the four providers' documented success replies (plus the shapes that differ in
+ * the providers' documented success replies (plus the shapes that differ in
  * practice: thinking blocks, content arrays, refusals, blocked prompts) into the
  * pure parsers in `src/lib/ai-response.ts` and asserts the text a customer would
  * actually see.
@@ -15,6 +15,7 @@
  * provider changing its shape can be traced to the check that broke.
  */
 
+import { AI_PROVIDERS, aiProvider, isAiProvider, parseAiProviders } from "../src/lib/ai-shared";
 import {
   mergeSameRoleTurns,
   normalizeGeminiModel,
@@ -486,6 +487,45 @@ check("anthropic dispatches to its parser", parseAiResponse("anthropic", ANTHROP
 check("openai dispatches to the chat-completions parser", parseAiResponse("openai", OPENAI_DOC).text.startsWith("Hello!"));
 check("xai uses the same parser", parseAiResponse("xai", GROK_DOC).text.startsWith("101"));
 check("gemini dispatches to its parser", parseAiResponse("gemini", GEMINI_DOC).text.startsWith("Hello!"));
+
+section("Free providers · Groq and OpenRouter answer with the OpenAI shape");
+
+check("six providers are listed", AI_PROVIDERS.length === 6, AI_PROVIDERS.map((p) => p.id));
+check("Groq is a provider", isAiProvider("groq"));
+check("OpenRouter is a provider", isAiProvider("openrouter"));
+check(
+  "the two free providers are marked free",
+  AI_PROVIDERS.filter((p) => p.free).map((p) => p.id).join(",") === "groq,openrouter"
+);
+check(
+  "Groq suggests free models",
+  (aiProvider("groq")?.models.length ?? 0) >= 3 &&
+    aiProvider("groq")?.model === "openai/gpt-oss-120b",
+  aiProvider("groq")?.models
+);
+check(
+  "every OpenRouter suggestion is a free model",
+  (aiProvider("openrouter")?.models ?? []).every(
+    (m) => m === "openrouter/free" || m.endsWith(":free")
+  ),
+  aiProvider("openrouter")?.models
+);
+check(
+  "both free providers use Chat Completions",
+  aiProvider("groq")?.chatUrl === "https://api.groq.com/openai/v1/chat/completions" &&
+    aiProvider("openrouter")?.chatUrl === "https://openrouter.ai/api/v1/chat/completions"
+);
+check("Groq reads an OpenAI reply", parseAiResponse("groq", OPENAI_DOC).text.startsWith("Hello!"));
+check(
+  "OpenRouter reads an OpenAI reply",
+  parseAiResponse("openrouter", OPENAI_DOC).text.startsWith("Hello!")
+);
+check(
+  "the allow-list can hold the free providers",
+  parseAiProviders("groq,openrouter").join(",") === "groq,openrouter",
+  parseAiProviders("groq,openrouter")
+);
+check("an unknown provider is still refused", !isAiProvider("free-llm"));
 
 section("Pro plan · AI and Red5 Pro are for Pro licences");
 

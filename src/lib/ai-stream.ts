@@ -2,7 +2,7 @@
  * Read a `text/event-stream` body and hand each JSON `data:` frame to a
  * callback.
  *
- * All four providers (Anthropic, OpenAI, xAI, Gemini) send SSE lines with a
+ * Every provider (Anthropic, OpenAI, xAI, Gemini, Groq, OpenRouter) sends SSE lines with a
  * JSON payload; only the payload differs, and `streamTextDelta` in
  * `ai-response.ts` reads that. Comment lines (`: keep-alive`), empty frames and
  * `[DONE]` are skipped. A malformed frame is ignored rather than failing the

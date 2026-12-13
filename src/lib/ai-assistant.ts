@@ -47,10 +47,11 @@ import {
  *     a panel secret (AI_KEY_SECRET, or a random value made on first use and
  *     kept in settings). It is never sent back to a browser and never logged;
  *     the page sees the last four characters.
- *   * **The four providers.** One small adapter each — Anthropic Messages,
- *     OpenAI Chat Completions, Google Generative Language and xAI's
- *     OpenAI-compatible endpoint. The panel calls the provider directly, so the
- *     customer pays for their own tokens.
+ *   * **The six providers.** One small adapter each — Anthropic Messages,
+ *     OpenAI Chat Completions, Google Generative Language and three
+ *     OpenAI-compatible endpoints (xAI, Groq and OpenRouter). The panel calls
+ *     the provider directly, so the customer pays for their own tokens. Groq
+ *     and OpenRouter have free plans, so a customer can start without a bill.
  *   * **The context.** A compact snapshot of the stations the account can read:
  *     status, what is on air, listeners, this week's top tracks and the shows.
  *     It is built on the server from the same tables the dashboard reads, so the
@@ -183,9 +184,9 @@ export async function saveAiCredential(input: {
   apiKey?: string;
   model?: string;
 }): Promise<AiCredentialView> {
-  if (!isAiProvider(input.provider)) throw new AiError(400, "Choose Claude, ChatGPT, Gemini or Grok.");
+  if (!isAiProvider(input.provider)) throw new AiError(400, "Choose a provider from the list.");
   const provider = aiProvider(input.provider);
-  if (!provider) throw new AiError(400, "Choose Claude, ChatGPT, Gemini or Grok.");
+  if (!provider) throw new AiError(400, "Choose a provider from the list.");
 
   const apiKey = String(input.apiKey ?? "").trim();
   const model = String(input.model ?? "").trim().slice(0, 100);
@@ -501,6 +502,10 @@ async function sendProvider(
   }
 ): Promise<Response> {
   const signal = AbortSignal.timeout(60_000);
+  const chatUrl = provider.chatUrl ?? "";
+  if (provider.id !== "anthropic" && provider.id !== "gemini" && !chatUrl) {
+    throw new AiError(500, `No endpoint is set for ${provider.label}.`);
+  }
   let res: Response;
 
   try {
@@ -541,9 +546,8 @@ async function sendProvider(
         }
       );
     } else {
-      // OpenAI and xAI share the Chat Completions shape.
-      const url = provider.id === "xai" ? "https://api.x.ai/v1/chat/completions" : "https://api.openai.com/v1/chat/completions";
-      res = await fetch(url, {
+      // OpenAI, xAI, Groq and OpenRouter share the Chat Completions shape.
+      res = await fetch(chatUrl, {
         method: "POST",
         signal,
         headers: { "content-type": "application/json", authorization: `Bearer ${input.key}` },

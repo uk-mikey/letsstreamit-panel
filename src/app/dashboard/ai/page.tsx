@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic";
 
 export const metadata = {
   title: "AI desk — LetsStreamIt",
-  description: "Ask an AI about your stations with your own Claude, ChatGPT, Gemini or Grok key.",
+  description: "Ask an AI about your stations with your own key from Claude, ChatGPT, Gemini, Grok, Groq or OpenRouter.",
 };
 
 /**
@@ -46,8 +46,8 @@ export default async function DashboardAiPage() {
           AI desk
         </h1>
         <p className="mt-1 text-sm text-muted">
-          Ask an AI about your stations. Use your own key from Claude, ChatGPT, Gemini or Grok — your
-          provider bills you, and the panel keeps no AI account of its own.
+          Ask an AI about your stations with your own key. Groq and OpenRouter have free plans; a paid
+          provider bills you directly, and the panel keeps no AI account of its own.
         </p>
       </div>
 
