@@ -56,6 +56,11 @@ export default async function AdminOverviewPage() {
       </div>
 
       <SectionBookmark
+        icon={<span>🔑</span>}
+        label="Licence"
+        href="#licence"
+      />
+      <SectionBookmark
         icon={<span>🖥️</span>}
         label="Server health"
         href="#server"
@@ -75,11 +80,8 @@ export default async function AdminOverviewPage() {
         label="Listener hype"
         href="#hype"
       />
-      <SectionBookmark
-        icon={<span>🔑</span>}
-        label="Licence"
-        href="#licence"
-      />
+
+      <AdminLicense initial={licenceServer} />
 
       <AdminHealth />
 
@@ -93,8 +95,6 @@ export default async function AdminOverviewPage() {
           stations: hypeStations,
         }}
       />
-
-      <AdminLicense initial={licenceServer} />
     </div>
   );
 }
