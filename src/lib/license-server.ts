@@ -162,7 +162,7 @@ function productIdFrom(value: unknown): number {
   return id;
 }
 
-/** What the settings form and the licence card load. */
+/** What the settings form and the customer key card load. */
 export async function licenseServerStatus(): Promise<LicenseServerStatus> {
   const [savedUrlRaw, savedProductRaw, savedToken] = await Promise.all([
     getSetting("license_api_url"),

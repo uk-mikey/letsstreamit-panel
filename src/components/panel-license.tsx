@@ -131,7 +131,8 @@ export function PanelLicenseDetails({
   plan,
 }: {
   info: PanelLicenseInfo;
-  nextPath: string;
+  /** Where “Continue to panel” goes; omit it to hide the button. */
+  nextPath?: string;
   statusUrl: string;
   pro: boolean;
   plan: string | null;
@@ -189,7 +190,7 @@ export function PanelLicenseDetails({
   const fields = info.fields.filter((field) => !/key/i.test(field.label));
 
   return (
-    <section className="card p-6">
+    <section id="licence" className="card scroll-mt-24 p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Licence</h1>
@@ -242,9 +243,11 @@ export function PanelLicenseDetails({
       ) : null}
 
       <div className="mt-5 flex flex-wrap items-center gap-3">
-        <Link href={nextPath} className="btn btn-primary">
-          Continue to panel
-        </Link>
+        {nextPath ? (
+          <Link href={nextPath} className="btn btn-primary">
+            Continue to panel
+          </Link>
+        ) : null}
         <button
           type="button"
           className="btn btn-ghost"

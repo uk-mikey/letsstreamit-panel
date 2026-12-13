@@ -14,8 +14,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 /**
- * Admin → Server settings → Licence server, and the licence card on Admin →
- * System overview.
+ * Admin → Server settings → Licence server, and its customer key card.
  *
  *   GET   the connection state (never the token)
  *   PATCH save the base URL, product id or write token

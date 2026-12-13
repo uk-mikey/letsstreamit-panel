@@ -247,12 +247,13 @@ export function LicenseServerSettings({ initial }: { initial: LicenseServerStatu
       </p>
 
       <p className="mt-4 text-xs text-muted">
-        The licence card on{" "}
+        The customer key card below issues and suspends keys. Suspending a key is done by
+        its licence id, which the server returns when the key is issued. The licence on
+        this panel is shown on{" "}
         <Link href="/admin#licence" className="underline">
           System overview
-        </Link>{" "}
-        issues and suspends keys. Suspending a key is done by its licence id, which the
-        server returns when the key is issued.
+        </Link>
+        .
       </p>
     </section>
   );

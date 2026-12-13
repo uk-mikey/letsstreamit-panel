@@ -11,7 +11,7 @@ import type {
 } from "@/lib/license-server";
 
 /**
- * The licence card on Admin → System overview.
+ * The customer key card on Admin → Server settings → Licence server.
  *
  * Issue a customer key through the licence server (the server creates or reuses
  * the customer by email, stores the key, and emails it), or suspend a key by its
@@ -27,9 +27,12 @@ import type {
 export function AdminLicense({
   initial,
   licence,
+  sectionId = "licence",
 }: {
   initial: LicenseServerStatus;
   licence: LicenseIssueDefaults;
+  /** The anchor id, so two cards on one page do not share one. */
+  sectionId?: string;
 }) {
   // An activated panel licence fills the customer fields in, and fixes the tier
   // and the server URL: the two that must not move while the licence is active.
@@ -121,12 +124,12 @@ export function AdminLicense({
   }
 
   return (
-    <section id="licence" className="card scroll-mt-24 p-6">
+    <section id={sectionId} className="card scroll-mt-24 p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="flex items-center gap-2 font-bold">
             <HeadingIcon icon="🔑" />
-            Licences
+            Customer keys
           </h2>
           <p className="mt-1 max-w-3xl text-sm text-muted">
             Issue a customer key on the licence server, or suspend one by its id. The key

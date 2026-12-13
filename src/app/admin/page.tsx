@@ -2,8 +2,8 @@ import Link from "next/link";
 import { requireAdmin } from "@/lib/auth";
 import { AdminHealth } from "@/components/admin-health";
 import { AdminHype } from "@/components/admin-hype";
-import { AdminLicense } from "@/components/admin-license";
-import { licenseIssueDefaults, licenseServerStatus } from "@/lib/license-server";
+import { PanelLicenseDetails } from "@/components/panel-license";
+import { panelLicenseState, panelLicenseStatusUrl } from "@/lib/panel-license";
 import { SectionBookmark } from "@/components/overview-bookmarks";
 import { busiestStations, networkHype, networkHypeTotals } from "@/lib/reactions";
 import { HYPE_WINDOWS } from "@/lib/hype";
@@ -16,15 +16,13 @@ export default async function AdminOverviewPage() {
 
   // The hype board's default window, rendered on the server so the overview
   // shows real numbers without waiting for a client fetch.
-  const [hypeTotals, hypeTop, hypeStations, hypeBlocked, licenceServer, licenceDefaults] =
-    await Promise.all([
-      networkHypeTotals(7),
-      networkHype(7, 10),
-      busiestStations(7, 8),
-      hypeBlockedStats(7),
-      licenseServerStatus(),
-      licenseIssueDefaults(),
-    ]);
+  const [hypeTotals, hypeTop, hypeStations, hypeBlocked, licence] = await Promise.all([
+    networkHypeTotals(7),
+    networkHype(7, 10),
+    busiestStations(7, 8),
+    hypeBlockedStats(7),
+    panelLicenseState(),
+  ]);
 
   return (
     <div className="space-y-6">
@@ -35,7 +33,7 @@ export default async function AdminOverviewPage() {
             System overview
           </h1>
           <p className="mt-1 text-sm text-muted">
-            Engine processes, ports, listeners and server health — live.
+            Licence, engine processes, ports, listeners and server health — live.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -83,7 +81,14 @@ export default async function AdminOverviewPage() {
         href="#hype"
       />
 
-      <AdminLicense initial={licenceServer} licence={licenceDefaults} />
+      {licence.info ? (
+        <PanelLicenseDetails
+          info={licence.info}
+          statusUrl={panelLicenseStatusUrl(licence.info.server)}
+          pro={licence.pro}
+          plan={licence.plan}
+        />
+      ) : null}
 
       <AdminHealth />
 
