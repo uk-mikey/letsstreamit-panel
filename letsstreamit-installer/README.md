@@ -5,7 +5,7 @@ host in case the LetsStreamIt domains are unavailable. `install.sh` here is a
 byte-identical copy of `public/install.sh` in the panel source; keep the two in sync.
 
 - **Repository:** `uk-mikey/letsstreamit-installer` (default branch `main`)
-- **File:** `install.sh` — 3,250 lines
+- **File:** `install.sh` — 3,531 lines
 - **Release:** 1.1.12
 - **Size and SHA-256:** listed in the release's `SHA256SUMS.txt`
 
@@ -16,8 +16,11 @@ curl -fsSL https://raw.githubusercontent.com/uk-mikey/letsstreamit-installer/mai
 ```
 
 ```sh
-# update an existing install
+# update an existing install (part 1: source and dependencies, then part 2: build)
 curl -fsSL https://raw.githubusercontent.com/uk-mikey/letsstreamit-installer/main/install.sh | sudo sh -s -- update
+
+# run part 2 alone after a failed build (use the APP_DIR the update printed)
+curl -fsSL https://raw.githubusercontent.com/uk-mikey/letsstreamit-installer/main/install.sh | sudo APP_DIR=/root/letsstreamit sh -s -- build
 
 # uninstall (prints the plan unless UNINSTALL=yes)
 curl -fsSL https://raw.githubusercontent.com/uk-mikey/letsstreamit-installer/main/install.sh | sudo sh -s -- uninstall
@@ -38,7 +41,7 @@ sha256sum install.sh
 | Primary | `https://onair.letsstreamit.com/install.sh` |
 | GitHub | `https://raw.githubusercontent.com/uk-mikey/letsstreamit-installer/main/install.sh` |
 | Google Drive (folder) | `https://drive.google.com/drive/folders/1UsP1SUdmcH2Sv1mPWFtWKhyvCKuQ9xWr` |
-| Google Drive (file) | `https://drive.usercontent.google.com/download?id=14G2SrH8UL7iGhvb7unUpWkRE4coV3Vps&export=download&confirm=t` |
+| Google Drive (file) | `https://drive.usercontent.google.com/download?id=1y9pQfKS8jt3WlI_p6MgztD6FD47EDNaT&export=download&confirm=t` |
 
 All the copies serve the same bytes; the release's `SHA256SUMS.txt` lists their size and sha256. The script names the folder
 rather than the file, because a Drive file id changes on every upload. If the primary domain does not
