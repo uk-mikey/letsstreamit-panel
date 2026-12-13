@@ -53,8 +53,20 @@ export function panelLicenseStatusUrl(server?: string | null): string {
   return `${base}/license-status`;
 }
 
-/** The product this panel's keys must belong to. */
+/** The product name the licence page shows for this panel. */
 export const PANEL_LICENSE_PRODUCT = "LetsStreamIt Panel";
+
+/**
+ * The licence server's product names for this panel. It issues the Free and
+ * Pro keys as "LetStreamIt Free License" and "LetStreamIt Pro License";
+ * "LetsStreamIt Panel" is the name older keys carry. Any of them unlocks the
+ * panel, and the key's plan decides whether AI and Red5 Pro come too.
+ */
+export const PANEL_LICENSE_PRODUCTS: readonly string[] = [
+  PANEL_LICENSE_PRODUCT,
+  "LetStreamIt Free License",
+  "LetStreamIt Pro License",
+];
 
 /** Settings rows (src/lib/settings.ts). */
 export const PANEL_LICENSE_KEY_SETTING = "panel_license_key";
@@ -160,10 +172,20 @@ function productFromFields(fields: PanelLicenseField[]): string {
   )?.value.trim() ?? "";
 }
 
-/** Compare the licence's product with this panel's, ignoring case and spaces. */
+/**
+ * Compare the licence's product with the products this panel accepts, ignoring
+ * case, spaces and the brand's `LetStreamIt`/`LetsStreamIt` spelling.
+ */
 function sameProduct(value: string): boolean {
-  const normalize = (text: string) => text.trim().replace(/\s+/g, " ").toLowerCase();
-  return normalize(value) === normalize(PANEL_LICENSE_PRODUCT);
+  const normalize = (text: string) =>
+    text
+      .trim()
+      .replace(/\s+/g, " ")
+      .toLowerCase()
+      .replace(/lets?streamit/g, "letsstreamit")
+      .replace(/licence/g, "license");
+  const product = normalize(value);
+  return PANEL_LICENSE_PRODUCTS.some((known) => normalize(known) === product);
 }
 
 /** The plan/tier named in a set of details, or "" when none is. */

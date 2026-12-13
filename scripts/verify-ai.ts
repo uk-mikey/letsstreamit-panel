@@ -582,6 +582,41 @@ const freeInfo = panelLicenseInfoFromValidation(
 check("a valid reply that names Free is read", freeInfo.plan === "Free", freeInfo.plan);
 check("and its Pro gate stays locked", !panelPlanUnlocksPro(freeInfo.plan));
 
+const freeLicenseInfo = panelLicenseInfoFromValidation(
+  {
+    valid: true,
+    license: {
+      product: { name: "LetStreamIt Free License" },
+      entitlements: { tier: "Free" },
+    },
+  },
+  KEY
+);
+check("the server's Free Licence product unlocks the panel", freeLicenseInfo.status === "Active", freeLicenseInfo);
+check("and keeps AI and Red5 Pro locked", !panelPlanUnlocksPro(freeLicenseInfo.plan));
+
+const proLicenseInfo = panelLicenseInfoFromValidation(
+  {
+    valid: true,
+    license: {
+      product: { name: "LetStreamIt Pro License" },
+      entitlements: { tier: "Pro" },
+    },
+  },
+  KEY
+);
+check(
+  "the server's Pro Licence product unlocks the Pro features",
+  proLicenseInfo.plan === "Pro" && panelPlanUnlocksPro(proLicenseInfo.plan),
+  proLicenseInfo.plan
+);
+
+const oldPanelProduct = panelLicenseInfoFromValidation(
+  { valid: true, license: { product: { name: "LetsStreamIt Panel" } } },
+  KEY
+);
+check("a key named the old way still unlocks the panel", oldPanelProduct.status === "Active");
+
 const noPlanInfo = panelLicenseInfoFromValidation(
   { valid: true, license: { product: { name: "LetsStreamIt Panel" } } },
   KEY
