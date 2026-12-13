@@ -46,6 +46,7 @@ import {
   panelLicenseInfoFromActivation,
   panelLicenseInfoFromValidation,
   panelLicensePlan,
+  panelLicenseWriteToken,
   panelLicenseReasonMessage,
   panelLicenseStatusUrl,
   panelPlanUnlocksPro,
@@ -568,6 +569,35 @@ check(
 );
 check("its expiry is shown", activationInfo.expiresAt?.startsWith("2099-01-01") === true, activationInfo.expiresAt);
 check("the full key is not in its details", !JSON.stringify(activationInfo).includes(KEY));
+
+const activationWithWriteToken = { ...ACTIVATION, write_token: "lsk_live_write_token_12345" };
+check(
+  "a write token beside the licence is read",
+  panelLicenseWriteToken(activationWithWriteToken) === "lsk_live_write_token_12345",
+  panelLicenseWriteToken(activationWithWriteToken)
+);
+const activationWithApiKey = {
+  ...ACTIVATION,
+  license: { ...ACTIVATION.license, api_key: "lsk_live_licence_key_12345" },
+};
+check(
+  "a write token inside the licence is read",
+  panelLicenseWriteToken(activationWithApiKey) === "lsk_live_licence_key_12345",
+  panelLicenseWriteToken(activationWithApiKey)
+);
+const activationWithBareToken = { ...ACTIVATION, token: "lsk_live_bare_token_12345" };
+check(
+  "a bare token with the write prefix is read",
+  panelLicenseWriteToken(activationWithBareToken) === "lsk_live_bare_token_12345",
+  panelLicenseWriteToken(activationWithBareToken)
+);
+const activationWithLicenceToken = { ...ACTIVATION, token: "eyJhbGciOiJIUzI1NiJ9.payload.signature" };
+check(
+  "a bare token without the write prefix is not saved",
+  panelLicenseWriteToken(activationWithLicenceToken) === ""
+);
+const activationWithKey = { ...ACTIVATION, token: KEY };
+check("the licence key is never saved as a write token", panelLicenseWriteToken(activationWithKey) === "");
 
 const freeInfo = panelLicenseInfoFromValidation(
   {

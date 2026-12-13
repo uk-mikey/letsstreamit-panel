@@ -72,6 +72,9 @@ export const PANEL_LICENSE_PRODUCTS: readonly string[] = [
 export const PANEL_LICENSE_KEY_SETTING = "panel_license_key";
 export const PANEL_LICENSE_INFO_SETTING = "panel_license_info";
 export const PANEL_LICENSE_INSTANCE_SETTING = "panel_license_instance";
+/** The licence server the key was activated on, and its write token. */
+export const PANEL_LICENSE_API_URL_SETTING = "license_api_url";
+export const PANEL_LICENSE_WRITE_TOKEN_SETTING = "license_api_token";
 
 /** The sentence the guards use when the panel is locked. */
 export const PANEL_LICENSE_MESSAGE =
@@ -256,6 +259,14 @@ export type ApiActivation = {
   product?: ApiProduct;
   activations_used?: unknown;
   activation_limit?: unknown;
+  /** A write token the server may hand back with the activation. */
+  write_token?: unknown;
+  writeToken?: unknown;
+  api_key?: unknown;
+  apiKey?: unknown;
+  api_token?: unknown;
+  apiToken?: unknown;
+  token?: unknown;
 };
 
 export type ApiValidation = ApiActivation & {
@@ -385,6 +396,57 @@ export async function licensePost<T>(
     lastError ??
     new PanelLicenseError("No licence server could check this key.", "unreachable")
   );
+}
+
+/** The shape every write token keeps: 8-200 digits, letters or . _ ~ -. */
+const WRITE_TOKEN_PATTERN = /^[A-Za-z0-9._~-]{8,200}$/;
+
+/**
+ * A write token the licence server returned with an activation or validation,
+ * when it returned one. The server names it `write_token` or `api_key`; a bare
+ * `token` is accepted only with the `lsk_` prefix a write key carries, so a
+ * licence token or the key itself is never mistaken for a write token.
+ */
+export function panelLicenseWriteToken(data: ApiActivation): string {
+  const sources: Record<string, unknown>[] = [
+    data as unknown as Record<string, unknown>,
+    (data.license ?? {}) as Record<string, unknown>,
+  ];
+  const named = ["write_token", "writeToken", "api_key", "apiKey", "api_token", "apiToken"];
+  for (const source of sources) {
+    for (const name of named) {
+      const value = source[name];
+      if (typeof value === "string") {
+        const token = value.trim();
+        if (WRITE_TOKEN_PATTERN.test(token)) return token;
+      }
+    }
+  }
+  for (const source of sources) {
+    const value = source.token;
+    if (typeof value !== "string") continue;
+    const token = value.trim();
+    if (/^lsk_/i.test(token) && WRITE_TOKEN_PATTERN.test(token)) return token;
+  }
+  return "";
+}
+
+/** Remember the server that answered and any write token it sent back. */
+async function rememberLicenseServer(data: ApiActivation, server: string): Promise<void> {
+  try {
+    await setSetting(
+      PANEL_LICENSE_API_URL_SETTING,
+      `${server.replace(/\/+$/, "")}/api/v1`
+    );
+    const token = panelLicenseWriteToken(data);
+    if (token) await setSetting(PANEL_LICENSE_WRITE_TOKEN_SETTING, token);
+  } catch (err) {
+    // Saving these must never turn a good activation into a failure.
+    console.error(
+      "[panel/license] could not save the licence server details:",
+      (err as Error).message
+    );
+  }
 }
 
 /** The first non-empty text among the values. */
@@ -688,7 +750,9 @@ async function activatePanelLicense(
     instance_id: instance,
     device_name: "LetsStreamIt Panel",
   });
-  return panelLicenseInfoFromActivation(data, key, server);
+  const info = panelLicenseInfoFromActivation(data, key, server);
+  await rememberLicenseServer(data, server);
+  return info;
 }
 
 /** Ask the servers whether the seat is still good. */
@@ -702,7 +766,9 @@ async function validatePanelLicense(
     { license_key: key, instance_id: instance },
     true
   );
-  return panelLicenseInfoFromValidation(data, key, server, fallbackFromInfo(previous ?? null));
+  const info = panelLicenseInfoFromValidation(data, key, server, fallbackFromInfo(previous ?? null));
+  await rememberLicenseServer(data, server);
+  return info;
 }
 
 async function clearPanelLicense(): Promise<void> {

@@ -26,6 +26,7 @@ export function ProFeatureNotice({ feature }: { feature: "AI" | "Red5 Pro" }) {
 export function PanelLicenseForm({ replacing = false }: { replacing?: boolean }) {
   const router = useRouter();
   const [key, setKey] = useState("");
+  const [writeToken, setWriteToken] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -37,7 +38,7 @@ export function PanelLicenseForm({ replacing = false }: { replacing?: boolean })
       const res = await fetch("/api/license", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ key }),
+        body: JSON.stringify({ key, writeToken }),
       });
       const data = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) {
@@ -45,6 +46,7 @@ export function PanelLicenseForm({ replacing = false }: { replacing?: boolean })
         return;
       }
       setKey("");
+      setWriteToken("");
       router.refresh();
     } catch {
       setError("Network error — the licence server was not reached.");
@@ -78,6 +80,24 @@ export function PanelLicenseForm({ replacing = false }: { replacing?: boolean })
             value={key}
             disabled={busy}
             onChange={(event) => setKey(event.target.value)}
+          />
+        </Field>
+
+        <Field
+          label="Write token (optional)"
+          hint="Lets this panel issue customer keys. Paste the lsk_… write key from the licence server, or leave it empty and add it later in Server settings."
+        >
+          <input
+            className="input"
+            name="license_write_token"
+            type="password"
+            maxLength={200}
+            autoComplete="off"
+            spellCheck={false}
+            placeholder="lsk_…"
+            value={writeToken}
+            disabled={busy}
+            onChange={(event) => setWriteToken(event.target.value)}
           />
         </Field>
 

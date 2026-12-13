@@ -6,6 +6,7 @@ import {
   refreshPanelLicense,
   savePanelLicense,
 } from "@/lib/panel-license";
+import { LicenseInputError, saveLicenseServerSettings } from "@/lib/license-server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -67,9 +68,9 @@ export async function POST(req: NextRequest) {
     return noStore({ error: "Only an administrator can set the licence." }, 403);
   }
 
-  let body: { key?: unknown; action?: unknown };
+  let body: { key?: unknown; action?: unknown; writeToken?: unknown };
   try {
-    body = (await req.json()) as { key?: unknown; action?: unknown };
+    body = (await req.json()) as { key?: unknown; action?: unknown; writeToken?: unknown };
   } catch {
     return noStore({ error: "Invalid JSON body." }, 400);
   }
@@ -78,6 +79,16 @@ export async function POST(req: NextRequest) {
     if (body.action === "deactivate") {
       await deactivatePanelLicense();
       return noStore({ ok: true, active: false });
+    }
+
+    if (
+      body.action !== "refresh" &&
+      typeof body.writeToken === "string" &&
+      body.writeToken.trim()
+    ) {
+      // The write token is what lets this panel issue customer keys. It is
+      // optional on the form, but when given it is saved beside the licence.
+      await saveLicenseServerSettings({ token: body.writeToken.trim() });
     }
 
     const info =
@@ -90,6 +101,9 @@ export async function POST(req: NextRequest) {
     if (err instanceof PanelLicenseError) {
       const gateway = err.code === "unreachable" || err.code === "unverified";
       return noStore({ error: err.message }, gateway ? 502 : 400);
+    }
+    if (err instanceof LicenseInputError) {
+      return noStore({ error: err.message }, 400);
     }
     console.error("[panel/license] check failed:", err);
     return noStore({ error: "The licence check failed. Try again." }, 500);
