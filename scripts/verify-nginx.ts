@@ -41,6 +41,7 @@ import {
   nginxCertDir,
   nginxCertKeyPath,
   nginxCertPemPath,
+  nginxNeedsStart,
   publishCertificateToNginx,
   renderNginxSite,
   siteDomain,
@@ -282,6 +283,33 @@ section("The stock nginx page cannot stand in for the panel");
 
 const nginxSource = fs.readFileSync(path.join(process.cwd(), "src", "lib", "nginx.ts"), "utf8");
 const syncSite = /export async function syncNginxSite\([\s\S]*?\n}\n/.exec(nginxSource)?.[0] ?? "";
+const startHelper = /^function startNginxIfStopped\(\)[\s\S]*?^}\n/m.exec(nginxSource)?.[0] ?? "";
+check(
+  "a stopped, failed or shutting-down nginx service is started; active or unknown is left alone",
+  ["inactive", "failed", "deactivating"].every(nginxNeedsStart) &&
+    ["active", "activating", "reloading", "unknown", ""].every((state) => !nginxNeedsStart(state)),
+  ["inactive", "failed", "deactivating", "active", "unknown"].map((state) => `${state}:${nginxNeedsStart(state)}`)
+);
+check(
+  "on a systemd host the helper probes the nginx state and starts it when it is down",
+  startHelper.includes('fs.existsSync("/run/systemd/system")') &&
+    startHelper.includes('run("systemctl", ["is-active", "nginx"]') &&
+    startHelper.includes("nginxNeedsStart(state)") &&
+    startHelper.includes('run("systemctl", ["start", "nginx"]'),
+  startHelper.split("\n").filter((line) => line.includes("systemctl") || line.includes("nginxNeedsStart"))
+);
+check(
+  "the site updater starts nginx only after nginx -t accepts the written site",
+  syncSite.includes("startNginxIfStopped()") &&
+    syncSite.indexOf('run("nginx", ["-t"]') !== -1 &&
+    syncSite.indexOf('run("nginx", ["-t"]') < syncSite.indexOf("startNginxIfStopped()"),
+  syncSite.split("\n").filter((line) => line.includes("nginx -t") || line.includes("startNginxIfStopped"))
+);
+check(
+  "a failed start is reported as a failed site step, not hidden",
+  /if \(!start\.ok\)[\s\S]*?ok: false/.test(syncSite) && syncSite.includes("start.detail"),
+  syncSite.split("\n").filter((line) => line.includes("start"))
+);
 check(
   "the site writer defaults to the configured domain (or the certificate name), never `_` without a reason",
   syncSite.includes("await siteDomain()") && !/input\?\.domain\?\.trim\(\) \|\| "_"/.test(syncSite),

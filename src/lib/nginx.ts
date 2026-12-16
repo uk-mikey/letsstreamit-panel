@@ -21,7 +21,8 @@
  *      site config also named a *different* path under),
  *   2. a site config that names those published paths as `ssl_certificate` /
  *      `ssl_certificate_key` (also this file), and
- *   3. a reload, so nginx re-reads it (web-services.ts).
+ *   3. a reload, so nginx re-reads it (web-services.ts) — or a start, when the
+ *      service is stopped or failed and the written site passes `nginx -t`.
  *
  * `syncNginxSite()` does the first and is called from
  * {@link applyCertificateToServices} — after an issuance, a renewal and the
@@ -365,12 +366,44 @@ async function panelOwnsWebPorts(): Promise<boolean> {
 }
 
 /**
+ * True when `systemctl is-active` names a state that means nginx is not serving:
+ * stopped (`inactive`), failed after a bad config, or shutting down. `unknown`
+ * (no such unit) and empty output are not stopped services and are left alone.
+ */
+export function nginxNeedsStart(activeState: string): boolean {
+  return activeState === "inactive" || activeState === "failed" || activeState === "deactivating";
+}
+
+/**
+ * Start nginx when it is installed, the newly written site passed `nginx -t`,
+ * and the service is stopped or failed. Best effort: a host without systemd is
+ * left alone, and a start failure is returned as a sentence instead of thrown.
+ */
+function startNginxIfStopped(): { ok: boolean; detail: string } {
+  if (!fs.existsSync("/run/systemd/system")) return { ok: true, detail: "" };
+  const probe = run("systemctl", ["is-active", "nginx"], 4000);
+  const state = probe.out.split("\n")[0]?.trim() ?? "";
+  if (!nginxNeedsStart(state)) return { ok: true, detail: "" };
+  const started = run("systemctl", ["start", "nginx"], 20_000);
+  if (started.ok) {
+    console.log(`[nginx] started nginx (it was ${state}) after the site config passed nginx -t.`);
+    return { ok: true, detail: " nginx was not running, so the panel started it." };
+  }
+  return {
+    ok: false,
+    detail: `nginx was not running and could not be started: ${started.out.split("\n").slice(-3).join(" ").slice(0, 300)}`,
+  };
+}
+
+/**
  * Write (or refresh) the panel's nginx site so it serves the current
  * certificate, and report what happened as a sentence.
  *
  * Never throws. A read-only `/etc/nginx` is reported with the path the operator
  * can write by hand instead of failing the certificate flow. Nothing is written
  * when the panel is the thing holding 80 and 443 — see {@link panelOwnsWebPorts}.
+ * After `nginx -t` accepts the written site, a stopped or failed nginx service
+ * is started so the domain comes back without a manual systemctl restart.
  */
 export async function syncNginxSite(input?: { domain?: string; panelPort?: number }): Promise<NginxSyncStep> {
   const file = nginxSitePath();
@@ -455,11 +488,21 @@ export async function syncNginxSite(input?: { domain?: string; panelPort?: numbe
     };
   }
 
+  const start = startNginxIfStopped();
+  if (!start.ok) {
+    return {
+      service: "nginx site",
+      ok: false,
+      detail: `Wrote ${file} and \`nginx -t\` accepted it, but ${start.detail}`,
+    };
+  }
+
   return {
     service: "nginx site",
     ok: true,
-    detail: tls
-      ? `${file} now serves https://${domain} with the certificate at ${target.pem}${note}.`
-      : `${file} written for http://${domain} — it will name the certificate on the next issuance.`,
+    detail:
+      (tls
+        ? `${file} now serves https://${domain} with the certificate at ${target.pem}${note}.`
+        : `${file} written for http://${domain} — it will name the certificate on the next issuance.`) + start.detail,
   };
 }

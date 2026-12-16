@@ -2176,7 +2176,9 @@ rather than a first-run default:
   the published copies, and **reloads the reverse proxy itself** the moment a certificate
   is issued or renewed
   (`systemctl reload …`, falling back to `service` and then the server's own signal),
-  which is what makes a renewal actually show up. Icecast is different — it reads
+  which is what makes a renewal actually show up. If nginx is installed, its site config
+  passes `nginx -t`, and the service is stopped or failed, the panel starts it, so the
+  domain comes back without a manual `systemctl restart`. Icecast is different — it reads
   `current.pem` when a station starts — so **Admin → Server settings → SSL →
   *Reload web server & restart stations*** restarts the stations that are on air. That
   costs listeners a few seconds each, which is why it is a button and not automatic. The

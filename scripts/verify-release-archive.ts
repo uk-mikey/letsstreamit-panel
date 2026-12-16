@@ -12,7 +12,10 @@
  * version/checksum guards out of both the embedded and the published installer
  * and runs them against that archive, then requires all three local installer
  * copies and the live GitHub backup installer (BACKUP_INSTALL_URL) to pin the
- * same bytes before the archive is written for publishing.
+ * same bytes before the archive is written for publishing. For a
+ * raw.githubusercontent.com URL it reads the repository content through the
+ * GitHub contents API, because raw's CDN can serve a five-minute-old copy right
+ * after an upload.
  *
  * Archive mtimes are normalized and the embedded copy always drops the pin, so
  * writing the pin does not change the archive bytes. The default run is
@@ -116,34 +119,60 @@ interface RemoteInstaller {
   detail: string;
 }
 
-async function fetchRemoteInstaller(url: string): Promise<RemoteInstaller> {
+function githubContentsUrl(rawUrl: string): string | null {
   try {
-    // GitHub's raw CDN caches a path for up to five minutes. A per-run query
-    // value makes the check read the file just uploaded instead of yesterday's
-    // cached copy.
-    const requestUrl = new URL(url);
-    requestUrl.searchParams.set("release_check", String(Date.now()));
-    const response = await fetch(requestUrl, {
-      cache: "no-store",
-      signal: AbortSignal.timeout(GITHUB_TIMEOUT_MS),
-      headers: { "user-agent": "letsstreamit-verify-release", "cache-control": "no-cache" },
-    });
-    const text = await response.text();
-    const bytes = Buffer.byteLength(text);
-    return {
-      ok: response.ok,
-      bytes,
-      pin: STRICT_PIN_LINE.exec(text)?.[1] ?? "",
-      detail: `HTTP ${response.status}, ${bytes} bytes`,
-    };
-  } catch (error) {
-    return {
-      ok: false,
-      bytes: 0,
-      pin: "",
-      detail: error instanceof Error ? error.message : String(error),
-    };
+    const url = new URL(rawUrl);
+    if (url.hostname !== "raw.githubusercontent.com") return null;
+    const [owner, repo, branch, ...file] = url.pathname.split("/").filter(Boolean);
+    if (!owner || !repo || !branch || file.length === 0) return null;
+    return `https://api.github.com/repos/${owner}/${repo}/contents/${file.join("/")}?ref=${encodeURIComponent(branch)}`;
+  } catch {
+    return null;
   }
+}
+
+async function fetchRemoteInstaller(url: string): Promise<RemoteInstaller> {
+  const apiUrl = githubContentsUrl(url);
+  const candidates: Array<{ url: string; accept: string; source: string }> = [];
+  if (apiUrl) {
+    candidates.push({ url: apiUrl, accept: "application/vnd.github.raw+json", source: "GitHub contents API" });
+  }
+  // A per-run query value avoids a cached copy for a non-GitHub mirror.
+  const direct = new URL(url);
+  direct.searchParams.set("release_check", String(Date.now()));
+  candidates.push({ url: direct.toString(), accept: "*/*", source: "backup URL" });
+
+  let lastError = "no response";
+  for (const candidate of candidates) {
+    try {
+      const requestUrl = new URL(candidate.url);
+      requestUrl.searchParams.set("release_check", String(Date.now()));
+      const response = await fetch(requestUrl, {
+        cache: "no-store",
+        signal: AbortSignal.timeout(GITHUB_TIMEOUT_MS),
+        headers: {
+          "user-agent": "letsstreamit-verify-release",
+          "cache-control": "no-cache",
+          accept: candidate.accept,
+        },
+      });
+      const text = await response.text();
+      const bytes = Buffer.byteLength(text);
+      if (!response.ok) {
+        lastError = `${candidate.source}: HTTP ${response.status}, ${bytes} bytes`;
+        continue;
+      }
+      return {
+        ok: true,
+        bytes,
+        pin: STRICT_PIN_LINE.exec(text)?.[1] ?? "",
+        detail: `${candidate.source}: HTTP ${response.status}, ${bytes} bytes`,
+      };
+    } catch (error) {
+      lastError = `${candidate.source}: ${error instanceof Error ? error.message : String(error)}`;
+    }
+  }
+  return { ok: false, bytes: 0, pin: "", detail: lastError };
 }
 
 function functionSource(source: string, name: string): string {
