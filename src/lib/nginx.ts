@@ -270,9 +270,12 @@ export function renderNginxSite(host: NginxSiteHost & { tls: boolean }): string 
 
   const port443 = [
     "server {",
-    "    listen 443 ssl;",
-    "    listen [::]:443 ssl;",
-    "    http2 on;",
+    // HTTP/2 belongs on the listen line: the separate `http2 on;` directive
+    // only exists in nginx 1.25.1 and newer, while older nginx (1.18 on Ubuntu
+    // 20.04, for example) refuses it with `unknown directive "http2"` and the
+    // service fails to start. The listen parameter works on both.
+    "    listen 443 ssl http2;",
+    "    listen [::]:443 ssl http2;",
     `    server_name ${host.domain};`,
     "",
     `    ssl_certificate     ${host.certPem};`,

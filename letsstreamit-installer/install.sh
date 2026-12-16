@@ -246,7 +246,7 @@ SCRIPT_RELEASE="1.1.12"
 # version string is never unpacked over a panel — the version guard cannot see
 # any of those. Bump with each release, next to the archive's filename.
 if [ -n "${SOURCE_SHA256:-}" ]; then SOURCE_SHA256_GIVEN=1; else SOURCE_SHA256_GIVEN=0; fi
-SOURCE_SHA256="${SOURCE_SHA256:-bc4a0f1aac82e788ec09710913458997931de12ba8f749add660f85c91e75949}"
+SOURCE_SHA256="${SOURCE_SHA256:-86c9b42316948e229e39641377317d42fde454865c9114fb523d878fa95e239a}"
 # A hosted manifest (src/lib/hosted-manifest.ts) can supply the source URL and the
 # version being installed; an explicit SOURCE_URL always wins over it.
 MANIFEST_URL="${MANIFEST_URL:-}"
@@ -2572,9 +2572,8 @@ setup_proxy() {
 $(printf '%s\n' \
         "" \
         "server {" \
-        "    listen 443 ssl;" \
-        "    listen [::]:443 ssl;" \
-        "    http2 on;" \
+        "    listen 443 ssl http2;" \
+        "    listen [::]:443 ssl http2;" \
         "    server_name $DOMAIN;" \
         "" \
         "    # Issued in Admin → Server settings → SSL; renewed in place." \

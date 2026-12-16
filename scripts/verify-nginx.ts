@@ -140,7 +140,16 @@ section("With a certificate: the site serves it");
 const tls = renderNginxSite({ ...host, tls: true });
 check("the certificate is named", tls.includes(`ssl_certificate     ${certPemPath()};`), tls.split("\n").filter((l) => l.includes("ssl_certificate")));
 check("the key is named", tls.includes(`ssl_certificate_key ${certKeyPath()};`));
-check("the site listens on 443", /listen 443 ssl;/.test(tls));
+check(
+  "the site listens on 443 with http2 on the listen line (nginx before 1.25.1 accepts it)",
+  tls.includes("listen 443 ssl http2;") && tls.includes("listen [::]:443 ssl http2;"),
+  tls.split("\n").filter((l) => l.includes("listen 443") || l.includes("http2"))
+);
+check(
+  "there is no standalone `http2 on;` directive, which older nginx rejects",
+  !tls.includes("http2 on;"),
+  tls.split("\n").filter((l) => l.includes("http2 on"))
+);
 check("it also listens on 80, or renewals could never validate", /listen 80;/.test(tls));
 check(
   "the ACME challenge is proxied on port 80, not redirected",
@@ -153,7 +162,7 @@ check("the proxied app port is the panel's own", tls.includes("proxy_pass http:/
 check("a large upload is not refused by the proxy", tls.includes("client_max_body_size 1g;"));
 check("the real host reaches the app", tls.includes("proxy_set_header Host $host;"));
 check("the server_name is the domain", tls.includes("server_name radio.example.com;"));
-check("there is exactly one https server block", (tls.match(/listen 443 ssl;/g) ?? []).length === 1);
+check("there is exactly one https server block", (tls.match(/listen 443 ssl(?: http2)?;/g) ?? []).length === 1);
 
 section("Without a certificate: the site still serves, over http");
 
@@ -205,6 +214,13 @@ check(
   "a missing certificate must not break `nginx -t` and take the site down"
 );
 check("it makes the key readable by nginx", nginxBlock.includes("chmod 640"));
+check(
+  "the installer's https block also uses listen 443 ssl http2 and no standalone http2 directive",
+  nginxBlock.includes('"    listen 443 ssl http2;"') &&
+    nginxBlock.includes('"    listen [::]:443 ssl http2;"') &&
+    !installer.includes("http2 on;"),
+  nginxBlock.split("\n").filter((l) => l.includes("listen 443") || l.includes("http2 on"))
+);
 check(
   "the installer can be told the mail server too",
   installer.includes("SMTP_HOST") && /wrote the mail server settings/.test(installer)
