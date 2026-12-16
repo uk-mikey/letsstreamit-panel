@@ -23,6 +23,7 @@ import {
 } from "@/lib/server-load";
 import { Fact, Meter, toneBadge } from "@/components/usage";
 import { ReleaseCheck } from "@/components/release-check";
+import { PanelUrlCheck } from "@/components/panel-url-check";
 // Which ports the panel answers on, and the wording for them — the same pure
 // module the setup wizard and the run-time listener read.
 import { portsLabel, privilegedPortNote } from "@/lib/panel-ports";
@@ -366,6 +367,9 @@ export function AdminHealth() {
             {/* The running version lives here, beside the rest of what this box
                 is, and the update check sits with it instead of in the nav bar. */}
             <ReleaseCheck version={health.release} />
+            {/* What a visitor sees at the panel's public address — the check
+                warns when stock nginx answers there instead of the panel. */}
+            <PanelUrlCheck />
             <Fact label="Data directory" value={health.server.dataDir} />
             <Fact
               label="Disk free"
