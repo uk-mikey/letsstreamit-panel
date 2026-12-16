@@ -46,6 +46,7 @@ import {
   renderNginxSite,
   siteDomain,
 } from "../src/lib/nginx";
+import { normalizeHostname } from "../src/lib/hostname";
 
 let checks = 0;
 let failures = 0;
@@ -179,6 +180,49 @@ section("A bare IP host is a legal site name");
 
 const bare = renderNginxSite({ ...host, domain: "_", tls: false });
 check("a missing domain becomes `_`, not an empty server_name", bare.includes("server_name _;"), bare.split("\n").find((l) => l.includes("server_name")));
+
+section("Hostile values cannot add nginx directives");
+
+const hostileDomain = renderNginxSite({
+  ...host,
+  domain: "evil.example; include /etc/passwd;\nserver_name x",
+  tls: true,
+});
+check(
+  "a domain with a newline or semicolon falls back to `_`",
+  hostileDomain.includes("server_name _;") &&
+    !hostileDomain.includes("include /etc/passwd") &&
+    !hostileDomain.includes("server_name x"),
+  hostileDomain.split("\n").filter((line) => line.includes("server_name"))
+);
+const hostilePort = renderNginxSite({ ...host, panelPort: 99999, tls: true });
+check(
+  "an invalid panel port falls back to 3000",
+  hostilePort.includes("proxy_pass http://127.0.0.1:3000;") && !hostilePort.includes("99999"),
+  hostilePort.split("\n").filter((line) => line.includes("proxy_pass"))
+);
+const hostilePaths = renderNginxSite({
+  ...host,
+  certPem: "/tmp/fullchain.pem; include /etc/passwd; #",
+  certKey: "/tmp/privkey.pem\nserver_name evil",
+  tls: true,
+});
+check(
+  "unsafe certificate paths fall back to the published nginx paths",
+  hostilePaths.includes("ssl_certificate     /etc/nginx/ssl/letsstreamit/fullchain.pem;") &&
+    hostilePaths.includes("ssl_certificate_key /etc/nginx/ssl/letsstreamit/privkey.pem;") &&
+    !hostilePaths.includes("include /etc/passwd") &&
+    !hostilePaths.includes("server_name evil"),
+  hostilePaths.split("\n").filter((line) => line.includes("ssl_certificate"))
+);
+check(
+  "hostname validation rejects schemes, underscores, ports and paths",
+  normalizeHostname("https://Radio.Example.com/") === "radio.example.com" &&
+    normalizeHostname("radio.example.com.") === "radio.example.com" &&
+    normalizeHostname("radio.example.com:3000") === null &&
+    normalizeHostname("bad_name.example.com") === null &&
+    normalizeHostname("evil.example; include /etc/passwd") === null
+);
 
 section("The installer names the same certificate");
 

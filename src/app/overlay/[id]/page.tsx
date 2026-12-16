@@ -24,6 +24,8 @@ export default async function OverlayPage({ params }: { params: Promise<{ id: st
       <style>{`html, body { background: transparent !important; margin: 0; overflow: hidden; }`}</style>
       <div
         id="np-root"
+        data-station-id={st.id}
+        data-offline-label={`${st.name} — off air`}
         style={{
           display: "inline-flex",
           alignItems: "center",
@@ -55,12 +57,17 @@ export default async function OverlayPage({ params }: { params: Promise<{ id: st
       </div>
       <script
         dangerouslySetInnerHTML={{
+          // Static script only. Station data is read from data-* attributes so
+          // a station name containing </script> cannot break out of this tag.
           __html: `setInterval(async () => {
   try {
-    const r = await fetch("/api/v1/stations/${st.id}", { cache: "no-store" });
+    const root = document.getElementById("np-root");
+    if (!root) return;
+    const id = encodeURIComponent(root.dataset.stationId || "");
+    const r = await fetch("/api/v1/stations/" + id, { cache: "no-store" });
     const d = await r.json();
     const np = d.nowplaying || {};
-    document.getElementById("np-title").textContent = np.title || ${JSON.stringify(`${st.name} — off air`)};
+    document.getElementById("np-title").textContent = np.title || root.dataset.offlineLabel || "";
     document.getElementById("np-listeners").textContent = np.listeners != null ? "♪ " + np.listeners : "";
   } catch {}
 }, 20000);`,

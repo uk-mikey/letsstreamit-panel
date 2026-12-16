@@ -17,7 +17,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 
 let checks = 0;
 let failures = 0;
@@ -1367,6 +1367,60 @@ if (installRed5Free && red5FreeInstalled && ensureJava21 && ensureTar) {
   } finally {
     fs.rmSync(red5Work, { recursive: true, force: true });
   }
+}
+
+section("Installer · hostile environment values are rejected before use");
+
+const validationDir = fs.mkdtempSync(path.join(os.tmpdir(), "lss-validate-"));
+try {
+  const runInstallerWith = (env: Record<string, string>) => {
+    const result = spawnSync("sh", [path.join(root, "public", "install.sh"), "logs"], {
+      env: { ...process.env, APP_DIR: path.join(validationDir, "app"), DRY_RUN: "1", ...env },
+      encoding: "utf8",
+      timeout: 5000,
+    });
+    return { status: result.status, stderr: result.stderr ?? "" };
+  };
+  const pwn = path.join(validationDir, "pwned");
+
+  const badDomain = runInstallerWith({ DOMAIN: `evil.example; touch ${pwn}` });
+  check(
+    "a DOMAIN with shell syntax is refused before the proxy config is built",
+    badDomain.status !== 0 && /DOMAIN must be a plain hostname/.test(badDomain.stderr) && !fs.existsSync(pwn),
+    badDomain
+  );
+  const badSource = runInstallerWith({ SOURCE_URL: "http://evil.example/source.tar.gz" });
+  check(
+    "a plain-http SOURCE_URL is refused",
+    badSource.status !== 0 && /SOURCE_URL must be an https/.test(badSource.stderr),
+    badSource
+  );
+  const badManifest = runInstallerWith({ MANIFEST_URL: "http://evil.example/hosted.manifest.json" });
+  check(
+    "a plain-http MANIFEST_URL is refused",
+    badManifest.status !== 0 && /MANIFEST_URL must be an https/.test(badManifest.stderr),
+    badManifest
+  );
+  const badPort = runInstallerWith({ PANEL_PORT: `3000; touch ${pwn}` });
+  check(
+    "a PANEL_PORT with shell syntax is refused",
+    badPort.status !== 0 && /PANEL_PORT must be a port number/.test(badPort.stderr) && !fs.existsSync(pwn),
+    badPort
+  );
+  const badSmtp = runInstallerWith({ SMTP_HOST: "smtp.example.com\nNODE_OPTIONS=--require /tmp/x" });
+  check(
+    "an SMTP value with a newline cannot inject another .env.local line",
+    badSmtp.status !== 0 && /SMTP_HOST contains control characters/.test(badSmtp.stderr),
+    badSmtp
+  );
+  const badArchive = runInstallerWith({ RED5_FREE_ARCHIVE_URL: `https://evil.example/x; touch ${pwn}` });
+  check(
+    "an archive URL with shell syntax is refused",
+    badArchive.status !== 0 && /RED5_FREE_ARCHIVE_URL must be an https/.test(badArchive.stderr),
+    badArchive
+  );
+} finally {
+  fs.rmSync(validationDir, { recursive: true, force: true });
 }
 
 console.log(`\n${checks} checks · ${failures === 0 ? "ALL CHECKS PASSED" : `${failures} CHECK(S) FAILED`}`);

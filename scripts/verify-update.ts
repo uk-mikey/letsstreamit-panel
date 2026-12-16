@@ -198,9 +198,17 @@ check(
     "https://onair.letsstreamit.com/install.sh"
 );
 check(
-  "a self-hoster's own installer is honoured",
-  installScriptFrom("curl -fsSL http://radio.example.com/install.sh | sh -s -- update") ===
-    "http://radio.example.com/install.sh"
+  "a self-hoster's own https installer is honoured",
+  installScriptFrom("curl -fsSL https://radio.example.com/install.sh | sh -s -- update") ===
+    "https://radio.example.com/install.sh"
+);
+check(
+  "an http installer is refused because the updater runs as root",
+  installScriptFrom("curl -fsSL http://radio.example.com/install.sh | sh -s -- update") === DEFAULT_UPDATE_SCRIPT
+);
+check(
+  "an installer URL with embedded credentials is refused",
+  installScriptFrom("curl -fsSL https://user:pass@radio.example.com/install.sh | sh -s -- update") === DEFAULT_UPDATE_SCRIPT
 );
 for (const [label, line] of [
   ["a second command appended", "curl -fsSL https://x.example/install.sh | sh -s -- update; rm -rf /var/lib"],
@@ -213,13 +221,16 @@ for (const [label, line] of [
 }
 check(
   "the command line runs the installer and records its exit status",
-  /curl -fsSL "\$LST_UPDATE_SCRIPT" \| sh -s -- update/.test(updateCommandLine()) &&
+  /curl --proto '=https' --proto-redir '=https' --tlsv1\.2 -fsSL "\$LST_UPDATE_SCRIPT" \| sh -s -- update/.test(
+    updateCommandLine()
+  ) &&
     /printf "%s\\n" "\$\?" > "\$LST_UPDATE_EXIT"/.test(updateCommandLine()),
   updateCommandLine()
 );
+check("the updater keeps its log and status files private", /umask 077/.test(updateCommandLine()), updateCommandLine());
 check(
   "and neither the URL nor the log path is interpolated into the shell text",
-  !updateCommandLine().includes("http") && !updateCommandLine().includes("/var/lib"),
+  !/(?:https?:\/\/|\/var\/lib)/.test(updateCommandLine()),
   updateCommandLine()
 );
 check(
@@ -231,15 +242,31 @@ check(
 // Run the real command against a stub installer, served from a file:// URL so
 // nothing touches the network: the pipe, the log and the exit-status write are
 // the ones production uses, and the status has to be recorded even on failure.
-if (spawnSync("curl", ["--version"]).status === 0) {
+if (process.platform !== "win32") {
   const shellDir = fs.mkdtempSync(path.join(os.tmpdir(), "lss-update-shell-"));
   try {
     const stub = path.join(shellDir, "install.sh");
     fs.writeFileSync(stub, 'echo "stub installer"\necho "mode: $*"\nexit 3\n');
     const log = path.join(shellDir, "update.log");
     const exit = path.join(shellDir, "update.exit");
+    // curl is stubbed so the https-only flags can be kept while the check stays
+    // offline: the fake curl prints the stub installer to stdout.
+    const binDir = path.join(shellDir, "bin");
+    fs.mkdirSync(binDir);
+    fs.writeFileSync(
+      path.join(binDir, "curl"),
+      '#!/bin/sh\ncat "$FAKE_INSTALLER"\n',
+      { mode: 0o755 }
+    );
     spawnSync("sh", ["-c", updateCommandLine()], {
-      env: { ...process.env, LST_UPDATE_SCRIPT: `file://${stub}`, LST_UPDATE_LOG: log, LST_UPDATE_EXIT: exit },
+      env: {
+        ...process.env,
+        PATH: `${binDir}:${process.env.PATH ?? ""}`,
+        FAKE_INSTALLER: stub,
+        LST_UPDATE_SCRIPT: "https://example.test/install.sh",
+        LST_UPDATE_LOG: log,
+        LST_UPDATE_EXIT: exit,
+      },
     });
     const output = fs.existsSync(log) ? fs.readFileSync(log, "utf8") : "";
     check(
@@ -252,11 +279,13 @@ if (spawnSync("curl", ["--version"]).status === 0) {
       fs.existsSync(exit) && fs.readFileSync(exit, "utf8").trim() === "3",
       fs.existsSync(exit) ? fs.readFileSync(exit, "utf8") : "no exit file"
     );
+    const mode = fs.existsSync(log) ? fs.statSync(log).mode & 0o777 : -1;
+    check("the log created by the updater is readable only by its owner", mode === 0o600, mode.toString(8));
   } finally {
     fs.rmSync(shellDir, { recursive: true, force: true });
   }
 } else {
-  console.log("  note  curl is not installed here — the live command check was skipped");
+  console.log("  note  Windows shell — the live command check was skipped");
 }
 
 // ---------------------------------------------------------------------------
@@ -264,7 +293,13 @@ section("Update · the state machine, on disk");
 // ---------------------------------------------------------------------------
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "lss-update-"));
-const cleanUp = () => fs.rmSync(dir, { recursive: true, force: true });
+const originalGetuid = process.getuid;
+const cleanUp = () => {
+  if (originalGetuid) {
+    Object.defineProperty(process, "getuid", { value: originalGetuid, configurable: true, writable: true });
+  }
+  fs.rmSync(dir, { recursive: true, force: true });
+};
 
 try {
   const idle = updateRun(dir);
@@ -281,6 +316,11 @@ try {
       (guard.allowed ? guard.reason === null : typeof guard.reason === "string" && guard.reason.length > 0),
     guard
   );
+  // The state-machine checks below use an injected runner and never touch the
+  // host; a non-root test runner can still exercise the root-only transition.
+  if (!guard.allowed) {
+    Object.defineProperty(process, "getuid", { value: () => 0, configurable: true, writable: true });
+  }
 
   // A list rather than a variable: the runner runs later, and the compiler is
   // right that a plain `let` assigned in a callback reads as its initial value.
@@ -313,6 +353,13 @@ try {
     (updateLogTail(dir, 1)[0] ?? "").startsWith("# ") && (updateLogTail(dir, 1)[0] ?? "").includes(`v${APP_VERSION}`),
     updateLogTail(dir, 2)
   );
+  if (fs.existsSync(path.join(dir, "update.log")) && fs.existsSync(path.join(dir, "update.json"))) {
+    check(
+      "the update state and log files are private to root",
+      (fs.statSync(path.join(dir, "update.log")).mode & 0o777) === 0o600 &&
+        (fs.statSync(path.join(dir, "update.json")).mode & 0o777) === 0o600
+    );
+  }
 
   const second = startUpdate({ dir, runner: () => ({ pid: process.pid }) });
   check("a second update while one runs is refused", !second.started && /already running/i.test(second.reason ?? ""), second);

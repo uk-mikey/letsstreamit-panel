@@ -9,6 +9,7 @@ import { ensureAdmin, setupAvailable, setupState } from "@/lib/setup";
 import { readTextBody } from "@/lib/request-body";
 import { RateWindow } from "@/lib/rate-window";
 import { clientIp } from "@/lib/turnstile";
+import { normalizeHostname } from "@/lib/hostname";
 
 /**
  * Setup is open only while no active admin exists, but while it is open it is a
@@ -134,6 +135,11 @@ export async function POST(req: NextRequest) {
     if (!validEmail(email)) {
       return Response.json({ error: "Enter a valid email." }, { status: 400 });
     }
+    const requestedDomain = (body.domainName || "").trim();
+    const normalizedDomain = requestedDomain ? normalizeHostname(requestedDomain) : null;
+    if (requestedDomain && !normalizedDomain) {
+      return Response.json({ error: "Enter a valid domain name." }, { status: 400 });
+    }
     const issue = passwordIssues(password);
     if (issue) return Response.json({ error: issue }, { status: 400 });
 
@@ -157,11 +163,7 @@ export async function POST(req: NextRequest) {
     // Host settings the old wizard asked for, derived automatically now.
     // Best-effort: the account is what matters, so never fail setup over these.
     try {
-      const domain =
-        (body.domainName || "")
-          .trim()
-          .replace(/^https?:\/\//, "")
-          .replace(/\/.*$/, "") || (hostIsDomain ? host : "");
+      const domain = normalizedDomain || (hostIsDomain ? normalizeHostname(host) : null) || "";
       if (domain) await setSetting("domain_name", domain);
       const ip = (body.publicIp || "").trim();
       if (ip) await setSetting("public_ip", ip);

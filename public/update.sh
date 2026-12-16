@@ -15,13 +15,27 @@
 set -eu
 
 INSTALLER="${LST_UPDATE_SCRIPT:-https://onair.letsstreamit.com/install.sh}"
+# This script runs as root: only an https URL with no embedded credentials or
+# shell characters is accepted.
+case "$INSTALLER" in
+  https://*) ;;
+  *) echo "update.sh: LST_UPDATE_SCRIPT must be an https:// URL" >&2; exit 1 ;;
+esac
+case "$INSTALLER" in
+  *://*@*) echo "update.sh: LST_UPDATE_SCRIPT must not include credentials" >&2; exit 1 ;;
+esac
+if [ -n "$(printf '%s' "$INSTALLER" | tr -d 'A-Za-z0-9._~:/?#@&=+,;%-')" ]; then
+  echo "update.sh: LST_UPDATE_SCRIPT contains unsafe characters" >&2
+  exit 1
+fi
+umask 077
 TMP="$(mktemp "${TMPDIR:-/tmp}/letsstreamit-update.XXXXXX")" || {
   echo "update.sh: cannot create a temporary file" >&2
   exit 1
 }
 trap 'rm -f "$TMP"' 0 HUP INT TERM
 
-if ! curl -fsSL "$INSTALLER" -o "$TMP"; then
+if ! curl --proto '=https' --proto-redir '=https' --tlsv1.2 -fsSL -o "$TMP" "$INSTALLER"; then
   echo "update.sh: could not download the installer from $INSTALLER" >&2
   exit 1
 fi

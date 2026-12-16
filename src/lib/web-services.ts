@@ -34,6 +34,7 @@
 
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
+import path from "node:path";
 import { eq } from "drizzle-orm";
 import { db } from "./db";
 import { stations } from "./schema";
@@ -105,9 +106,21 @@ function run(bin: string, args: string[], timeoutMs = 10_000): { ok: boolean; ou
 }
 
 function binaryOnPath(name: string): string | null {
-  // `name` is one of the constants above, so this is not a shell-injection point.
-  const res = run("sh", ["-c", `command -v ${name}`], 3000);
-  return res.ok && res.out ? res.out.split("\n")[0].trim() : null;
+  // Scan PATH directly instead of asking a shell. `name` is one of the
+  // constants above, and this never builds a shell command at all.
+  if (!/^[a-z0-9._-]+$/i.test(name) || name.includes("..")) return null;
+  for (const dir of (process.env.PATH || "").split(path.delimiter)) {
+    if (!dir) continue;
+    const candidate = path.join(dir, name);
+    try {
+      if (!fs.statSync(candidate).isFile()) continue;
+      fs.accessSync(candidate, fs.constants.X_OK);
+      return candidate;
+    } catch {
+      /* not here, or not executable */
+    }
+  }
+  return null;
 }
 
 function resolveBinary(candidate: Candidate): string | null {

@@ -246,7 +246,7 @@ SCRIPT_RELEASE="1.1.12"
 # version string is never unpacked over a panel — the version guard cannot see
 # any of those. Bump with each release, next to the archive's filename.
 if [ -n "${SOURCE_SHA256:-}" ]; then SOURCE_SHA256_GIVEN=1; else SOURCE_SHA256_GIVEN=0; fi
-SOURCE_SHA256="${SOURCE_SHA256:-e795647f5bdbb8b18716d3fabb12f7c183b0c0b0fe10434f82b9ff9ab72785e3}"
+SOURCE_SHA256="${SOURCE_SHA256:-bdb9b96d7e8064271a27c21d82583a55e883a2fc0a32c7fffc4cf7002f6ac719}"
 # A hosted manifest (src/lib/hosted-manifest.ts) can supply the source URL and the
 # version being installed; an explicit SOURCE_URL always wins over it.
 MANIFEST_URL="${MANIFEST_URL:-}"
@@ -343,6 +343,98 @@ NODE_BIN=""
 NPM_BIN=""
 NODE_MIN_MAJOR="20"
 
+# Input validators. Every value below is used by a root installer and written
+# into shell commands or config files, so reject anything that could add shell
+# syntax or a second line before it is used.
+safe_url() {
+  case "${1:-}" in
+    https://*|http://127.0.0.1:*|http://127.0.0.1/*|http://localhost:*|http://localhost/*) ;;
+    *) return 1 ;;
+  esac
+  [ -z "$(printf '%s' "$1" | tr -d 'A-Za-z0-9._~:/?#@&=+,;%-')" ] || return 1
+  return 0
+}
+
+safe_hostname() {
+  case "${1:-}" in ""|*[!A-Za-z0-9.-]*|.*|*..*|*.) return 1 ;; esac
+  [ "${#1}" -le 253 ] || return 1
+  return 0
+}
+
+safe_path() {
+  case "${1:-}" in ""|*[!A-Za-z0-9._/+@:-]*) return 1 ;; esac
+  return 0
+}
+
+safe_token() {
+  case "${1:-}" in ""|*[!A-Za-z0-9._-]*) return 1 ;; esac
+  return 0
+}
+
+safe_port() {
+  case "${1:-}" in ""|*[!0-9]*) return 1 ;; esac
+  [ "$1" -ge 1 ] && [ "$1" -le 65535 ]
+}
+
+safe_line() {
+  [ "$(printf '%s' "${1:-}" | tr -d '\000-\037\177')" = "${1:-}" ]
+}
+
+validate_inputs() {
+  if [ -n "$DOMAIN" ] && ! safe_hostname "$DOMAIN"; then
+    die "DOMAIN must be a plain hostname or IP address (letters, digits, dots and hyphens only; no scheme, path, port or spaces)"
+  fi
+  if [ -n "$SERVER_IP" ] && [ "$SERVER_IP" != "<server>" ] && ! safe_hostname "$SERVER_IP"; then
+    die "SERVER_IP must be an IP address or hostname (letters, digits, dots and hyphens only)"
+  fi
+  if [ -n "$TUNNEL_TOKEN" ]; then
+    case "$TUNNEL_TOKEN" in *[!A-Za-z0-9._~+/=-]*) die "TUNNEL_TOKEN contains characters that are not valid in a tunnel token" ;; esac
+  fi
+  if [ -n "$TUNNEL_URL" ] && ! safe_url "$TUNNEL_URL"; then
+    die "TUNNEL_URL must be an https:// URL with no spaces or shell characters"
+  fi
+  for _port in PANEL_PORT VIDEO_RTMP_PORT VIDEO_SRT_PORT SRS_RTMP_PORT RED5_FREE_RTMP_PORT RED5_FREE_HTTP_PORT RED5_RTMP_PORT RED5_HTTP_PORT NGINX_RTMP_PORT NGINX_HLS_PORT STATION_PORT_MIN STATION_PORT_MAX FTP_PORT FTP_PASSIVE_MIN FTP_PASSIVE_MAX; do
+    eval "_val=\${$_port:-}"
+    safe_port "$_val" || die "$_port must be a port number between 1 and 65535"
+  done
+  case "$PANEL_PORTS" in ""|*[!0-9+\ ]*) die "PANEL_PORTS may contain only port numbers separated by + or spaces" ;; esac
+  for _url in SOURCE_URL MANIFEST_URL SC1_URL IKH_URL RSAS_URL RED5_FREE_ARCHIVE_URL; do
+    eval "_val=\${$_url:-}"
+    if [ -n "$_val" ] && ! safe_url "$_val"; then
+      die "$_url must be an https:// URL with no spaces or shell characters"
+    fi
+  done
+  if [ -n "$RED5_ARCHIVE_URL" ]; then
+    case "$RED5_ARCHIVE_URL" in
+      https://*|http://127.0.0.1:*|http://localhost:*|file://*) safe_url "$RED5_ARCHIVE_URL" || safe_path "${RED5_ARCHIVE_URL#file://}" || die "RED5_ARCHIVE_URL is not a safe URL or local path" ;;
+      *) safe_path "$RED5_ARCHIVE_URL" || die "RED5_ARCHIVE_URL is not a safe URL or local path" ;;
+    esac
+  fi
+  for _name in SRS_VERSION RED5_FREE_VERSION RSAS_VERSION IKH_REF; do
+    eval "_val=\${$_name:-}"
+    safe_token "$_val" || die "$_name contains characters that are not safe in a release name"
+  done
+  for _name in APP_DIR RSAS_HOME RSAS_BIN SRS_BIN RED5_HOME RED5_FREE_HOME NGINX_BIN NGINX_RTMP_MODULE; do
+    eval "_val=\${$_name:-}"
+    if [ -n "$_val" ] && ! safe_path "$_val"; then
+      die "$_name contains characters that are not safe in a filesystem path"
+    fi
+  done
+  if [ -n "${NODE_OPTIONS:-}" ]; then
+    case "$NODE_OPTIONS" in *[!A-Za-z0-9._=:/\ -]*) die "NODE_OPTIONS contains unsupported characters" ;; esac
+  fi
+  if [ -n "${SMTP_HOST:-}" ]; then
+    safe_line "$SMTP_HOST" || die "SMTP_HOST contains control characters"
+    safe_port "${SMTP_PORT:-587}" || die "SMTP_PORT must be a port number between 1 and 65535"
+    for _name in SMTP_SECURE SMTP_USER SMTP_PASS EMAIL_FROM; do
+      eval "_val=\${$_name:-}"
+      if [ -n "$_val" ] && ! safe_line "$_val"; then
+        die "$_name contains control characters (a newline would inject another line into .env.local)"
+      fi
+    done
+  fi
+}
+
 say()  { printf '\n==> %s\n' "$*"; }
 info() { printf '    %s\n' "$*"; }
 # No leading '!': a warning line that starts with '!' is negated when pasted
@@ -362,6 +454,16 @@ x() {
 }
 # Best-effort: warn instead of aborting the install.
 xb() { x "$*" || warn "optional step failed: $*"; }
+
+# Fetch an https URL to a file without a shell: the URL is passed as one
+# argument to curl, never parsed by sh. Redirects must stay on https.
+fetch_https() {
+  if [ "$DRY_RUN" = "1" ]; then
+    printf '    $ curl -fsSL --retry 2 -o %s %s\n' "$2" "$1"
+    return 0
+  fi
+  curl --proto '=https' --proto-redir '=https' --tlsv1.2 -fsSL --retry 2 -o "$2" "$1" </dev/null
+}
 
 # ---------------------------------------------------------------------------
 # Hosted manifest (src/lib/hosted-manifest.ts)
@@ -393,18 +495,24 @@ json_nested() {
 read_manifest() {
   [ -n "$MANIFEST_URL" ] || return 0
   MANIFEST_FILE="$(mktemp)"
-  if ! curl -fsSL --retry 2 -o "$MANIFEST_FILE" "$MANIFEST_URL" </dev/null; then
+  if ! curl --proto '=https' --proto-redir '=https' --tlsv1.2 -fsSL --retry 2 -o "$MANIFEST_FILE" "$MANIFEST_URL" </dev/null; then
     warn "could not read the update manifest at $MANIFEST_URL — using SOURCE_URL as given"
     rm -f "$MANIFEST_FILE"
     return 0
   fi
   MANIFEST_VERSION="$(json_string "$MANIFEST_FILE" version)"
+  # The version is shown and reported, and the update line is printed: keep
+  # both to one line with no shell or terminal control characters.
+  case "$MANIFEST_VERSION" in *[!A-Za-z0-9._+-]*) MANIFEST_VERSION="" ;; esac
   MANIFEST_SOURCE="$(json_nested "$MANIFEST_FILE" source url)"
   if [ -z "$MANIFEST_SOURCE" ]; then
     # The short form an operator may hand-write: "source": "https://…/source.tar.gz"
     MANIFEST_SOURCE="$(json_string "$MANIFEST_FILE" source)"
   fi
   MANIFEST_UPDATE="$(json_nested "$MANIFEST_FILE" update command)"
+  if [ -n "$MANIFEST_UPDATE" ] && [ "$(printf '%s' "$MANIFEST_UPDATE" | tr -d '\000-\037\177')" != "$MANIFEST_UPDATE" ]; then
+    MANIFEST_UPDATE=""
+  fi
   MANIFEST_SHA256="$(json_nested "$MANIFEST_FILE" source sha256)"
   # Only a full 64-hex digest is a checksum; anything else is a manifest that
   # meant something else by the key, and a wrong hash would refuse every archive.
@@ -418,6 +526,16 @@ read_manifest() {
     info "manifest: version $MANIFEST_VERSION${MANIFEST_SOURCE:+ · source $MANIFEST_SOURCE}"
   else
     warn "the manifest at $MANIFEST_URL has no version field — reading it as a plain feed"
+  fi
+  if [ -n "$MANIFEST_SOURCE" ]; then
+    case "$MANIFEST_SOURCE" in
+      https://*|http://127.0.0.1:*|http://127.0.0.1/*|http://localhost:*|http://localhost/*) ;;
+      *) warn "the manifest source URL is not https — ignoring it"; MANIFEST_SOURCE="" ;;
+    esac
+    if [ -n "$MANIFEST_SOURCE" ] && [ -n "$(printf '%s' "$MANIFEST_SOURCE" | tr -d 'A-Za-z0-9._~:/?#@&=+,;%-')" ]; then
+      warn "the manifest source URL contains unsafe characters — ignoring it"
+      MANIFEST_SOURCE=""
+    fi
   fi
   if [ -n "$MANIFEST_SOURCE" ] && [ "$SOURCE_GIVEN" != "1" ]; then
     SOURCE_URL="$MANIFEST_SOURCE"
@@ -735,7 +853,7 @@ install_shoutcast1() {
       x "tar -xzf /tmp/sc198.tar.gz -C /tmp && cp <extracted>/sc_serv $SC1_DIR/sc_serv"
     else
       TMP1="$(mktemp -d)"
-      if curl -fsSL --retry 2 -o "$TMP1/sc198.tar.gz" "$SC1_URL" </dev/null; then
+      if curl --proto '=https' --proto-redir '=https' --tlsv1.2 -fsSL --retry 2 -o "$TMP1/sc198.tar.gz" "$SC1_URL" </dev/null; then
         tar -xzf "$TMP1/sc198.tar.gz" -C "$TMP1"
         SC1_BIN="$(find "$TMP1" -type f -name sc_serv | head -n 1 || true)"
         if [ -n "$SC1_BIN" ]; then
@@ -854,7 +972,7 @@ install_icecast_kh() {
       x "tar -xzf /tmp/icecast-kh.tar.gz -C /tmp && cd <extracted>/ && ./configure --prefix=$IKH_DIR --with-openssl && make && make install"
     else
       TMPK="$(mktemp -d)"
-      if curl -fsSL --retry 2 -o "$TMPK/icecast-kh.tar.gz" "$IKH_URL" </dev/null; then
+      if curl --proto '=https' --proto-redir '=https' --tlsv1.2 -fsSL --retry 2 -o "$TMPK/icecast-kh.tar.gz" "$IKH_URL" </dev/null; then
         if tar -xzf "$TMPK/icecast-kh.tar.gz" -C "$TMPK"; then
           # The archive's top directory is named after the tag, which a caller
           # may have replaced through IKH_URL — so the source tree is found by
@@ -870,7 +988,7 @@ install_icecast_kh() {
             # make /opt/icecast-kh/bin/icecast" has an answer on the machine that
             # says why, instead of a generic warning in the middle of the run.
             IKH_LOG="$IKH_DIR/install.log"
-            : >"$IKH_LOG" 2>/dev/null || IKH_LOG="/tmp/icecast-kh-install.log"
+            : >"$IKH_LOG" 2>/dev/null || IKH_LOG="$TMPK/install.log"
             info "building $IKH_REF in $KH_SRC — log: $IKH_LOG"
             if x "cd \"$KH_SRC\" && ./configure --prefix=$IKH_DIR --with-openssl && make && $SUDO make install" >>"$IKH_LOG" 2>&1; then
               IKH_BUILT=1
@@ -946,7 +1064,7 @@ install_rsas() {
     return 0
   fi
   TMPR="$(mktemp -d)"
-  if curl -fsSL --retry 2 -o "$TMPR/rsas.tar.gz" "$RSAS_URL" </dev/null; then
+  if curl --proto '=https' --proto-redir '=https' --tlsv1.2 -fsSL --retry 2 -o "$TMPR/rsas.tar.gz" "$RSAS_URL" </dev/null; then
     if tar -xzf "$TMPR/rsas.tar.gz" -C "$TMPR"; then
       RSAS_SRC="$(find "$TMPR" -type f -name rsas | head -n 1 || true)"
       if [ -n "$RSAS_SRC" ]; then
@@ -1036,7 +1154,7 @@ install_srs() {
   fi
   ensure_unzip || true
   SRS_TMP="$(mktemp -d)"
-  if curl -fsSL --retry 2 -o "$SRS_TMP/srs.zip" "$SRS_URL" </dev/null; then
+  if curl --proto '=https' --proto-redir '=https' --tlsv1.2 -fsSL --retry 2 -o "$SRS_TMP/srs.zip" "$SRS_URL" </dev/null; then
     if command -v unzip >/dev/null 2>&1; then
       unzip -q -o "$SRS_TMP/srs.zip" -d "$SRS_TMP" || warn "could not unpack the SRS archive"
     elif command -v python3 >/dev/null 2>&1; then
@@ -1120,7 +1238,7 @@ fetch_red5_archive() {
     info "using Red5 Pro archive $RED5_SOURCE"
     return 0
   fi
-  if ! curl -fsSL --retry 2 -o "$1" "$RED5_ARCHIVE_URL" </dev/null; then
+  if ! curl --proto '=https' --proto-redir '=https' --tlsv1.2 -fsSL --retry 2 -o "$1" "$RED5_ARCHIVE_URL" </dev/null; then
     warn "could not download Red5 Pro from $RED5_ARCHIVE_URL"
     return 1
   fi
@@ -1218,7 +1336,7 @@ install_red5_free() {
   # not have tar before trying to unpack it.
   ensure_tar
   RED5_FREE_TMP="$(mktemp -d)"
-  if curl -fsSL --retry 2 -o "$RED5_FREE_TMP/red5-free.tar.gz" "$RED5_FREE_ARCHIVE_URL" </dev/null; then
+  if curl --proto '=https' --proto-redir '=https' --tlsv1.2 -fsSL --retry 2 -o "$RED5_FREE_TMP/red5-free.tar.gz" "$RED5_FREE_ARCHIVE_URL" </dev/null; then
     if tar -xzf "$RED5_FREE_TMP/red5-free.tar.gz" -C "$RED5_FREE_TMP"; then
       RED5_FREE_SRC="$(find "$RED5_FREE_TMP" -maxdepth 4 -type f -name red5.sh | head -n 1 || true)"
       if [ -n "$RED5_FREE_SRC" ]; then
@@ -1301,6 +1419,7 @@ fi
 if [ -z "$APP_DIR_EXPLICIT" ] && [ ! -f "$APP_DIR/package.json" ] && [ -f /root/letsstreamit/package.json ]; then
   APP_DIR="/root/letsstreamit"
 fi
+validate_inputs
 PANEL_PID_FILE="$APP_DIR/panel.pid"
 PANEL_LOG="$APP_DIR/panel.log"
 
@@ -1695,7 +1814,8 @@ check_archive_sha() {
 # below the installed panel.
 download_source() {
   DEST="$1"
-  if x "curl -fsSL --retry 2 -o \"$DEST\" \"$SOURCE_URL\" </dev/null" &&
+  safe_url "$SOURCE_URL" || { warn "SOURCE_URL must be an https:// URL with no spaces or shell characters"; return 1; }
+  if fetch_https "$SOURCE_URL" "$DEST" &&
      check_archive_version "$DEST" "$SOURCE_URL" &&
      check_archive_checksum "$DEST" "$SOURCE_URL" &&
      check_archive_sha "$DEST" "$SOURCE_URL"; then
@@ -1706,7 +1826,7 @@ download_source() {
       [ "$MIRROR" = "$SOURCE_URL" ] && continue
       warn "could not use $SOURCE_URL — trying a mirror"
       info "mirror: $MIRROR"
-      if x "curl -fsSL --connect-timeout 15 --retry 2 -o \"$DEST\" \"$MIRROR\" </dev/null" &&
+      if fetch_https "$MIRROR" "$DEST" &&
          check_archive_version "$DEST" "$MIRROR" 1 &&
          check_archive_checksum "$DEST" "$MIRROR" &&
          check_archive_sha "$DEST" "$MIRROR"; then
@@ -1719,8 +1839,16 @@ download_source() {
 }
 
 fetch_source() {
-  download_source /tmp/lss-src.tar.gz || return 1
-  x "tar -xzf /tmp/lss-src.tar.gz -C \"$APP_DIR\" && rm -f /tmp/lss-src.tar.gz" || return 1
+  SRC_TMP="$(mktemp -d)" || return 1
+  if ! download_source "$SRC_TMP/src.tar.gz"; then
+    rm -rf "$SRC_TMP"
+    return 1
+  fi
+  if ! x "tar -xzf \"$SRC_TMP/src.tar.gz\" -C \"$APP_DIR\""; then
+    rm -rf "$SRC_TMP"
+    return 1
+  fi
+  rm -rf "$SRC_TMP"
 }
 
 # ---------------------------------------------------------------------------
@@ -2429,6 +2557,7 @@ setup_proxy() {
     fi
     warn "DOMAIN not set — using $DOMAIN (no TLS without a real domain)"
   fi
+  safe_hostname "$DOMAIN" || { warn "DOMAIN is not a plain hostname or IP address — skipping the proxy"; PROXY_MODE="none"; return 0; }
 
   # PROXY_MODE=tunnel — Cloudflare Tunnel: cloudflared dials out, no inbound port.
   if [ "$PROXY_MODE" = "tunnel" ]; then
@@ -3050,9 +3179,17 @@ if [ "$MODE" = "update" ]; then
   JUST_FETCHED=0
   if [ ! -f "$APP_DIR/package.json" ]; then
     if [ -n "$SOURCE_URL" ]; then
+      TMPF="$(mktemp -d)"
       x "$SUDO mkdir -p \"$APP_DIR\""
-      download_source /tmp/lss-src.tar.gz || die "source download failed"
-      x "tar -xzf /tmp/lss-src.tar.gz -C \"$APP_DIR\" && rm -f /tmp/lss-src.tar.gz" || die "source unpack failed"
+      if ! download_source "$TMPF/src.tar.gz"; then
+        rm -rf "$TMPF"
+        die "source download failed"
+      fi
+      if ! x "tar -xzf \"$TMPF/src.tar.gz\" -C \"$APP_DIR\""; then
+        rm -rf "$TMPF"
+        die "source unpack failed"
+      fi
+      rm -rf "$TMPF"
       JUST_FETCHED=1
     else
       die "no app found in $APP_DIR — run a fresh install first (or set APP_DIR / SOURCE_URL)"
@@ -3324,6 +3461,11 @@ gen_pw() {
 }
 
 ENV_FILE="$APP_DIR/.env.local"
+# .env.local holds the database password and SMTP credentials: keep it private
+# even if an older install left it world-readable.
+if [ -f "$ENV_FILE" ]; then
+  $SUDO chmod 600 "$ENV_FILE" 2>/dev/null || true
+fi
 have_env=0
 if [ -f "$ENV_FILE" ] && grep -q "^DATABASE_URL=" "$ENV_FILE" 2>/dev/null; then
   have_env=1
@@ -3474,9 +3616,11 @@ if [ -n "$NEW_DATABASE_URL" ]; then
   # exactly one — appending duplicates leaves the winner up to loader
   # precedence, and a stale passwordless line is what breaks SCRAM login.
   TMPE="$(mktemp)"
+  chmod 600 "$TMPE"
   grep -v '^DATABASE_URL=' "$ENV_FILE" > "$TMPE" 2>/dev/null || true
   printf 'DATABASE_URL=%s\n' "$NEW_DATABASE_URL" >> "$TMPE" || die "could not write DATABASE_URL"
   $SUDO mv "$TMPE" "$ENV_FILE" || die "could not replace $ENV_FILE"
+  $SUDO chmod 600 "$ENV_FILE" 2>/dev/null || warn "could not restrict permissions on $ENV_FILE"
   info "wrote DATABASE_URL to $ENV_FILE (single line, password included)"
 fi
 
@@ -3495,6 +3639,7 @@ if [ -n "${SMTP_HOST:-}" ]; then
   ENV_DIR="$(dirname "$ENV_FILE")"
   x "$SUDO mkdir -p \"$ENV_DIR\"" || die "could not create $ENV_DIR"
   TMPE="$(mktemp)"
+  chmod 600 "$TMPE"
   # Upsert each key: drop the old line, append the new one, so re-running the
   # installer cannot leave two SMTP_HOST lines and an unpredictable winner.
   grep -v -e '^SMTP_HOST=' -e '^SMTP_PORT=' -e '^SMTP_SECURE=' -e '^SMTP_USER=' -e '^SMTP_PASS=' -e '^EMAIL_FROM=' "$ENV_FILE" > "$TMPE" 2>/dev/null || true
@@ -3505,6 +3650,7 @@ if [ -n "${SMTP_HOST:-}" ]; then
   if [ -n "${SMTP_PASS:-}" ]; then printf 'SMTP_PASS=%s\n' "$SMTP_PASS" >> "$TMPE"; fi
   if [ -n "${EMAIL_FROM:-}" ]; then printf 'EMAIL_FROM=%s\n' "$EMAIL_FROM" >> "$TMPE"; fi
   $SUDO mv "$TMPE" "$ENV_FILE" || die "could not replace $ENV_FILE"
+  $SUDO chmod 600 "$ENV_FILE" 2>/dev/null || warn "could not restrict permissions on $ENV_FILE"
   info "wrote the mail server settings to $ENV_FILE (SMTP_HOST=${SMTP_HOST}:${SMTP_PORT:-587})"
 else
   info "no SMTP_HOST set — the panel will log mail instead of sending it; configure it in Admin → Server settings → Email or set SMTP_HOST and friends"

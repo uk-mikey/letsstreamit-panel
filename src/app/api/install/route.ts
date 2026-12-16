@@ -5,6 +5,7 @@ import { ensureAdmin, setupAvailable } from "@/lib/setup";
 import { readJsonBody } from "@/lib/request-body";
 import { RateWindow } from "@/lib/rate-window";
 import { clientIp } from "@/lib/turnstile";
+import { normalizeHostname } from "@/lib/hostname";
 
 /** Install steps are a handful of calls; a script that loops them is not an install. */
 const perCaller = new RateWindow(60_000, 20);
@@ -70,9 +71,9 @@ export async function POST(req: NextRequest) {
     }
 
     if (step === "host") {
-      const domain = (body.domainName || "").trim().replace(/^https?:\/\//, "").replace(/\/.*$/, "");
+      const domain = normalizeHostname(body.domainName || "");
       const ip = (body.publicIp || "").trim();
-      if (!domain) return Response.json({ error: "Enter your domain name." }, { status: 400 });
+      if (!domain) return Response.json({ error: "Enter a valid domain name." }, { status: 400 });
       await setSetting("domain_name", domain);
       await setSetting("public_ip", ip);
       return Response.json({ ok: true });

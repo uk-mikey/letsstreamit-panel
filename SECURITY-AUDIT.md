@@ -234,6 +234,101 @@ and station routes still parse bodies unbounded — a signed-in operator is a
 different trust level, and an installer-visible per-route cap there is a
 follow-up, not a gap an anonymous caller can reach.
 
+### F8 · OBS overlay inline script could be broken out of by a station name — **fixed** (high)
+
+*Where:* `src/app/overlay/[id]/page.tsx`.
+
+The overlay placed an inline `<script>` through `dangerouslySetInnerHTML` and
+interpolated `JSON.stringify(\`${st.name} — off air\`)` and the station id into
+it. A station name containing `</script><script>…` closed the tag and ran as
+script in the overlay page. The station id was also placed in the fetch URL
+without encoding.
+
+*Fix:* the inline script is now a static string. The station id and offline
+label are passed in `data-station-id` and `data-offline-label` attributes on
+`#np-root` (React escapes them), and the script reads those values and encodes
+the id with `encodeURIComponent`. No station data is placed in the script.
+
+### F9 · Unvalidated domain and certificate paths reached generated nginx config — **fixed** (high)
+
+*Where:* `src/lib/nginx.ts`, `src/app/api/setup/route.ts`,
+`src/app/api/install/route.ts`, new `src/lib/hostname.ts`.
+
+`domain_name` came from operator input with only a prefix/path strip, then was
+interpolated into `server_name` and the nginx site file. A newline or semicolon
+could add nginx directives. The panel port and certificate paths were
+interpolated without checks too.
+
+*Fix:* one pure hostname parser (`normalizeHostname`) accepts only hostnames,
+IPv4 addresses and leading `*.` wildcards; setup and install return 400 for an
+invalid domain. `renderNginxSite` uses `safeNginxHost`, `safePort`,
+`safeNginxPath` and `isSafeNginxPath`; `syncNginxSite` refuses unsafe
+certificate target paths, and the site file is always written `0644`.
+`scripts/verify-nginx.ts` now feeds hostile domains, ports and paths to the
+renderer and checks the fallbacks.
+
+### F10 · Private keys, passwords and backups could be world-readable — **fixed** (medium)
+
+*Where:* `src/lib/acme.ts`, `src/lib/streams.ts`, `src/lib/video.ts`,
+`src/lib/backups.ts`, `public/install.sh`.
+
+`current.pem` (full chain plus private key) and the combined self-signed
+Icecast `server.pem` were written `0644`; `current.key` was `0640`; Icecast,
+Shoutcast and Liquidsoap configs and Red5/ingest configs contained passwords or
+hook secrets and used the default mode; database backups and `.env.local` were
+not explicitly private. `writeFile` modes also do not tighten files left by an
+older release.
+
+*Fix:* one private-write helper in each module writes `0600` and then calls
+`chmod 0600`, so existing files are tightened too. This covers ACME account
+key/EAB/pending/current files, Icecast/Shoutcast/Liquidsoap configs, merged TLS
+PEMs, Red5 and ingest configs, hook secret files, and database backups (backup
+directory `0700`). The installer writes `.env.local` and its temp file `0600`
+and chmods the result; the panel updater writes its state and log `0600` and
+sets `umask 077` in the updater shell. The nginx copy of the key remains `0640`
+with nginx's group.
+
+### F11 · Root installer and updater took shell strings and plain-http URLs — **fixed** (high)
+
+*Where:* `public/install.sh`, `public/update.sh`, `src/lib/panel-update.ts`,
+`src/lib/web-services.ts`.
+
+`x() { sh -c "$*"; }` ran strings containing environment values
+(`DOMAIN`, `SOURCE_URL`, `MANIFEST_URL`, engine URLs, `APP_DIR`, SMTP values,
+`NODE_OPTIONS`), and a manifest could supply any source URL. SMTP values could
+write extra lines into `.env.local`. The updater accepted `http://` installers
+and followed redirects to other schemes; it also built `command -v` through
+`sh -c`. Source downloads used the predictable `/tmp/lss-src.tar.gz` path.
+
+*Fix:*
+
+- Installer input validation rejects unsafe values before use: https URLs
+  (except loopback http), plain hostnames for `DOMAIN`/`SERVER_IP`, numeric
+  ports, safe paths, safe release tokens, tunnel-token characters,
+  `NODE_OPTIONS` characters, and control characters in SMTP values.
+- Downloads use `fetch_https` (curl with `--proto '=https'`,
+  `--proto-redir '=https'`, `--tlsv1.2`) and pass the URL as one argument.
+  Manifest source URLs and versions are validated; the source tarball is
+  downloaded into a private `mktemp -d` directory on install and update.
+- The panel updater accepts only `https://` installer URLs with no embedded
+  credentials, passes the URL as an environment variable, and runs curl with
+  the same protocol locks. The updater shell sets `umask 077`.
+- `web-services.ts` finds binaries by scanning `PATH` with `fs.statSync` and
+  `fs.accessSync` instead of running `sh -c "command -v …"`.
+- No sudoers file or `NOPASSWD` rule exists in this repository, so none was
+  added or changed. The panel service still runs as root because it manages
+  systemd units and engine processes directly; the updater stays root-only and
+  now rejects unsafe input.
+
+### F12 · Manifest and updater input checks — **fixed** (medium)
+
+*Where:* `scripts/verify-manifest.ts`, `scripts/verify-update.ts`,
+`scripts/verify-installer.ts`.
+
+The regression tests now cover http and shell-character manifest source URLs,
+http and credentialed updater URLs, updater mode checks and private updater
+files, hostile installer environment values, and hostile nginx render inputs.
+
 ## Verified sound (with the evidence)
 
 | Area | What was checked | Evidence |
@@ -249,12 +344,12 @@ follow-up, not a gap an anonymous caller can reach.
 | OAuth | `state` single-use and matched against a cookie, PKCE verifier + nonce kept server-side, Apple `id_token` verified against Apple's JWKS (with a refresh on key rotation), linking to an existing account refused unless the provider says the address is verified | `src/lib/oauth-store.ts`, `verify-oauth.ts` |
 | SSRF | one guard (`src/lib/net-guard.ts`) used by webhooks, relays, uploads, transfers and migration sources; refuses loopback, RFC1918/CGNAT, link-local (incl. `169.254.169.254`), IPv6 ULA/link-local, IPv4-mapped forms, `user:pass@`, non-http schemes, and any hostname with *one* private answer; re-checked before each request; a private upload destination needs `LSI_ALLOW_PRIVATE_UPLOAD=1` | live checks in `verify-security.ts` |
 | SQL | all query values are parameters; the only interpolation is identifier quoting for names taken from `information_schema` (`src/lib/backup-restore.ts`, `src/lib/db.ts`), each wrapped in `"…"` with `"` doubled | source review |
-| Command execution | `execFile`/`spawn` with an argv array everywhere (`nginx`, `streams`, `port-probe`, `musicbrainz`, `video`); no shell string is built from user input; the one `new Function` is the documented ESM import of an operator-installed plugin entry | source review |
-| File paths | FTP access is contained (`path.resolve` + `startsWith(base + path.sep)`), library uploads are named from a sanitised basename, downloads are stored under a generated UUID name, the audio extension allow-list is enforced on both, and audio content is sniffed | `verify-security.ts` |
-| Secrets at rest | API keys stored as SHA-256 (plaintext shown once), sessions/tokens hashed, integration credentials in a `0600` file that `/source` cannot reach, integration values overridden by the server's own environment | live: the 83-key catalogue returns no secret value; `verify-security.ts` |
+| Command execution | `execFile`/`spawn` with an argv array everywhere (`nginx`, `streams`, `port-probe`, `musicbrainz`, `video`, `web-services` PATH scan); no shell string is built from user input; installer/updater values are validated and downloads pass URLs as one argument without a shell; the one `new Function` is the documented ESM import of an operator-installed plugin entry | source review; `verify-update.ts`, `verify-manifest.ts`, `verify-installer.ts` |
+| File paths | FTP access is contained (`path.resolve` + `startsWith(base + path.sep)`), library uploads are named from a sanitised basename, downloads are stored under a generated UUID name, the audio extension allow-list is enforced on both, audio content is sniffed, and installer downloads use a private `mktemp -d` directory instead of a predictable `/tmp` path | `verify-security.ts`, source review |
+| Secrets at rest | API keys stored as SHA-256 (plaintext shown once), sessions/tokens hashed, integration credentials in a `0600` file that `/source` cannot reach, TLS keys/combined PEMs/configs/backups/.env.local/updater state `0600` (existing files chmodded), backup directory `0700`, integration values overridden by the server's own environment | live: the 83-key catalogue returns no secret value; `verify-security.ts`, `verify-nginx.ts`, `verify-update.ts` |
 | Provider webhooks | Stripe HMAC verified against the *raw* body with a 5-minute replay window and `timingSafeEqual`; the call-in webhook compares its token in constant time | `verify-security.ts` (accept/tamper/replay) |
 | Headers | `nosniff`, HSTS, referrer and permissions policies, a CSP with `object-src 'none'` / `base-uri 'self'` / `form-action 'self'` / `frame-ancestors 'self'`, `X-Frame-Options: SAMEORIGIN`, no `X-Powered-By`; `/embed` and `/overlay` are framable by CSP only | live header checks |
-| XSS | no listener-, owner- or request-supplied string reaches `dangerouslySetInnerHTML`; the two inline scripts are static | `src/app/overlay/[id]/page.tsx` |
+| XSS | no listener-, owner- or request-supplied string reaches `dangerouslySetInnerHTML`; the overlay inline script is static and reads station id/label from escaped data attributes; the theme inline script is a constant | `src/app/overlay/[id]/page.tsx`, `src/app/layout.tsx`, `src/app/features/page.tsx` |
 | Exports & badges | CSV cells are formula-neutralised; the badge escapes once, after truncation, uses a whitelisted accent only, and is served with `default-src 'none'`/`nosniff`/`no-referrer` | `verify-security.ts` |
 | Public write paths | the tune-out report is validated, keyed by `clientIp`, budgeted per caller *and* per station, and its table is pruned (migration 0042) | `verify-security.ts`, `verify-insights.ts` |
 

@@ -262,7 +262,12 @@ warn() { printf 'WARN %s\\n' "$*" >&2; }
 # CURL_FAIL makes the fetch fail the way an unreachable feed would.
 curl() {
   if [ "\${CURL_FAIL:-0}" = "1" ]; then return 22; fi
-  cp "$CURL_SRC" "$5"
+  _out=""; _prev=""
+  for _arg in "$@"; do
+    if [ "$_prev" = "-o" ]; then _out="$_arg"; fi
+    _prev="$_arg"
+  done
+  cp "$CURL_SRC" "$_out"
 }
 . "${functionsFile}"
 SOURCE_GIVEN="\${3:-0}"
@@ -312,6 +317,16 @@ check("a manifest on one line reads the same way", fromCompact.join("|") === fro
 const fromBare = runInstallerReader(bareFeed);
 check("a bare feed leaves the source alone", fromBare[0] === "https://default.example.com/source", fromBare[0]);
 check("but its version is still read", fromBare[1] === "9.9.9", fromBare[1]);
+
+const httpSource = path.join(work, "http-source.json");
+fs.writeFileSync(httpSource, JSON.stringify({ version: "9.9.9", source: { url: "http://evil.example/source.tar.gz" } }));
+const fromHttpSource = runInstallerReader(httpSource);
+check("a manifest source URL over plain http is ignored", fromHttpSource[0] === "https://default.example.com/source", fromHttpSource[0]);
+
+const shellSource = path.join(work, "shell-source.json");
+fs.writeFileSync(shellSource, JSON.stringify({ version: "9.9.9", source: { url: "https://evil.example/source.tar.gz;touch /tmp/pwn" } }));
+const fromShellSource = runInstallerReader(shellSource);
+check("a manifest source URL with shell characters is ignored", fromShellSource[0] === "https://default.example.com/source", fromShellSource[0]);
 
 const explicit = runInstallerReader(pretty, "1");
 check("an explicit SOURCE_URL always wins over the manifest", explicit[0] === "https://default.example.com/source", explicit[0]);
@@ -370,7 +385,14 @@ async function liveChecks(): Promise<void> {
 set -eu
 info() { :; }
 warn() { :; }
-curl() { cp "$CURL_SRC" "$5"; }
+curl() {
+  _out=""; _prev=""
+  for _arg in "$@"; do
+    if [ "$_prev" = "-o" ]; then _out="$_arg"; fi
+    _prev="$_arg"
+  done
+  cp "$CURL_SRC" "$_out"
+}
 . "${functions2}"
 SOURCE_GIVEN=0
 SOURCE_URL="https://default.example.com/source"

@@ -226,7 +226,8 @@ export function updateGuard(): UpdateGuard {
 /**
  * The installer URL a release's update line names — or this project's own
  * installer when it names none, or names something that is not the documented
- * one-liner. Nothing but an http(s) URL is ever taken from the feed.
+ * one-liner. Only an https URL with no embedded credentials is taken from the
+ * feed: the updater runs as root.
  */
 export function installScriptFrom(updateCommand: string | null | undefined): string {
   const line = (updateCommand ?? "").trim().replace(/\s+/g, " ");
@@ -234,7 +235,14 @@ export function installScriptFrom(updateCommand: string | null | undefined): str
   const candidate = match?.[1] ?? "";
   try {
     const parsed = new URL(candidate);
-    if (parsed.protocol === "https:" || parsed.protocol === "http:") return parsed.toString();
+    if (
+      parsed.protocol === "https:" &&
+      parsed.hostname &&
+      !parsed.username &&
+      !parsed.password
+    ) {
+      return parsed.toString();
+    }
   } catch {
     // Fall through to the project's own installer.
   }
@@ -249,8 +257,11 @@ export function installScriptFrom(updateCommand: string | null | undefined): str
  */
 export function updateCommandLine(): string {
   return [
+    // Keep the log and exit-status files private to root.
+    "umask 077",
     'exec >>"$LST_UPDATE_LOG" 2>&1',
-    'curl -fsSL "$LST_UPDATE_SCRIPT" | sh -s -- update',
+    // https only, including redirects: the updater runs as root.
+    'curl --proto \'=https\' --proto-redir \'=https\' --tlsv1.2 -fsSL "$LST_UPDATE_SCRIPT" | sh -s -- update',
     'printf "%s\\n" "$?" > "$LST_UPDATE_EXIT"',
   ].join("\n");
 }
@@ -318,10 +329,17 @@ export function startUpdate(options: StartUpdateOptions = {}): { started: boolea
     fs.mkdirSync(dir, { recursive: true });
     // An old exit status would make this run look finished the moment it began.
     fs.rmSync(exitPath(dir), { force: true });
+    const logPath = updateLogPath(dir);
     fs.writeFileSync(
-      updateLogPath(dir),
-      `# ${new Date().toISOString()} updating from v${APP_VERSION}${options.toVersion ? ` to v${options.toVersion}` : ""}\n`
+      logPath,
+      `# ${new Date().toISOString()} updating from v${APP_VERSION}${options.toVersion ? ` to v${options.toVersion}` : ""}\n`,
+      { mode: 0o600 }
     );
+    try {
+      fs.chmodSync(logPath, 0o600);
+    } catch {
+      /* filesystems without POSIX modes */
+    }
     const runner = options.runner ?? spawnRunner;
     const { pid } = runner(updateCommandLine(), {
       ...process.env,
@@ -340,7 +358,13 @@ export function startUpdate(options: StartUpdateOptions = {}): { started: boolea
       toVersion: options.toVersion ?? null,
       pid,
     };
-    fs.writeFileSync(statePath(dir), JSON.stringify(started));
+    const state = statePath(dir);
+    fs.writeFileSync(state, JSON.stringify(started), { mode: 0o600 });
+    try {
+      fs.chmodSync(state, 0o600);
+    } catch {
+      /* filesystems without POSIX modes */
+    }
     return { started: true, reason: null };
   } catch (err) {
     return { started: false, reason: `Could not start the updater: ${(err as Error).message}` };

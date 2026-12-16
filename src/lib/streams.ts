@@ -662,6 +662,18 @@ export function sslPortFor(st: { port: number; engine?: string | null }): number
  * Let's Encrypt certificate issued from Admin → SSL, otherwise generates a
  * self-signed pair once under the runtime dir (needs `openssl` on PATH).
  */
+function writePrivateSync(file: string, data: string, mode = 0o600): void {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, data, { mode });
+  // `mode` only applies when the file is created; tighten files left by an
+  // older release every time.
+  try {
+    fs.chmodSync(file, mode);
+  } catch {
+    /* filesystems without POSIX modes */
+  }
+}
+
 export function ensureTlsCerts(): { cert: string; key: string; pem: string } | null {
   const envCert = process.env.ICECAST_TLS_CERT;
   const envKey = process.env.ICECAST_TLS_KEY;
@@ -673,7 +685,7 @@ export function ensureTlsCerts(): { cert: string; key: string; pem: string } | n
       const dir = path.join(RUNTIME_ROOT, "certs");
       fs.mkdirSync(dir, { recursive: true });
       const combined = path.join(dir, "combined.pem");
-      fs.writeFileSync(
+      writePrivateSync(
         combined,
         `${fs.readFileSync(envCert, "utf8").trim()}\n${fs.readFileSync(envKey, "utf8").trim()}\n`
       );
@@ -710,6 +722,13 @@ export function ensureTlsCerts(): { cert: string; key: string; pem: string } | n
   const key = path.join(dir, "server.key");
   const pem = path.join(dir, "server.pem");
   if (fs.existsSync(pem) && fs.existsSync(cert) && fs.existsSync(key)) {
+    for (const file of [pem, key]) {
+      try {
+        fs.chmodSync(file, 0o600);
+      } catch {
+        /* best effort */
+      }
+    }
     return { cert, key, pem };
   }
   try {
@@ -725,11 +744,15 @@ export function ensureTlsCerts(): { cert: string; key: string; pem: string } | n
       { stdio: "ignore" }
     );
     // Icecast 2.4.4 loads cert AND private key from this single file.
-    fs.writeFileSync(
+    writePrivateSync(
       pem,
-      `${fs.readFileSync(cert, "utf8").trim()}\n${fs.readFileSync(key, "utf8").trim()}\n`,
-      { mode: 0o644 }
+      `${fs.readFileSync(cert, "utf8").trim()}\n${fs.readFileSync(key, "utf8").trim()}\n`
     );
+    try {
+      fs.chmodSync(key, 0o600);
+    } catch {
+      /* best effort */
+    }
     const owner = resolveIcecastOwner();
     if (owner) {
       try {
@@ -1618,7 +1641,7 @@ export async function startEngine(st: StationRow): Promise<StartResult> {
       sslPort = candidate;
     }
     const cfg = icecastConfigPath(st.id, st.engine);
-    fs.writeFileSync(cfg, icecastConfig(st, sslPort), "utf8");
+    writePrivateSync(cfg, icecastConfig(st, sslPort));
     const child = spawnDetached(engineBin, ["-c", cfg], dir, path.join(dir, "logs", "stdout.log"), {
       key: st.id,
       kind: "icecast",
@@ -1628,7 +1651,7 @@ export async function startEngine(st: StationRow): Promise<StartResult> {
   } else if (st.engine === "shoutcast1") {
     const cfg = path.join(dir, "sc_serv.ini");
     fs.mkdirSync(path.join(dir, "control"), { recursive: true });
-    fs.writeFileSync(cfg, shoutcast1Config(st), "utf8");
+    writePrivateSync(cfg, shoutcast1Config(st));
     // v1 resolves relative log paths against the binary's directory, so it runs
     // with the station dir as cwd and every path in the ini is absolute.
     const child = spawnDetached(BIN.shoutcast1, [cfg], dir, path.join(dir, "logs", "stdout.log"), {
@@ -1640,7 +1663,7 @@ export async function startEngine(st: StationRow): Promise<StartResult> {
   } else {
     const cfg = path.join(dir, "sc_serv.conf");
     fs.mkdirSync(path.join(dir, "control"), { recursive: true });
-    fs.writeFileSync(cfg, shoutcastConfig(st), "utf8");
+    writePrivateSync(cfg, shoutcastConfig(st));
     const child = spawnDetached(BIN.shoutcast, [cfg], dir, path.join(dir, "logs", "stdout.log"), {
       key: st.id,
       kind: "icecast",
@@ -1721,7 +1744,7 @@ export async function startAutodj(st: StationRow): Promise<StartResult> {
     /* best effort */
   }
   const script = path.join(dir, "autodj.liq");
-  fs.writeFileSync(script, liquidsoapScript(st), "utf8");
+  writePrivateSync(script, liquidsoapScript(st));
   const logFile = path.join(dir, "logs", "autodj.log");
   // Where this run's log begins, so a failure is reported with its own reason.
   let logFrom = 0;

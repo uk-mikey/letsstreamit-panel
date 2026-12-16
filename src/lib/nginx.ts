@@ -39,6 +39,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { RUNTIME_ROOT } from "./streams";
+import { isSafeNginxPath, safeNginxHost, safeNginxPath, safePort } from "./hostname";
 import { getSetting } from "./settings";
 import { resolvePanelPorts } from "./panel-ports";
 
@@ -214,8 +215,14 @@ export function certificateUsable(now = Date.now()): boolean {
  * and without a certificate and checks the paths and the redirect.
  */
 export function renderNginxSite(host: NginxSiteHost & { tls: boolean }): string {
+  // Every value below lands in an nginx directive. Validate each one so a
+  // hostile or mistyped setting cannot add a newline, semicolon or directive.
+  const domain = safeNginxHost(host.domain);
+  const panelPort = safePort(host.panelPort);
+  const certPem = safeNginxPath(host.certPem, "/etc/nginx/ssl/letsstreamit/fullchain.pem");
+  const certKey = safeNginxPath(host.certKey, "/etc/nginx/ssl/letsstreamit/privkey.pem");
   const proxy = [
-    `        proxy_pass http://127.0.0.1:${host.panelPort};`,
+    `        proxy_pass http://127.0.0.1:${panelPort};`,
     `        proxy_http_version 1.1;`,
     `        proxy_set_header Host $host;`,
     `        proxy_set_header X-Real-IP $remote_addr;`,
@@ -247,10 +254,10 @@ export function renderNginxSite(host: NginxSiteHost & { tls: boolean }): string 
     "server {",
     "    listen 80;",
     "    listen [::]:80;",
-    `    server_name ${host.domain};`,
+    `    server_name ${domain};`,
     "",
     "    location /.well-known/acme-challenge/ {",
-    "        proxy_pass " + `http://127.0.0.1:${host.panelPort};`,
+    "        proxy_pass " + `http://127.0.0.1:${panelPort};`,
     "        proxy_set_header Host $host;",
     "    }",
     "",
@@ -277,10 +284,10 @@ export function renderNginxSite(host: NginxSiteHost & { tls: boolean }): string 
     // service fails to start. The listen parameter works on both.
     "    listen 443 ssl http2;",
     "    listen [::]:443 ssl http2;",
-    `    server_name ${host.domain};`,
+    `    server_name ${domain};`,
     "",
-    `    ssl_certificate     ${host.certPem};`,
-    `    ssl_certificate_key ${host.certKey};`,
+    `    ssl_certificate     ${certPem};`,
+    `    ssl_certificate_key ${certKey};`, 
     "    ssl_protocols TLSv1.2 TLSv1.3;",
     "    ssl_prefer_server_ciphers off;",
     "    ssl_session_cache shared:SSL:10m;",
@@ -446,6 +453,15 @@ export async function syncNginxSite(input?: { domain?: string; panelPort?: numbe
   const published = tls ? publishCertificateToNginx() : null;
   if (published && !published.ok) console.warn(`[nginx] ${published.detail}`);
   const target = certTargets();
+  if (tls && (!isSafeNginxPath(target.pem) || !isSafeNginxPath(target.key))) {
+    return {
+      service: "nginx site",
+      ok: false,
+      detail:
+        `Could not write ${file}: the certificate path contains characters nginx cannot take safely. ` +
+        `Move the panel data directory to a path with only letters, numbers, dots, dashes, underscores and slashes.`,
+    };
+  }
   const body = renderNginxSite({
     domain,
     panelPort: port,
@@ -456,7 +472,12 @@ export async function syncNginxSite(input?: { domain?: string; panelPort?: numbe
 
   try {
     fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(file, body);
+    fs.writeFileSync(file, body, { mode: 0o644 });
+    try {
+      fs.chmodSync(file, 0o644);
+    } catch {
+      /* a filesystem without POSIX modes */
+    }
   } catch (err) {
     return {
       service: "nginx site",
@@ -502,7 +523,7 @@ export async function syncNginxSite(input?: { domain?: string; panelPort?: numbe
     ok: true,
     detail:
       (tls
-        ? `${file} now serves https://${domain} with the certificate at ${target.pem}${note}.`
-        : `${file} written for http://${domain} — it will name the certificate on the next issuance.`) + start.detail,
+        ? `${file} now serves https://${safeNginxHost(domain)} with the certificate at ${target.pem}${note}.`
+        : `${file} written for http://${safeNginxHost(domain)} — it will name the certificate on the next issuance.`) + start.detail,
   };
 }

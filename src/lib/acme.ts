@@ -128,6 +128,17 @@ export {
  * its `staging` entry is the same URL — and the panel says as much out loud
  * instead of pretending a rehearsal is possible there.
  */
+async function writePrivateFile(file: string, data: string | Buffer, mode = 0o600): Promise<void> {
+  await fs.promises.writeFile(file, data, { mode });
+  // `mode` only applies when the file is created. A file left by an older
+  // release can still be world-readable, so set the mode every time.
+  try {
+    await fs.promises.chmod(file, mode);
+  } catch {
+    /* filesystems without POSIX modes */
+  }
+}
+
 const DIRECTORIES: Record<CertificateAuthority, Record<DirectoryKey, string>> = {
   letsencrypt: acme.directory.letsencrypt,
   zerossl: {
@@ -255,9 +266,7 @@ export async function zeroSslEabFromApiKey(): Promise<{ kid: string; hmacKey: st
   zeroSslEabCache = result;
   try {
     await fs.promises.mkdir(acmeRoot(), { recursive: true });
-    await fs.promises.writeFile(file, JSON.stringify({ success: 1, eab_kid: result.kid, eab_hmac_key: result.hmacKey }, null, 2), {
-      mode: 0o600,
-    });
+    await writePrivateFile(file, JSON.stringify({ success: 1, eab_kid: result.kid, eab_hmac_key: result.hmacKey }, null, 2));
   } catch (err) {
     // Worth knowing about, not worth failing over: the pair works either way.
     console.warn("[acme] could not cache the ZeroSSL EAB pair:", (err as Error).message);
@@ -436,7 +445,7 @@ async function ensureAccountKey(ca: CertificateAuthority): Promise<string> {
   }
   await fs.promises.mkdir(acmeRoot(), { recursive: true });
   const key = (await acme.crypto.createPrivateRsaKey(2048)).toString();
-  await fs.promises.writeFile(file, key, { mode: 0o600 });
+  await writePrivateFile(file, key);
   accountKeyCache.set(file, key);
   return key;
 }
@@ -518,7 +527,7 @@ async function storeCertificate(input: {
 
   await fs.promises.writeFile(path.join(domainDir, "fullchain.pem"), fullchain, { mode: 0o644 });
   await fs.promises.writeFile(path.join(domainDir, "cert.pem"), leaf.trim() + "\n", { mode: 0o644 });
-  await fs.promises.writeFile(path.join(domainDir, "privkey.pem"), privkey, { mode: 0o600 });
+  await writePrivateFile(path.join(domainDir, "privkey.pem"), privkey);
 
   const info = acme.crypto.readCertificateInfo(leaf);
   const wildcard = input.identifiers.some((i) => i.startsWith("*."));
@@ -540,11 +549,12 @@ async function storeCertificate(input: {
   await fs.promises.writeFile(path.join(domainDir, "meta.json"), JSON.stringify(meta, null, 2), {
     mode: 0o644,
   });
-  await fs.promises.writeFile(currentPemPath(), fullchain + privkey, { mode: 0o644 });
-  // 0640 rather than 0600: nginx's workers read this file on a reload, and
-  // syncNginxSite() adds nginx's own group. Everything else can still only
-  // read it as root.
-  await fs.promises.writeFile(currentKeyPath(), privkey, { mode: 0o640 });
+  // current.pem is fullchain + private key in one file (Icecast reads both from
+  // it). It must never be world-readable.
+  await writePrivateFile(currentPemPath(), fullchain + privkey);
+  // The key on its own is private too. nginx reads the published copy that
+  // publishCertificateToNginx() writes with 0640 and its own group.
+  await writePrivateFile(currentKeyPath(), privkey);
   await fs.promises.writeFile(currentMetaPath(), JSON.stringify(meta, null, 2), { mode: 0o644 });
 
   console.log(
@@ -855,7 +865,7 @@ async function readPending(): Promise<PendingOrder | null> {
 
 async function writePending(pending: PendingOrder): Promise<void> {
   await fs.promises.mkdir(acmeRoot(), { recursive: true });
-  await fs.promises.writeFile(pendingPath(), JSON.stringify(pending, null, 2), { mode: 0o600 });
+  await writePrivateFile(pendingPath(), JSON.stringify(pending, null, 2));
 }
 
 async function clearPending(): Promise<void> {

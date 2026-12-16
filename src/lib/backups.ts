@@ -52,7 +52,12 @@ function dumpTables() {
 }
 
 export async function createBackup(): Promise<typeof backups.$inferSelect> {
-  fs.mkdirSync(BACKUP_DIR, { recursive: true });
+  fs.mkdirSync(BACKUP_DIR, { recursive: true, mode: 0o700 });
+  try {
+    fs.chmodSync(BACKUP_DIR, 0o700);
+  } catch {
+    /* best effort */
+  }
   const payload: Record<string, unknown[]> = {};
   for (const [name, table] of Object.entries(dumpTables())) {
     payload[name] = await db().select().from(table);
@@ -63,7 +68,13 @@ export async function createBackup(): Promise<typeof backups.$inferSelect> {
     2
   );
   const filename = `backup-${new Date().toISOString().replace(/[:.]/g, "-")}.json`;
-  fs.writeFileSync(path.join(BACKUP_DIR, filename), body);
+  const file = path.join(BACKUP_DIR, filename);
+  fs.writeFileSync(file, body, { mode: 0o600 });
+  try {
+    fs.chmodSync(file, 0o600);
+  } catch {
+    /* filesystems without POSIX modes */
+  }
   const [row] = await db()
     .insert(backups)
     .values({ filename, sizeBytes: body.length, kind: "full" })

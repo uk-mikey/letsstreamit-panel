@@ -417,12 +417,24 @@ function secretFile(file: string, env?: string): string {
   fs.mkdirSync(INGRESS_DIR, { recursive: true });
   try {
     const existing = fs.readFileSync(/* turbopackIgnore: true */ file, "utf8").trim();
-    if (existing) return existing;
+    if (existing) {
+      try {
+        fs.chmodSync(file, 0o600);
+      } catch {
+        /* best effort */
+      }
+      return existing;
+    }
   } catch {
     /* first use */
   }
   const secret = randomBytes(32).toString("base64url");
   fs.writeFileSync(file, secret, { mode: 0o600 });
+  try {
+    fs.chmodSync(file, 0o600);
+  } catch {
+    /* best effort */
+  }
   return secret;
 }
 
@@ -561,9 +573,21 @@ function writeIfChanged(file: string, text: string): boolean {
   } catch {
     /* first write */
   }
-  if (current === text) return false;
+  if (current === text) {
+    try {
+      fs.chmodSync(file, 0o600);
+    } catch {
+      /* best effort */
+    }
+    return false;
+  }
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, text);
+  fs.writeFileSync(file, text, { mode: 0o600 });
+  try {
+    fs.chmodSync(file, 0o600);
+  } catch {
+    /* best effort */
+  }
   return true;
 }
 
@@ -1121,10 +1145,22 @@ function writeConfigIfChanged(engine: VideoEngine, text: string): boolean {
   } catch {
     /* first run */
   }
-  if (current === text) return false;
+  if (current === text) {
+    try {
+      fs.chmodSync(confFile, 0o600);
+    } catch {
+      /* best effort */
+    }
+    return false;
+  }
   fs.mkdirSync(INGRESS_DIR, { recursive: true });
   const tmp = `${confFile}.tmp`;
-  fs.writeFileSync(tmp, text);
+  fs.writeFileSync(tmp, text, { mode: 0o600 });
+  try {
+    fs.chmodSync(tmp, 0o600);
+  } catch {
+    /* best effort */
+  }
   fs.renameSync(tmp, confFile);
   return true;
 }
