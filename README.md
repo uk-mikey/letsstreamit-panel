@@ -557,12 +557,17 @@ npx tsx scripts/verify-installer.ts         # 8 checks → ALL CHECKS PASSED
 **Release preflight.** Before uploading a release archive, run
 `npm run verify:release`. It builds the archive with `SOURCE_SHA256=skip` in its
 embedded installer, runs the embedded and published installers' own version and
-checksum guards against that archive, and requires `public/install.sh`, the
-installer mirror and `isolate/public/install.sh` to pin the same bytes. The
-verified archive is left at `.backup-staging/<archive-name>`; upload that exact
-file. The default run is read-only: on changed sources it prints the new digest
-and fails while the pin is stale. Add `--write-pin` to build, write that digest
-into all three installers, rebuild and verify in one pass:
+checksum guards against that archive, requires `public/install.sh`, the local
+installer mirror and `isolate/public/install.sh` to pin the same bytes, and
+downloads the live GitHub backup installer from `BACKUP_INSTALL_URL` to require
+its `SOURCE_SHA256` to match the archive too. The verified archive is left at
+`.backup-staging/<archive-name>`; upload that exact file. The default run is
+read-only: on changed sources it prints the new digest and fails while the pin is
+stale. Add `--write-pin` to build and write that digest into all three local
+installers. When the digest changes, upload the new
+`letsstreamit-installer/install.sh` to the GitHub backup repo, then run the
+read-only check again so the live copy is proved to pin the same archive before
+the archive is written:
 
 ```bash
 npm run verify:release -- --write-pin   # pin the new digest, then verify

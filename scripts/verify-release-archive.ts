@@ -10,19 +10,24 @@
  *
  * This check builds the release archive from the current tree, lifts the
  * version/checksum guards out of both the embedded and the published installer
- * and runs them against that archive, then requires all three published
- * installer copies to pin the same bytes before anything is uploaded.
+ * and runs them against that archive, then requires all three local installer
+ * copies and the live GitHub backup installer (BACKUP_INSTALL_URL) to pin the
+ * same bytes before the archive is written for publishing.
  *
  * Archive mtimes are normalized and the embedded copy always drops the pin, so
  * writing the pin does not change the archive bytes. The default run is
  * read-only: on changed sources it reports the new digest and fails while the
- * pin is stale. `--write-pin` writes that digest into all three installers,
- * rebuilds and then runs the same checks, so a release takes one command.
- * Either way the archive is written only after every check passes.
+ * pin is stale. `--write-pin` writes that digest into all three local
+ * installers and rebuilds. When the digest changes, upload the new
+ * letsstreamit-installer/install.sh to the GitHub backup repo, then run the
+ * read-only check again so the live backup is proved to pin the same digest
+ * before the archive is written. Either way the archive is written only after
+ * every check passes.
  *
  *   npm run verify:release
  *   npm run verify:release -- --write-pin
  *   npm run verify:release -- --write-pin --out /tmp/letsstreamit-release.tar.gz
+ *   GITHUB_BACKUP_INSTALLER_URL=http://127.0.0.1:8080/install.sh npm run verify:release
  */
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -62,6 +67,9 @@ const PIN_FILES = [
   "letsstreamit-installer/install.sh",
   "isolate/public/install.sh",
 ] as const;
+const DEFAULT_GITHUB_BACKUP_INSTALLER_URL =
+  "https://raw.githubusercontent.com/uk-mikey/letsstreamit-installer/main/install.sh";
+const GITHUB_TIMEOUT_MS = 20_000;
 const GUARD_FUNCTIONS = [
   "json_string",
   "first_dotted",
@@ -99,6 +107,43 @@ function shellQuote(text: string): string {
 
 function sha256(buffer: Buffer): string {
   return createHash("sha256").update(buffer).digest("hex");
+}
+
+interface RemoteInstaller {
+  ok: boolean;
+  bytes: number;
+  pin: string;
+  detail: string;
+}
+
+async function fetchRemoteInstaller(url: string): Promise<RemoteInstaller> {
+  try {
+    // GitHub's raw CDN caches a path for up to five minutes. A per-run query
+    // value makes the check read the file just uploaded instead of yesterday's
+    // cached copy.
+    const requestUrl = new URL(url);
+    requestUrl.searchParams.set("release_check", String(Date.now()));
+    const response = await fetch(requestUrl, {
+      cache: "no-store",
+      signal: AbortSignal.timeout(GITHUB_TIMEOUT_MS),
+      headers: { "user-agent": "letsstreamit-verify-release", "cache-control": "no-cache" },
+    });
+    const text = await response.text();
+    const bytes = Buffer.byteLength(text);
+    return {
+      ok: response.ok,
+      bytes,
+      pin: STRICT_PIN_LINE.exec(text)?.[1] ?? "",
+      detail: `HTTP ${response.status}, ${bytes} bytes`,
+    };
+  } catch (error) {
+    return {
+      ok: false,
+      bytes: 0,
+      pin: "",
+      detail: error instanceof Error ? error.message : String(error),
+    };
+  }
 }
 
 function functionSource(source: string, name: string): string {
@@ -383,6 +428,29 @@ async function main(): Promise<void> {
       );
     }
 
+    section("GitHub backup installer");
+    const backupUrl =
+      process.env.GITHUB_BACKUP_INSTALLER_URL?.trim() ||
+      process.env.GITHUB_URL?.trim() ||
+      value(publicInstaller, "BACKUP_INSTALL_URL") ||
+      DEFAULT_GITHUB_BACKUP_INSTALLER_URL;
+    const backup = await fetchRemoteInstaller(backupUrl);
+    check(
+      "the GitHub backup installer answered with 200 and a body",
+      backup.ok && backup.bytes > 0,
+      { url: backupUrl, detail: backup.detail }
+    );
+    check(
+      "the GitHub backup installer pins a 64-hex archive digest",
+      /^[0-9a-f]{64}$/.test(backup.pin),
+      { url: backupUrl, pinned: backup.pin || "(none)", detail: backup.detail }
+    );
+    check(
+      "the GitHub backup installer pins this archive's sha256",
+      backup.pin === digest,
+      { url: backupUrl, pinned: backup.pin || "(none)", built: digest }
+    );
+
     if (failures === 0) {
       const out = path.resolve(root, outArg || path.join(".backup-staging", archiveName));
       fs.mkdirSync(path.dirname(out), { recursive: true });
@@ -395,6 +463,11 @@ async function main(): Promise<void> {
       if (publishedPin !== digest) {
         console.log(
           `Run with --write-pin to set SOURCE_SHA256=${digest} in ${PIN_FILES.join(", ")}.`
+        );
+      }
+      if (backup.pin !== digest) {
+        console.log(
+          `The GitHub backup installer at ${backupUrl} must pin ${digest} before publishing. Upload letsstreamit-installer/install.sh there, then run verify:release again.`
         );
       }
     }

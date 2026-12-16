@@ -103,13 +103,18 @@ npm run verify:release
 ```
 
 It builds the archive with `SOURCE_SHA256=skip` in its embedded copy, runs both
-that copy's and this installer's version/checksum guards against the archive, and
-requires all three installer copies to pin the same SHA-256. The verified archive
-is written to `.backup-staging/<archive-name>` for upload.
+that copy's and this installer's version/checksum guards against the archive,
+requires all three local installer copies to pin the same SHA-256, and downloads
+the live GitHub backup installer from `BACKUP_INSTALL_URL` to require its
+`SOURCE_SHA256` to match that archive too. The verified archive is written to
+`.backup-staging/<archive-name>` for upload only after every check passes.
 
 The default run never edits tracked files: a stale pin fails the check and prints
-the new digest. Add `--write-pin` to write that digest into all three
-`SOURCE_SHA256` lines, rebuild and verify in one pass:
+the new digest. Add `--write-pin` to write that digest into all three local
+`SOURCE_SHA256` lines and rebuild. When the digest changes, upload the new
+`letsstreamit-installer/install.sh` to the GitHub backup repo, then run
+`npm run verify:release` again so the live copy is checked before the archive is
+written:
 
 ```sh
 npm run verify:release -- --write-pin
