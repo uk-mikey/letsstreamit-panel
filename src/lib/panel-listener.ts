@@ -356,6 +356,32 @@ function portHolder(port: number): string | null {
 }
 
 /**
+ * Stop the distribution's nginx so the panel can bind the port it holds.
+ *
+ * Only ever called for 80 or 443, and only after the bind failed *and* `ss`
+ * named nginx as the process holding that port. The service stays installed;
+ * the installer's own `release_web_ports` does the same thing at install time.
+ */
+function stopSystemNginx(): boolean {
+  for (const [bin, args] of [
+    ["systemctl", ["stop", "nginx"]],
+    ["service", ["nginx", "stop"]],
+  ] as const) {
+    try {
+      execFileSync(bin, [...args], {
+        encoding: "utf8",
+        timeout: 15_000,
+        stdio: ["ignore", "pipe", "pipe"],
+      });
+      return true;
+    } catch {
+      /* try the next way of stopping it */
+    }
+  }
+  return false;
+}
+
+/**
  * What a port that would not bind means: a failure to report, or a port that is
  * already serving this panel through something else (which is not a failure).
  */
@@ -535,7 +561,18 @@ export async function openPanelListener(
     tls = certificate;
   }
 
-  const outcome = await startListener(wanted, targetPort, tls);
+  let outcome = await startListener(wanted, targetPort, tls);
+  // The distribution's nginx is installed on every server, and its package
+  // starts it at once with the stock "Welcome to nginx!" page on port 80. When
+  // the operator asks the panel to answer on 80 or 443 itself — the setup
+  // wizard, Admin → Server settings → Panel ports, or a reboot that brought
+  // nginx back — that nginx is what would answer in the panel's place. Stop it
+  // (it stays installed) and bind the port again. Only when nginx really holds
+  // the port: a panel already served through a proxy in front comes back as
+  // `served` above, not `elsewhere`, so that proxy is left alone.
+  if ("elsewhere" in outcome && (wanted === 80 || wanted === 443) && portHolder(wanted) === "nginx") {
+    if (stopSystemNginx()) outcome = await startListener(wanted, targetPort, tls);
+  }
   if ("entry" in outcome) {
     state.listeners.set(wanted, outcome.entry);
     state.failures.delete(wanted);

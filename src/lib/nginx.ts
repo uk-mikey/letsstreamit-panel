@@ -388,7 +388,21 @@ export async function syncNginxSite(input?: { domain?: string; panelPort?: numbe
   }
 
   const tls = certificateUsable();
-  const domain = input?.domain?.trim() || "_";
+  // The site is for the operator's own domain (or the name on the active
+  // certificate) unless the caller names one. It used to fall back to `_`,
+  // which only matches nginx's default server: the written site was valid, but
+  // requests for radio.example.com fell through to the stock "Welcome to
+  // nginx!" page. That is what the Admin → SSL *Apply* button did — it calls
+  // this with no domain — and what a certificate removal did as well.
+  let domain = input?.domain?.trim() ?? "";
+  if (!domain) {
+    try {
+      domain = await siteDomain();
+    } catch {
+      domain = certMeta()?.domain ?? "_";
+    }
+  }
+  if (!domain) domain = "_";
   const port = input?.panelPort ?? panelPort();
   // Publish before writing the site: the config below names the copy inside
   // nginx's own tree, so it has to exist first (and a failure here is reported

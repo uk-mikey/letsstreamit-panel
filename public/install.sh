@@ -246,7 +246,7 @@ SCRIPT_RELEASE="1.1.12"
 # version string is never unpacked over a panel — the version guard cannot see
 # any of those. Bump with each release, next to the archive's filename.
 if [ -n "${SOURCE_SHA256:-}" ]; then SOURCE_SHA256_GIVEN=1; else SOURCE_SHA256_GIVEN=0; fi
-SOURCE_SHA256="${SOURCE_SHA256:-2a671bec93ae245b0900d09a0605cc9f007c1bfcb8b8e08e640896dd1029d853}"
+SOURCE_SHA256="${SOURCE_SHA256:-82c672d090612205f7f018bc7a2e2fcd61e339af2f0771b6aad63841f5c2d4f8}"
 # A hosted manifest (src/lib/hosted-manifest.ts) can supply the source URL and the
 # version being installed; an explicit SOURCE_URL always wins over it.
 MANIFEST_URL="${MANIFEST_URL:-}"
@@ -1497,9 +1497,22 @@ ensure_nginx() {
   fi
   if ! command -v nginx >/dev/null 2>&1; then
     warn "nginx could not be installed — the panel still serves on port $PANEL_PORT; PROXY_MODE=nginx needs it"
+    ensure_nginx_rtmp
+    info "nginx: not found"
+    return 0
+  fi
+  # The package starts nginx the moment it installs it, and its stock site
+  # answers port 80 with "Welcome to nginx!" — the page an operator then sees
+  # on their domain instead of the panel. Nothing should listen on 80 until
+  # something asks to: PROXY_MODE=nginx enables it again in setup_proxy, Caddy
+  # needs 80 and 443 free, and the panel's own 80/443 listeners must be able to
+  # bind them. Disabled too, so a reboot cannot put the welcome page back.
+  if [ "$DRY_RUN" != "1" ] && command -v systemctl >/dev/null 2>&1 && [ -d /run/systemd/system ]; then
+    $SUDO systemctl stop nginx >/dev/null 2>&1 || true
+    $SUDO systemctl disable nginx >/dev/null 2>&1 || true
   fi
   ensure_nginx_rtmp
-  info "nginx: $(command -v nginx 2>/dev/null || echo 'not found')"
+  info "nginx: $(command -v nginx 2>/dev/null || echo 'not found') (stopped until a proxy mode or the panel asks for a port)"
 }
 
 # ---------------------------------------------------------------------------
@@ -2641,6 +2654,18 @@ $(printf '%s\n' \
 
   # PROXY_MODE=caddy — automatic HTTPS on 80/443.
   say "Reverse proxy + TLS (Caddy → 127.0.0.1:$PANEL_PORT)"
+  # nginx may still be running with its stock welcome page on port 80 (started
+  # by its package before this release, or left from an earlier install). Caddy
+  # has to bind 80 and 443 to get a certificate and serve the panel, so stop it
+  # first — it stays installed and its own sites are not changed.
+  if command -v systemctl >/dev/null 2>&1 && systemctl is-active --quiet nginx 2>/dev/null; then
+    if [ "$DRY_RUN" = "1" ]; then
+      x "$SUDO systemctl stop nginx   # free 80/443 for Caddy"
+    else
+      x "$SUDO systemctl stop nginx" || warn "could not stop nginx — Caddy may fail to bind port 80"
+      $SUDO systemctl disable nginx >/dev/null 2>&1 || true
+    fi
+  fi
   if ! command -v caddy >/dev/null 2>&1; then
     case "$PM" in
       apt-get)

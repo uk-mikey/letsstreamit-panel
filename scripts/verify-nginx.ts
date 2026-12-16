@@ -262,5 +262,26 @@ check(
   typeof siteDomain === "function"
 );
 
+section("The stock nginx page cannot stand in for the panel");
+
+const nginxSource = fs.readFileSync(path.join(process.cwd(), "src", "lib", "nginx.ts"), "utf8");
+const syncSite = /export async function syncNginxSite\([\s\S]*?\n}\n/.exec(nginxSource)?.[0] ?? "";
+check(
+  "the site writer defaults to the configured domain (or the certificate name), never `_` without a reason",
+  syncSite.includes("await siteDomain()") && !/input\?\.domain\?\.trim\(\) \|\| "_"/.test(syncSite),
+  syncSite.split("\n").filter((l) => l.includes("siteDomain") || l.includes('"_"'))
+);
+check(
+  "the installer stops and disables the nginx its package starts",
+  /systemctl stop nginx/.test(installer) && /systemctl disable nginx/.test(installer),
+  installer.split("\n").filter((l) => l.includes("disable nginx"))
+);
+const caddyBlock = installer.slice(installer.indexOf("Reverse proxy + TLS (Caddy"), installer.indexOf("start_panel()"));
+check(
+  "Caddy mode stops a running nginx before it starts Caddy",
+  caddyBlock.includes("systemctl stop nginx"),
+  caddyBlock.split("\n").filter((l) => l.includes("nginx")).slice(0, 4)
+);
+
 console.log(`\n${checks} checks · ${failures === 0 ? "ALL CHECKS PASSED" : `${failures} CHECK(S) FAILED`}`);
 process.exit(failures === 0 ? 0 : 1);

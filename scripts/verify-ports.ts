@@ -425,6 +425,20 @@ check(
   }
 );
 
+check(
+  "a chosen 80/443 held by the distribution's nginx stops it and tries again",
+  /function stopSystemNginx\(\)/.test(listenerSource) &&
+    /wanted === 80 \|\| wanted === 443/.test(listenerSource) &&
+    /portHolder\(wanted\) === "nginx"/.test(listenerSource) &&
+    /stopSystemNginx\(\)\) outcome = await startListener/.test(listenerSource),
+  listenerSource.split("\n").filter((line) => line.includes("stopSystemNginx")).slice(0, 4)
+);
+check(
+  "and boot refreshes an existing nginx site that has a usable certificate",
+  /nginxSitePath/.test(instrumentation) && /certificateUsable\(\)/.test(instrumentation) && /syncNginxSite\(\)/.test(instrumentation),
+  instrumentation.split("\n").filter((line) => line.includes("syncNginxSite")).slice(0, 4)
+);
+
 /* -------------------------------------------- what is serving https, and where */
 
 // The user-facing half of the fix: a certificate that reached the streams and

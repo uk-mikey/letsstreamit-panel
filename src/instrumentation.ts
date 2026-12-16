@@ -84,6 +84,31 @@ export async function register() {
     console.error("[letsstreamit] panel ports failed to start:", (err as Error).message);
   }
 
+  // Repair an nginx site that is already on disk when a certificate is usable:
+  // the SSL page's Apply button used to write `server_name _` (so the domain
+  // fell through to nginx's stock welcome page), and a renewed certificate has
+  // to reach the site an earlier run left behind. A host without the site file
+  // is not given one here.
+  try {
+    const { certificateUsable, nginxSitePath, syncNginxSite } = await import("./lib/nginx");
+    const fs = await import("node:fs");
+    const siteFile = nginxSitePath();
+    if (siteFile && fs.existsSync(siteFile) && certificateUsable()) {
+      const site = await syncNginxSite();
+      if (!site.ok) {
+        console.warn(`[letsstreamit] nginx site refresh: ${site.detail}`);
+      } else {
+        const { reloadWebServers, serviceStepsMessage } = await import("./lib/web-services");
+        const steps = reloadWebServers();
+        if (steps.some((step) => !step.ok)) {
+          console.warn(`[letsstreamit] nginx reload: ${serviceStepsMessage(steps)}`);
+        }
+      }
+    }
+  } catch (err) {
+    console.error("[letsstreamit] nginx site refresh failed:", (err as Error).message);
+  }
+
   // The panel's own licence: validate a saved key when its last check is a day
   // old. Best effort and not awaited, so an unreachable licence server never
   // delays the server starting.
