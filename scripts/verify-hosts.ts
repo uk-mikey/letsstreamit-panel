@@ -2,23 +2,23 @@
 /**
  * Installer · every published host serves the same bytes.
  *
- * One publish touches three documented places: the installer repo on GitHub, a
- * Google Drive file and the OneDrive copy. Each has its own way of going wrong —
- * a domain that was not rebuilt, a raw URL still serving its CDN copy, a Drive
- * file uploaded without the public permission (so the download is a sign-in
- * page), a OneDrive link answering its bot filter with HTML. Every one of those
- * still returns HTTP 200, so status codes prove nothing.
+ * One publish touches four documented installers: onair (primary), the
+ * installer repo on GitHub, a Google Drive file and the OneDrive copy. Each has
+ * its own way of going wrong — a domain that was not rebuilt, a raw URL still
+ * serving its CDN copy, a Drive file uploaded without the public permission (so
+ * the download is a sign-in page), a OneDrive link answering its bot filter
+ * with HTML. Every one of those still returns HTTP 200, so status codes prove
+ * nothing.
  *
- * This downloads all three and compares the bytes. It fails when a host cannot be
- * read, when a body is not a shell script, when the sizes differ or when the
+ * This downloads all four and compares the bytes. It fails when a host cannot
+ * be read, when a body is not a shell script, when the sizes differ or when the
  * SHA-256 digests differ.
  *
  * It also downloads the primary source archive from `DEFAULT_SOURCE_URL` in
- * `install.sh`. That file has to match the archive `SOURCE_SHA256` pins: a
- * tarball built from a newer tree still answers 200, and the installer refuses
- * it as "not the release this installer ships". The Drive file id changes on
- * every upload, so it is read out of `letsstreamit-installer/README.md` rather
- * than repeated here; the OneDrive share link is fixed.
+ * `install.sh` and every backup in `BACKUP_SOURCE_URLS` (GitHub release asset,
+ * Google Drive file, OneDrive copy). Each file has to match the archive
+ * `SOURCE_SHA256` pins: a tarball built from a newer tree still answers 200,
+ * and the installer refuses it as "not the release this installer ships".
  *
  * Finally it checks both GitHub-hosted copies of `version.json` (the panel
  * repository's release feed and the installer repository's backup) and proves
@@ -32,7 +32,7 @@
  *   npm run verify:hosts
  *   npm run verify:hosts -- --timeout 120000
  *
- * Overrides: GITHUB_URL, DRIVE_URL, ONEDRIVE_URL, SOURCE_URL.
+ * Overrides: ONAIR_URL, GITHUB_URL, DRIVE_URL, ONEDRIVE_URL, SOURCE_URL.
  */
 import { createHash } from "node:crypto";
 import fs from "node:fs";
@@ -41,12 +41,6 @@ import path from "node:path";
 const BROWSER_UA =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 const VERIFIER_UA = "letsstreamit-verify-hosts";
-
-const ONEDRIVE_SHARE_URL =
-  "https://1drv.ms/u/c/a465a359eb6dceb4/IQBWOrpabVHJQpwbEe-J9YxwAVgbOTrPXqIeepRskqLVb-E";
-// Only used when the README no longer carries a Drive file row.
-const DRIVE_FALLBACK_URL =
-  "https://drive.usercontent.google.com/download?id=1V4ZFN6ltu77Uztp2F8-RD8xuq6FdAmbX&export=download&confirm=t";
 
 let checks = 0;
 let failures = 0;
@@ -66,27 +60,26 @@ function section(title: string): void {
   console.log(`\n${title}`);
 }
 
-/** The Drive file id moves with every upload, so the README is the one place it lives. */
-function driveUrlFromDocs(): string {
-  const readme = path.join(process.cwd(), "letsstreamit-installer", "README.md");
-  if (!fs.existsSync(readme)) return "";
-  const row = /^\|\s*Google Drive \(file\)\s*\|\s*`([^`]+)`/m.exec(fs.readFileSync(readme, "utf8"));
-  return row?.[1]?.trim() ?? "";
+/** The installer script, whose HEADER lists the hosts this check must reach. */
+function readInstaller(): string {
+  const file = path.join(process.cwd(), "public", "install.sh");
+  return fs.existsSync(file) ? fs.readFileSync(file, "utf8") : "";
 }
 
-/** The primary source archive URL `public/install.sh` downloads. */
-function primarySourceUrl(): string {
-  const script = path.join(process.cwd(), "public", "install.sh");
-  if (!fs.existsSync(script)) return "";
-  const text = fs.readFileSync(script, "utf8");
-  return /^DEFAULT_SOURCE_URL="([^"]+)"/m.exec(text)?.[1] ?? "";
+function scriptValue(text: string, name: string): string {
+  return new RegExp(`^${name}="([^"]*)"$`, "m").exec(text)?.[1] ?? "";
+}
+
+function scriptList(text: string, name: string): string[] {
+  const block = new RegExp(`^${name}="([\\s\\S]*?)"$`, "m").exec(text)?.[1] ?? "";
+  return block
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line.startsWith("https://"));
 }
 
 /** The digest `public/install.sh` pins for the release archive, if it pins one. */
-function pinnedArchiveSha(): string {
-  const script = path.join(process.cwd(), "public", "install.sh");
-  if (!fs.existsSync(script)) return "";
-  const text = fs.readFileSync(script, "utf8");
+function pinnedArchiveSha(text: string): string {
   return (
     /^SOURCE_SHA256="\$\{SOURCE_SHA256:-([0-9a-f]{64})\}"/m.exec(text)?.[1] ??
     /^SOURCE_SHA256="([0-9a-f]{64})"/m.exec(text)?.[1] ??
@@ -94,10 +87,30 @@ function pinnedArchiveSha(): string {
   );
 }
 
-function oneDriveUrl(raw: string): string {
+function oneDriveDownloadUrl(raw: string): string {
   const url = new URL(raw);
   if (!url.searchParams.has("download")) url.searchParams.set("download", "1");
   return url.toString();
+}
+
+function oneDriveShareUrl(raw: string): string {
+  const url = new URL(raw);
+  url.searchParams.delete("download");
+  return url.toString();
+}
+
+function isOneDrive(raw: string): boolean {
+  try {
+    const host = new URL(raw).hostname.toLowerCase();
+    return (
+      host === "1drv.ms" ||
+      host.endsWith(".1drv.ms") ||
+      host === "onedrive.live.com" ||
+      host.endsWith(".onedrive.live.com")
+    );
+  } catch {
+    return false;
+  }
 }
 
 interface Host {
@@ -162,6 +175,19 @@ async function request(
   throw new Error("too many redirects");
 }
 
+function hostFor(name: string, rawUrl: string, override?: string): Host {
+  const url = override?.trim() || rawUrl;
+  if (isOneDrive(url)) {
+    return {
+      name,
+      url: oneDriveDownloadUrl(url),
+      warmupUrl: oneDriveShareUrl(url),
+      browserAgent: true,
+    };
+  }
+  return { name, url };
+}
+
 async function fetchHost(host: Host, defaultTimeoutMs: number): Promise<Fetched> {
   const started = Date.now();
   const timeoutMs = host.timeoutMs ?? defaultTimeoutMs;
@@ -214,28 +240,30 @@ async function main(): Promise<void> {
     throw new Error(`unknown argument: ${arg}`);
   }
 
-  const driveUrl = process.env.DRIVE_URL?.trim() || driveUrlFromDocs() || DRIVE_FALLBACK_URL;
-  const oneDriveShare = process.env.ONEDRIVE_URL?.trim() || ONEDRIVE_SHARE_URL;
-  const localPath = path.join(process.cwd(), "public", "install.sh");
-  const localDigest = fs.existsSync(localPath)
-    ? createHash("sha256").update(fs.readFileSync(localPath)).digest("hex")
-    : "";
+  const installer = readInstaller();
+  const installPrimary = scriptValue(installer, "INSTALL_URL");
+  const installBackups = scriptList(installer, "BACKUP_INSTALL_URLS");
+  const installNames = ["onair", "github", "drive", "onedrive"];
+  const installOverrides: Record<string, string | undefined> = {
+    onair: process.env.ONAIR_URL,
+    github: process.env.GITHUB_URL,
+    drive: process.env.DRIVE_URL,
+    onedrive: process.env.ONEDRIVE_URL,
+  };
+  const installTargets = [installPrimary, ...installBackups].map((url, index) => {
+    const name = installNames[index] ?? `backup${index}`;
+    return hostFor(name, url, installOverrides[name]);
+  });
 
-  const hosts: Host[] = [
-    {
-      name: "github",
-      url:
-        process.env.GITHUB_URL?.trim() ||
-        "https://raw.githubusercontent.com/uk-mikey/letsstreamit-installer/main/install.sh",
-    },
-    { name: "drive", url: driveUrl },
-    { name: "onedrive", url: oneDriveUrl(oneDriveShare), warmupUrl: oneDriveShare, browserAgent: true },
-  ];
+  console.log(`Fetching install.sh from ${installTargets.length} hosts (timeout ${timeoutMs} ms each)`);
+  const results = await Promise.all(installTargets.map((host) => fetchHost(host, timeoutMs)));
 
-  console.log(`Fetching install.sh from ${hosts.length} hosts (timeout ${timeoutMs} ms each)`);
-  const results = await Promise.all(hosts.map((host) => fetchHost(host, timeoutMs)));
-
-  section("Reachability");
+  section("Installer hosts");
+  check(
+    "the installer lists the onair primary and three backup installers",
+    results.length === 4 && results[0]?.url === "https://onair.letsstreamit.com/install.sh",
+    installTargets.map((host) => host.url)
+  );
   for (const result of results) {
     check(
       `${result.name} answered with 200 and a body`,
@@ -250,7 +278,7 @@ async function main(): Promise<void> {
     );
   }
 
-  section("Identical bytes");
+  section("Identical installer bytes");
   const readable = results.filter(
     (result) => !result.error && result.status === 200 && result.bytes > 0 && result.looksLikeScript
   );
@@ -270,42 +298,66 @@ async function main(): Promise<void> {
     console.log(`  INFO  ${[...sizes][0]} bytes, sha256 ${[...digests][0]}`);
   }
 
-  section("Against the working tree");
+  section("Installer against the working tree");
+  const localPath = path.join(process.cwd(), "public", "install.sh");
+  const localDigest = fs.existsSync(localPath)
+    ? createHash("sha256").update(fs.readFileSync(localPath)).digest("hex")
+    : "";
   if (!localDigest) {
     console.log("  INFO  public/install.sh is not here; skipping the local comparison");
   } else {
     const published = digests.size === 1 ? [...digests][0] : "";
     check(
       "the hosts match public/install.sh",
-      published === localDigest,
+      readable.length === results.length && published === localDigest,
       `hosts ${published.slice(0, 12)}…, local ${localDigest.slice(0, 12)}…`
     );
   }
 
-  section("The primary source archive");
-  const pin = pinnedArchiveSha();
-  const sourceUrl = process.env.SOURCE_URL?.trim() || primarySourceUrl();
-  if (!pin || !sourceUrl) {
-    console.log("  INFO  public/install.sh pins no SOURCE_SHA256 or source URL; skipping the archive");
-  } else {
-    try {
-      const { status, body } = await request(sourceUrl, VERIFIER_UA, [], Math.max(timeoutMs, 120_000));
-      const digest = createHash("sha256").update(body).digest("hex");
-      check(
-        "the release archive answered with 200 and a body",
-        status === 200 && body.length > 0,
-        `HTTP ${status}, ${body.length} bytes`
-      );
-      check(
-        "the release archive matches the installer's pin",
-        digest === pin,
-        `archive ${digest.slice(0, 12)}… (${body.length} bytes), pin ${pin.slice(0, 12)}…`
-      );
-    } catch (error) {
-      const reason = error instanceof Error ? error.message : String(error);
-      check("the release archive answered with 200 and a body", false, reason);
-    }
+  section("Source archives");
+  const pin = pinnedArchiveSha(installer);
+  const primarySource = process.env.SOURCE_URL?.trim() || scriptValue(installer, "DEFAULT_SOURCE_URL");
+  const backupSources = scriptList(installer, "BACKUP_SOURCE_URLS");
+  const backupNames = ["github", "drive", "onedrive"];
+  const sourceTargets = [
+    hostFor("onair", primarySource),
+    ...backupSources.map((url, index) => hostFor(backupNames[index] ?? `backup${index}`, url)),
+  ];
+  check(
+    "the installer lists the onair primary and three backup source archives",
+    sourceTargets.length === 4 && sourceTargets[0]?.url === "https://onair.letsstreamit.com/source" &&
+      Boolean(pin),
+    sourceTargets.map((host) => host.url)
+  );
+  console.log(`Fetching source archive from ${sourceTargets.length} hosts (timeout ${Math.max(timeoutMs, 120_000)} ms each)`);
+  const sourceResults = await Promise.all(
+    sourceTargets.map((host) => fetchHost(host, Math.max(timeoutMs, 120_000)))
+  );
+  for (const result of sourceResults) {
+    check(
+      `${result.name} source answered with 200 and a body`,
+      !result.error && result.status === 200 && result.bytes > 0,
+      result.error || `HTTP ${result.status}, ${result.bytes} bytes`
+    );
+    if (result.error) continue;
+    check(
+      `${result.name} source matches the installer's pin`,
+      Boolean(pin) && result.sha256 === pin,
+      `archive ${result.sha256.slice(0, 12)}… (${result.bytes} bytes), pin ${pin.slice(0, 12)}…`
+    );
   }
+  const readableSources = sourceResults.filter(
+    (result) => !result.error && result.status === 200 && result.bytes > 0
+  );
+  const sourceDigests = new Set(readableSources.map((result) => result.sha256));
+  const sourceSizes = new Set(readableSources.map((result) => result.bytes));
+  check(
+    "every readable source host served the same bytes",
+    readableSources.length === sourceResults.length &&
+      sourceDigests.size === 1 &&
+      sourceSizes.size === 1,
+    readableSources.map((result) => `${result.name}: ${result.bytes} ${result.sha256.slice(0, 12)}…`)
+  );
 
   section("Release feed on GitHub");
   const localFeedPath = path.join(process.cwd(), "version.json");
@@ -340,12 +392,17 @@ async function main(): Promise<void> {
   }
 
   console.log("\nPer-host detail");
-  for (const result of results) {
-    const state = result.error ? `error: ${result.error}` : `HTTP ${result.status}`;
-    console.log(
-      `  ${result.name.padEnd(9)} ${String(result.bytes).padStart(8)} bytes  ${(result.sha256 || "-").slice(0, 16)}  ${state}  ${result.elapsedMs} ms`
-    );
-    console.log(`  ${" ".repeat(9)} ${result.url}`);
+  for (const [label, list] of [
+    ["install", results],
+    ["source", sourceResults],
+  ] as const) {
+    for (const result of list) {
+      const state = result.error ? `error: ${result.error}` : `HTTP ${result.status}`;
+      console.log(
+        `  ${label.padEnd(8)} ${result.name.padEnd(9)} ${String(result.bytes).padStart(8)} bytes  ${(result.sha256 || "-").slice(0, 16)}  ${state}  ${result.elapsedMs} ms`
+      );
+      console.log(`  ${" ".repeat(18)} ${result.url}`);
+    }
   }
 
   console.log(`\n${checks} checks · ${failures === 0 ? "ALL CHECKS PASSED" : `${failures} CHECK(S) FAILED`}`);

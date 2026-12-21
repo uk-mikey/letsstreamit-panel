@@ -124,7 +124,7 @@ function runLogs(appDir: string): { status: number; out: string } {
       "set -eu",
       'say()  { printf "==> %s\\n" "$*"; }',
       'info() { printf "    %s\\n" "$*"; }',
-      'INSTALL_URL="https://raw.githubusercontent.com/uk-mikey/letsstreamit-installer/main/install.sh"',
+      'INSTALL_URL="https://onair.letsstreamit.com/install.sh"',
       'BUILD_LOG="${BUILD_LOG:-$APP_DIR/build.log}"',
       'part_two_command() { printf \'curl -fsSL %s | sudo APP_DIR="%s" sh -s -- build\' "$INSTALL_URL" "$APP_DIR"; }',
       findLog,
@@ -343,78 +343,96 @@ check(
 check("a dry run reports nothing", reportInstall.includes('"$DRY_RUN" = "1"'));
 check("no persistent .install-id is written", !installer.includes(".install-id"));
 
-section("Installer · installer host");
+section("Installer · installer and source hosts");
 
-// The GitHub raw script is the installer URL. The old onair host stays out entirely:
-// its /source archive returns 404. A Drive file id changes on every upload, so the
-// script names the public folder that holds the current install.sh instead.
+const ONAIR_HOST = "https://onair.letsstreamit.com";
+const ONAIR_INSTALL_URL = `${ONAIR_HOST}/install.sh`;
 const GITHUB_INSTALL_URL =
   "https://raw.githubusercontent.com/uk-mikey/letsstreamit-installer/main/install.sh";
-const DRIVE_FOLDER_URL = "https://drive.google.com/drive/folders/1UsP1SUdmcH2Sv1mPWFtWKhyvCKuQ9xWr";
+const DRIVE_INSTALL_URL =
+  "https://drive.usercontent.google.com/download?id=1aCDu6SNNMICDVpPwFfzw_RgqTSLSvkgq&export=download&confirm=t";
+const ONEDRIVE_INSTALL_URL =
+  "https://1drv.ms/u/c/a465a359eb6dceb4/IQBWOrpabVHJQpwbEe-J9YxwAVgbOTrPXqIeepRskqLVb-E?download=1";
+const ONAIR_SOURCE_URL = `${ONAIR_HOST}/source`;
+const GITHUB_SOURCE_URL =
+  "https://github.com/uk-mikey/letsstreamit-panel/releases/download/v1.1.12/letsstreamit-full-backup-2026-12-12-1.1.12.tar.gz";
+const DRIVE_SOURCE_URL =
+  "https://drive.usercontent.google.com/download?id=1jhs_aRMwTs8BwoiGEd4sCkJ49B7p9kUH&export=download&confirm=t";
+const ONEDRIVE_SOURCE_URL =
+  "https://1drv.ms/u/c/a465a359eb6dceb4/IQCwohSsuKjESJhfQWTkTWIgAQp1cW5LZne96HTsd50gbaQ?download=1";
+
+function urlList(name: string): string[] {
+  const block = new RegExp(`^${name}="([\\s\\S]*?)"$`, "m").exec(installer)?.[1] ?? "";
+  return block
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line.startsWith("https://"));
+}
 
 const installUrlLine = /^INSTALL_URL=.*$/m.exec(installer)?.[0];
 check(
-  "INSTALL_URL is the GitHub raw installer",
-  installer.includes(`INSTALL_URL="${GITHUB_INSTALL_URL}"`),
+  "INSTALL_URL is the onair primary installer",
+  installer.includes(`INSTALL_URL="${ONAIR_INSTALL_URL}"`),
   installUrlLine
 );
-const backupDriveLine = /^BACKUP_DRIVE_FOLDER=.*$/m.exec(installer)?.[0];
+const backupInstalls = urlList("BACKUP_INSTALL_URLS");
 check(
-  "BACKUP_DRIVE_FOLDER is the public Google Drive folder",
-  installer.includes(`BACKUP_DRIVE_FOLDER="${DRIVE_FOLDER_URL}"`),
-  backupDriveLine
-);
-check(
-  "no install path points at the old onair host",
-  !installer.includes("onair.letsstreamit.com")
+  "BACKUP_INSTALL_URLS lists GitHub, Google Drive and OneDrive in order",
+  JSON.stringify(backupInstalls) ===
+    JSON.stringify([GITHUB_INSTALL_URL, DRIVE_INSTALL_URL, ONEDRIVE_INSTALL_URL]),
+  backupInstalls
 );
 const headerCommands = installer
   .split("\n")
   .filter((line) => /^#\s+curl -fsSL /.test(line))
   .filter((line) => line.includes("/install.sh"));
 check(
-  "every command in the header uses the GitHub raw installer",
+  "every command in the header uses the onair installer",
   headerCommands.length === 5 &&
-    headerCommands.every((line) => line.includes(`curl -fsSL ${GITHUB_INSTALL_URL} |`)),
+    headerCommands.every((line) => line.includes(`curl -fsSL ${ONAIR_INSTALL_URL} |`)),
   headerCommands
 );
-const driveHeaderCommand = `#   ${DRIVE_FOLDER_URL}  — download install.sh from here`;
+const headerText = installer.split("\n").slice(0, 32).join("\n");
 check(
-  "and the header points at the Google Drive folder for a manual copy",
-  installer.includes(driveHeaderCommand),
-  installer.split("\n").filter((line) => line.includes("drive.google.com"))
+  "the header names the GitHub, Google Drive and OneDrive backup installers",
+  headerText.includes(GITHUB_INSTALL_URL) &&
+    headerText.includes(DRIVE_INSTALL_URL) &&
+    headerText.includes(ONEDRIVE_INSTALL_URL),
+  headerText.split("\n").filter((line) => line.includes("https://"))
 );
-const bannerDrive = /^.*drive copy:.*$/m.exec(installer)?.[0] ?? "";
+const bannerBackup = /^.*backup install:.*$/m.exec(installer)?.[0] ?? "";
 check(
-  "the summary banner points at the Google Drive folder",
-  bannerDrive.includes("$BACKUP_DRIVE_FOLDER"),
-  bannerDrive
+  "the summary banner prints the backup installer URLs",
+  bannerBackup.includes("$BACKUP_INSTALL_LINK") &&
+    installer.includes("for BACKUP_INSTALL_LINK in $BACKUP_INSTALL_URLS"),
+  bannerBackup
 );
 check(
-  "and the Drive line sits behind the no-manifest guard",
-  /if \[ -z "\$MANIFEST_UPDATE" \]; then\n[\s\S]*?drive copy:[\s\S]*?\nfi/.test(installer),
+  "and the backup lines sit behind the no-manifest guard",
+  /if \[ -z "\$MANIFEST_UPDATE" \]; then\n[\s\S]*?backup install:[\s\S]*?\nfi/.test(installer),
   installer.split("\n").filter((line) => line.includes("MANIFEST_UPDATE"))
 );
-const backupUrlBlock = /^BACKUP_SOURCE_URLS="([\s\S]*?)"$/m.exec(installer)?.[1] ?? "";
-const backupUrls = backupUrlBlock
-  .split("\n")
-  .map((line) => line.trim())
-  .filter((line) => line.startsWith("https://"));
 const defaultSource = /^DEFAULT_SOURCE_URL="([^"]+)"$/m.exec(installer)?.[1] ?? "";
 check(
-  "the primary source is the GitHub release asset",
-  defaultSource.includes("github.com/uk-mikey/letsstreamit-panel/releases/download/") &&
-    defaultSource.endsWith(".tar.gz"),
+  "the primary source is the onair /source archive",
+  defaultSource === ONAIR_SOURCE_URL,
   defaultSource
 );
+const backupSources = urlList("BACKUP_SOURCE_URLS");
 check(
-  "and the only backup listed is OneDrive",
-  backupUrls.length === 1 && backupUrls[0].startsWith("https://1drv.ms/"),
-  backupUrls
+  "BACKUP_SOURCE_URLS lists GitHub, Google Drive and OneDrive in order",
+  JSON.stringify(backupSources) ===
+    JSON.stringify([GITHUB_SOURCE_URL, DRIVE_SOURCE_URL, ONEDRIVE_SOURCE_URL]),
+  backupSources
 );
-// A Drive upload gets a new file id, so the tarball list cannot name its own
-// successor. The public Drive folder (BACKUP_DRIVE_FOLDER, checked above) is the
-// manual copy, and install.sh says so where the list is written.
+const fetchHttpsBlock = /^fetch_https\(\) \{[\s\S]*?^\}/m.exec(installer)?.[0] ?? "";
+check(
+  "OneDrive backup links are fetched with a browser user agent and cookie jar",
+  fetchHttpsBlock.includes("https://1drv.ms/*") &&
+    fetchHttpsBlock.includes('-c "$ONEDRIVE_JAR"') &&
+    fetchHttpsBlock.includes("?download=1"),
+  fetchHttpsBlock.split("\n").slice(0, 12)
+);
 
 section("Installer · no install path fetches a build older than the release the script ships");
 

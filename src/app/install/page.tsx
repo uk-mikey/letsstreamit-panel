@@ -4,15 +4,24 @@ import { CopyButton, Logo } from "@/components/ui";
 import { setupAvailable } from "@/lib/setup";
 import { MobileMenu } from "@/components/mobile-menu";
 
-// The installer is served from GitHub. The old onair host stays out: its /source
-// archive returns 404. A Google Drive folder holds a manual copy of the script, and
-// the source archive is the pinned GitHub release asset.
-const INSTALL_HOST = "https://raw.githubusercontent.com/uk-mikey/letsstreamit-installer/main";
-const SOURCE_ARCHIVE = "https://github.com/uk-mikey/letsstreamit-panel/releases/download/v1.1.12/letsstreamit-full-backup-2026-12-12-1.1.12.tar.gz";
-const BACKUP_DRIVE_FOLDER = "https://drive.google.com/drive/folders/1UsP1SUdmcH2Sv1mPWFtWKhyvCKuQ9xWr";
+// The installer and source archive are served from onair.letsstreamit.com.
+// GitHub, Google Drive and OneDrive hold backup copies of both.
+const INSTALL_HOST = "https://onair.letsstreamit.com";
+const SOURCE_ARCHIVE = `${INSTALL_HOST}/source`;
+const BACKUP_INSTALL_URLS = [
+  "https://raw.githubusercontent.com/uk-mikey/letsstreamit-installer/main/install.sh",
+  "https://drive.usercontent.google.com/download?id=1aCDu6SNNMICDVpPwFfzw_RgqTSLSvkgq&export=download&confirm=t",
+  "https://1drv.ms/u/c/a465a359eb6dceb4/IQBWOrpabVHJQpwbEe-J9YxwAVgbOTrPXqIeepRskqLVb-E?download=1",
+];
+const BACKUP_SOURCE_URLS = [
+  "https://github.com/uk-mikey/letsstreamit-panel/releases/download/v1.1.12/letsstreamit-full-backup-2026-12-12-1.1.12.tar.gz",
+  "https://drive.usercontent.google.com/download?id=1jhs_aRMwTs8BwoiGEd4sCkJ49B7p9kUH&export=download&confirm=t",
+  "https://1drv.ms/u/c/a465a359eb6dceb4/IQCwohSsuKjESJhfQWTkTWIgAQp1cW5LZne96HTsd50gbaQ?download=1",
+];
 
 const ONE_LINER = `curl -fsSL ${INSTALL_HOST}/install.sh | sh`;
-const BACKUP_ONE_LINER = BACKUP_DRIVE_FOLDER;
+const BACKUP_ONE_LINER = BACKUP_INSTALL_URLS.join("\n");
+const BACKUP_SOURCE_LINER = BACKUP_SOURCE_URLS.join("\n");
 const PROXY_NGINX = `curl -fsSL ${INSTALL_HOST}/install.sh | PROXY_MODE=nginx DOMAIN=radio.example.com sh`;
 const PROXY_CADDY = `curl -fsSL ${INSTALL_HOST}/install.sh | PROXY_MODE=caddy DOMAIN=radio.example.com sh`;
 const PROXY_TUNNEL = `curl -fsSL ${INSTALL_HOST}/install.sh | PROXY_MODE=tunnel DOMAIN=radio.example.com TUNNEL_TOKEN=eyJ... sh`;
@@ -24,7 +33,9 @@ const PORTS_80 = `curl -fsSL ${INSTALL_HOST}/install.sh | PANEL_PORTS=80+3000 sh
 const PORTS_HTTPS = `curl -fsSL ${INSTALL_HOST}/install.sh | PANEL_PORTS=80+443+3000 DOMAIN=radio.example.com sh`;
 const SOURCE_ONE_LINER = `mkdir -p letsstreamit && curl -fsSL ${SOURCE_ARCHIVE} | tar -xz -C letsstreamit && cd letsstreamit`;
 const UPDATE_ONE_LINER = `curl -fsSL ${INSTALL_HOST}/install.sh | sudo sh -s -- update`;
-const BACKUP_UPDATE_ONE_LINER = BACKUP_DRIVE_FOLDER;
+const BACKUP_UPDATE_ONE_LINER = BACKUP_INSTALL_URLS.map(
+  (url) => `curl -fsSL ${url} | sudo sh -s -- update`
+).join("\n");
 const UNINSTALL_PLAN = `curl -fsSL ${INSTALL_HOST}/install.sh | sh -s -- uninstall`;
 const UNINSTALL_ONE_LINER = `curl -fsSL ${INSTALL_HOST}/install.sh | UNINSTALL=yes sh -s -- uninstall`;
 
@@ -327,11 +338,11 @@ export default async function InstallPage() {
             </pre>
             <CopyButton value={ONE_LINER} label="Copy" />
           </div>
-          {/* The same script sits in a public Google Drive folder, for when GitHub
-              cannot be reached. */}
+          {/* The same script sits on GitHub, Google Drive and OneDrive, for when
+              the primary host cannot be reached. */}
           <div className="border-t border-edge bg-background px-6 py-4">
             <p className="text-[11px] uppercase tracking-wide text-muted">
-              Backup copy — Google Drive folder
+              Backup copies — GitHub, Google Drive, OneDrive
             </p>
             <div className="mt-1 flex items-center gap-3">
               <pre className="codeblock mt-0 min-w-0 flex-1 overflow-x-auto border-0 bg-transparent !py-0">
@@ -340,8 +351,8 @@ export default async function InstallPage() {
               <CopyButton value={BACKUP_ONE_LINER} label="Copy" />
             </div>
             <p className="mt-1 text-[11px] leading-relaxed text-muted">
-              Download <code className="code">install.sh</code> from this folder if GitHub does not
-              answer.
+              Use a backup copy of <code className="code">install.sh</code> if
+              onair.letsstreamit.com does not answer.
             </p>
           </div>
           <div className="grid gap-3 border-t border-edge px-6 py-4 text-xs leading-relaxed text-muted sm:grid-cols-2">
@@ -543,8 +554,9 @@ export default async function InstallPage() {
             <span className="badge badge-ember">App source</span>
             <h2 className="mt-2 text-xl font-bold">Get the source — no git needed</h2>
             <p className="mt-1 text-sm text-muted">
-              The release source archive is on GitHub, so you can host LetsStreamIt on
-              your own server without a repository. Download and unpack it anywhere:
+              The release source archive is served from onair.letsstreamit.com, so you can
+              host LetsStreamIt on your own server without a repository. Download and unpack
+              it anywhere:
             </p>
           </div>
           <div className="flex items-center gap-3 bg-background px-6 py-5">
@@ -552,6 +564,21 @@ export default async function InstallPage() {
               {SOURCE_ONE_LINER}
             </pre>
             <CopyButton value={SOURCE_ONE_LINER} label="Copy" />
+          </div>
+          <div className="border-t border-edge bg-background px-6 py-4">
+            <p className="text-[11px] uppercase tracking-wide text-muted">
+              Backup copies — GitHub, Google Drive, OneDrive
+            </p>
+            <div className="mt-1 flex items-center gap-3">
+              <pre className="codeblock mt-0 min-w-0 flex-1 overflow-x-auto border-0 bg-transparent !py-0">
+                {BACKUP_SOURCE_LINER}
+              </pre>
+              <CopyButton value={BACKUP_SOURCE_LINER} label="Copy" />
+            </div>
+            <p className="mt-1 text-[11px] leading-relaxed text-muted">
+              Byte-identical copies of the source archive if onair.letsstreamit.com does not
+              answer.
+            </p>
           </div>
           <div className="grid gap-3 border-t border-edge px-6 py-4 text-xs leading-relaxed text-muted sm:grid-cols-2">
             <p>
@@ -587,7 +614,7 @@ export default async function InstallPage() {
           </div>
           <div className="border-t border-edge bg-background px-6 py-4">
             <p className="text-[11px] uppercase tracking-wide text-muted">
-              Backup copy — Google Drive folder
+              Backup update commands — GitHub, Google Drive, OneDrive
             </p>
             <div className="mt-1 flex items-center gap-3">
               <pre className="codeblock mt-0 min-w-0 flex-1 overflow-x-auto border-0 bg-transparent !py-0">
@@ -596,8 +623,9 @@ export default async function InstallPage() {
               <CopyButton value={BACKUP_UPDATE_ONE_LINER} label="Copy" />
             </div>
             <p className="mt-1 text-[11px] leading-relaxed text-muted">
-              Download <code className="code">install.sh</code> from this folder and run it with{' '}
-              <code className="code">sudo sh -s -- update</code> if GitHub does not answer.
+              Run a backup copy of <code className="code">install.sh</code> with{' '}
+              <code className="code">sudo sh -s -- update</code> if onair.letsstreamit.com does
+              not answer.
             </p>
           </div>
         </section>

@@ -14,7 +14,7 @@ behaviour a customer sees is identical whichever one you run.
 | Upmind | [`upmind/`](upmind/) | Built-in “Generic API” provider — no code to upload | `service_id` returned by create |
 
 They also ship inside the panel source, so a self-hosted install that ran
-`curl -fsSL https://raw.githubusercontent.com/uk-mikey/letsstreamit-installer/main/install.sh | sh` already has them
+`curl -fsSL https://onair.letsstreamit.com/install.sh | sh` already has them
 under `billing/`.
 
 ## The API the modules call

@@ -11,8 +11,8 @@
  * This check builds the release archive from the current tree, lifts the
  * version/checksum guards out of both the embedded and the published installer
  * and runs them against that archive, then requires all three local installer
- * copies and the live GitHub installer (INSTALL_URL) to pin the same bytes
- * before the archive is written for publishing. For a
+ * copies and the live primary installer (INSTALL_URL, onair.letsstreamit.com) to
+ * pin the same bytes before the archive is written for publishing. For a
  * raw.githubusercontent.com URL it reads the repository content through the
  * GitHub contents API, because raw's CDN can serve a five-minute-old copy right
  * after an upload.
@@ -21,11 +21,11 @@
  * writing the pin does not change the archive bytes. The default run is
  * read-only: on changed sources it reports the new digest and fails while the
  * pin is stale. `--write-pin` writes that digest into all three local
- * installers and rebuilds. When the digest changes, upload the new
- * letsstreamit-installer/install.sh to the GitHub backup repo, then run the
- * read-only check again so the live backup is proved to pin the same digest
- * before the archive is written. Either way the archive is written only after
- * every check passes.
+ * installers and rebuilds. When the digest changes, upload the new install.sh to
+ * onair.letsstreamit.com and letsstreamit-installer/install.sh to the GitHub
+ * backup repo, then run the read-only check again so the primary is proved to
+ * pin the same digest before the archive is written. Either way the archive is
+ * written only after every check passes.
  *
  *   npm run verify:release
  *   npm run verify:release -- --write-pin
@@ -70,8 +70,7 @@ const PIN_FILES = [
   "letsstreamit-installer/install.sh",
   "isolate/public/install.sh",
 ] as const;
-const DEFAULT_GITHUB_BACKUP_INSTALLER_URL =
-  "https://raw.githubusercontent.com/uk-mikey/letsstreamit-installer/main/install.sh";
+const DEFAULT_INSTALLER_URL = "https://onair.letsstreamit.com/install.sh";
 const GITHUB_TIMEOUT_MS = 20_000;
 const GUARD_FUNCTIONS = [
   "json_string",
@@ -102,6 +101,14 @@ function section(title: string): void {
 
 function value(source: string, name: string): string {
   return new RegExp(`^${name}="([^"]*)"$`, "m").exec(source)?.[1] ?? "";
+}
+
+function values(source: string, name: string): string[] {
+  const block = new RegExp(`^${name}="([\\s\\S]*?)"$`, "m").exec(source)?.[1] ?? "";
+  return block
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line.startsWith("https://"));
 }
 
 function shellQuote(text: string): string {
@@ -320,11 +327,16 @@ async function main(): Promise<void> {
   const publicPath = path.join(root, "public", "install.sh");
   let publicInstaller = fs.readFileSync(publicPath, "utf8");
   const sourceUrl = value(publicInstaller, "DEFAULT_SOURCE_URL");
-  const archiveName = sourceUrl
-    ? decodeURIComponent(new URL(sourceUrl).pathname.split("/").pop() ?? "")
+  const backupSources = values(publicInstaller, "BACKUP_SOURCE_URLS");
+  const githubSource =
+    backupSources.find((url) =>
+      /^https:\/\/github\.com\/uk-mikey\/letsstreamit-panel\/releases\/download\//.test(url)
+    ) ?? "";
+  const archiveName = githubSource
+    ? decodeURIComponent(new URL(githubSource).pathname.split("/").pop() ?? "")
     : "";
   if (!release) throw new Error("package.json has no version");
-  if (!archiveName) throw new Error("public/install.sh has no DEFAULT_SOURCE_URL archive name");
+  if (!archiveName) throw new Error("public/install.sh has no GitHub release archive URL in BACKUP_SOURCE_URLS");
 
   const work = fs.mkdtempSync(path.join(os.tmpdir(), "lss-release-"));
   try {
@@ -389,9 +401,14 @@ async function main(): Promise<void> {
     }
     check(`the archive's package.json says ${release}`, archiveVersion === release, archiveVersion);
     check(
-      `the primary source names ${archiveName}`,
-      sourceUrl.endsWith(`/${archiveName}`),
+      "the primary source is the onair /source archive",
+      sourceUrl === "https://onair.letsstreamit.com/source",
       sourceUrl
+    );
+    check(
+      `a backup source names ${archiveName}`,
+      Boolean(githubSource) && githubSource.endsWith(`/${archiveName}`),
+      githubSource
     );
     console.log(`  INFO  ${size} bytes, sha256 ${digest}`);
 
@@ -484,25 +501,26 @@ async function main(): Promise<void> {
       );
     }
 
-    section("GitHub installer");
+    section("Published installer");
     const backupUrl =
+      process.env.ONAIR_URL?.trim() ||
       process.env.GITHUB_BACKUP_INSTALLER_URL?.trim() ||
       process.env.GITHUB_URL?.trim() ||
       value(publicInstaller, "INSTALL_URL") ||
-      DEFAULT_GITHUB_BACKUP_INSTALLER_URL;
+      DEFAULT_INSTALLER_URL;
     const backup = await fetchRemoteInstaller(backupUrl);
     check(
-      "the GitHub installer answered with 200 and a body",
+      "the primary installer answered with 200 and a body",
       backup.ok && backup.bytes > 0,
       { url: backupUrl, detail: backup.detail }
     );
     check(
-      "the GitHub installer pins a 64-hex archive digest",
+      "the primary installer pins a 64-hex archive digest",
       /^[0-9a-f]{64}$/.test(backup.pin),
       { url: backupUrl, pinned: backup.pin || "(none)", detail: backup.detail }
     );
     check(
-      "the GitHub installer pins this archive's sha256",
+      "the primary installer pins this archive's sha256",
       backup.pin === digest,
       { url: backupUrl, pinned: backup.pin || "(none)", built: digest }
     );
@@ -523,7 +541,7 @@ async function main(): Promise<void> {
       }
       if (backup.pin !== digest) {
         console.log(
-          `The GitHub installer at ${backupUrl} must pin ${digest} before publishing. Upload letsstreamit-installer/install.sh there, then run verify:release again.`
+          `The installer at ${backupUrl} must pin ${digest} before publishing. Upload install.sh to onair.letsstreamit.com and letsstreamit-installer/install.sh to GitHub, then run verify:release again.`
         );
       }
     }

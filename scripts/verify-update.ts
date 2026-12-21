@@ -192,15 +192,14 @@ check(
 section("Update · the command is the installer, never the feed's text");
 // ---------------------------------------------------------------------------
 
-const GITHUB_INSTALL_URL =
-  "https://raw.githubusercontent.com/uk-mikey/letsstreamit-installer/main/install.sh";
+const PRIMARY_INSTALL_URL = "https://onair.letsstreamit.com/install.sh";
 check(
   "the documented update line yields its installer URL",
-  installScriptFrom(`curl -fsSL ${GITHUB_INSTALL_URL} | sh -s -- update`) === GITHUB_INSTALL_URL
+  installScriptFrom(`curl -fsSL ${PRIMARY_INSTALL_URL} | sh -s -- update`) === PRIMARY_INSTALL_URL
 );
 check(
-  "and the default installer is that GitHub copy",
-  DEFAULT_UPDATE_SCRIPT === GITHUB_INSTALL_URL,
+  "and the default installer is the onair copy",
+  DEFAULT_UPDATE_SCRIPT === PRIMARY_INSTALL_URL,
   DEFAULT_UPDATE_SCRIPT
 );
 check(
@@ -334,7 +333,7 @@ try {
   const first = startUpdate({
     dir,
     toVersion: "9.9.9",
-    updateCommand: `curl -fsSL ${GITHUB_INSTALL_URL} | sh -s -- update`,
+    updateCommand: `curl -fsSL ${PRIMARY_INSTALL_URL} | sh -s -- update`,
     // The real runner detaches the installer; this one only claims to have.
     runner: (command, env) => {
       seen.push({ command, env });
@@ -350,7 +349,7 @@ try {
   );
   check(
     "the runner got the installer URL as an environment variable",
-    seen[0]?.env.LST_UPDATE_SCRIPT === GITHUB_INSTALL_URL && !!seen[0]?.env.LST_UPDATE_EXIT,
+    seen[0]?.env.LST_UPDATE_SCRIPT === PRIMARY_INSTALL_URL && !!seen[0]?.env.LST_UPDATE_EXIT,
     seen[0]?.env
   );
   check("and the command it got is the one built here", seen[0]?.command === updateCommandLine(), seen[0]?.command);

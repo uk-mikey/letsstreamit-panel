@@ -253,21 +253,23 @@ download from `/source`; a non-empty directory without the app, such as `/root`,
 curl -fsSL https://onair.letsstreamit.com/install.sh | sh
 ```
 
-The same installer is mirrored on GitHub. If the primary domain does not answer (DNS, a
-provider-level block, a certificate hiccup), use this instead:
+GitHub, Google Drive and OneDrive also hold backup copies of `install.sh`. If the primary
+domain does not answer (DNS, a provider-level block, a certificate hiccup), use one of
+these instead:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/uk-mikey/letsstreamit-installer/main/install.sh | sh
+# Google Drive: https://drive.usercontent.google.com/download?id=1aCDu6SNNMICDVpPwFfzw_RgqTSLSvkgq&export=download&confirm=t
+# OneDrive: https://1drv.ms/u/c/a465a359eb6dceb4/IQBWOrpabVHJQpwbEe-J9YxwAVgbOTrPXqIeepRskqLVb-E?download=1
 ```
 
-For the source tarball, `install.sh` downloads the GitHub release asset
-`https://github.com/uk-mikey/letsstreamit-panel/releases/download/v1.1.12/letsstreamit-full-backup-2026-12-12-1.1.12.tar.gz`
-and falls back to two backup hosts when that fails: the panel's own
-`https://onair.letsstreamit.com/source` and OneDrive
-`https://1drv.ms/u/c/a465a359eb6dceb4/IQCwohSsuKjESJhfQWTkTWIgAQp1cW5LZne96HTsd50gbaQ`.
-The public Google Drive folder
-`https://drive.google.com/drive/folders/1UsP1SUdmcH2Sv1mPWFtWKhyvCKuQ9xWr` holds a copy of
-the archive and installer for a manual download.
+For the source tarball, `install.sh` downloads `https://onair.letsstreamit.com/source`
+and falls back to three backup hosts when that fails: the GitHub release asset
+`https://github.com/uk-mikey/letsstreamit-panel/releases/download/v1.1.12/letsstreamit-full-backup-2026-12-12-1.1.12.tar.gz`,
+Google Drive
+`https://drive.usercontent.google.com/download?id=1jhs_aRMwTs8BwoiGEd4sCkJ49B7p9kUH&export=download&confirm=t`
+and OneDrive
+`https://1drv.ms/u/c/a465a359eb6dceb4/IQCwohSsuKjESJhfQWTkTWIgAQp1cW5LZne96HTsd50gbaQ?download=1`.
 
 Node.js and npm are installed system-wide (distro package, NodeSource, or the official
 tarball), so `node` and `npm` work in every shell afterwards.
@@ -386,13 +388,15 @@ change.
 curl -fsSL https://onair.letsstreamit.com/install.sh | sh -s -- update
 ```
 
-That re-downloads the latest source from `SOURCE_URL` (default the GitHub release asset
+That re-downloads the latest source from `SOURCE_URL` (default
+`https://onair.letsstreamit.com/source`, with three backups in `BACKUP_SOURCE_URLS` — the
+GitHub release asset
 `https://github.com/uk-mikey/letsstreamit-panel/releases/download/v1.1.12/letsstreamit-full-backup-2026-12-12-1.1.12.tar.gz`,
-with two backups in `BACKUP_SOURCE_URLS` — `https://onair.letsstreamit.com/source` and OneDrive
-`https://1drv.ms/u/c/a465a359eb6dceb4/IQCwohSsuKjESJhfQWTkTWIgAQp1cW5LZne96HTsd50gbaQ` —
-tried when it does not answer; the public Google Drive folder
-`https://drive.google.com/drive/folders/1UsP1SUdmcH2Sv1mPWFtWKhyvCKuQ9xWr` holds a manual
-copy), re-runs `npm install`, rebuilds and
+Google Drive
+`https://drive.usercontent.google.com/download?id=1jhs_aRMwTs8BwoiGEd4sCkJ49B7p9kUH&export=download&confirm=t`
+and OneDrive
+`https://1drv.ms/u/c/a465a359eb6dceb4/IQCwohSsuKjESJhfQWTkTWIgAQp1cW5LZne96HTsd50gbaQ?download=1`
+— tried when it does not answer), re-runs `npm install`, rebuilds and
 restarts the panel. It also re-checks the engines the package
 manager cannot supply (both Shoutcast builds, 1.9.8 included, and Icecast KH), so a
 server installed before one of them was bundled picks it up here — each step says

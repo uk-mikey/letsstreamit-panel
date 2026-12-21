@@ -32,10 +32,10 @@ All releases of the LetsStreamIt panel, newest first. Dates are in UTC.
 
 ### Installer
 
-- Install, update, build, logs and uninstall commands now use the GitHub raw installer at `https://raw.githubusercontent.com/uk-mikey/letsstreamit-installer/main/install.sh`.
-- The panel's one-click updater and `update.sh` use the same address. The onair mirror is no longer listed because its `/source` archive returns 404.
-- `BACKUP_SOURCE_URLS` drops the onair `/source` entry; the GitHub release asset is the primary source.
-- The panel's release check now reads `version.json` from GitHub: the panel repository first, the installer repository as backup. The dead onair `/api/version` and the stale Google Drive feed are no longer used.
+- Install, update, build, logs and uninstall commands use `https://onair.letsstreamit.com/install.sh`. GitHub, Google Drive and OneDrive hold backup copies of `install.sh` in `BACKUP_INSTALL_URLS`.
+- The panel's one-click updater and `update.sh` use the same onair address.
+- Source downloads use `https://onair.letsstreamit.com/source` first. `BACKUP_SOURCE_URLS` lists the GitHub release asset, the Google Drive file and the OneDrive copy; OneDrive links are fetched with a browser user agent and a cookie jar.
+- The panel's release check reads `version.json` from GitHub: the panel repository first, the installer repository as backup. The dead onair `/api/version` and the stale Google Drive feed are no longer used.
 
 ### Next.js
 
@@ -59,7 +59,7 @@ All releases of the LetsStreamIt panel, newest first. Dates are in UTC.
 - At boot the panel refreshes an existing nginx site that has a usable certificate, so a site written with `_` is repaired after the update.
 - The Admin overview checks the public panel URL. It warns when the address shows the nginx welcome page, another page, or does not answer.
 - The nginx site uses `listen 443 ssl http2;` instead of the separate `http2 on;` directive. Older nginx versions accept this and no longer fail with `unknown directive "http2"`.
-- The release check downloads the live GitHub installer and requires its `SOURCE_SHA256` to match the release archive before it writes the archive.
+- The release check downloads the live onair installer and requires its `SOURCE_SHA256` to match the release archive before it writes the archive.
 - If nginx is installed, the panel updates the site and `nginx -t` accepts it, and the nginx service is stopped or failed, the panel starts the service automatically so the domain comes back without a manual restart.
 
 ### Security
