@@ -470,7 +470,9 @@ the plan; add `DRY_RUN=1` to preview every action without running it.
 
 The script is served from this app at `/install.sh` (source: `public/install.sh`), and the same
 updater at `/update.sh` (source: `public/update.sh`) — `curl -fsSL https://<host>/update.sh | sh`
-is the update line above under a shorter name. It is idempotent — re-running skips anything already installed and never overwrites
+is the update line above under a shorter name. It tries the onair installer first and falls back
+to the GitHub, Google Drive and OneDrive copies when onair fails. An explicit `LST_UPDATE_SCRIPT`
+is used alone, without the backup fallback. It is idempotent — re-running skips anything already installed and never overwrites
 an existing `DATABASE_URL`.
 
 **Host your own release feed (the hosted manifest).** Every panel serves a manifest of

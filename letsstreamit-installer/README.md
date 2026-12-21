@@ -60,8 +60,9 @@ same release.
 
 All four copies serve byte-identical bytes; the release's `SHA256SUMS.txt` lists their
 size and sha256. `install.sh` keeps the primary in `INSTALL_URL` and the three backups in
-`BACKUP_INSTALL_URLS`, and prints all four update lines in its summary. Update the Drive
-file in place so its file id and URL stay stable.
+`BACKUP_INSTALL_URLS`, and prints all four update lines in its summary. `update.sh` tries
+the onair installer first and falls back to the GitHub, Google Drive and OneDrive copies
+when onair fails. Update the Drive file in place so its file id and URL stay stable.
 
 ## Source archive hosts
 

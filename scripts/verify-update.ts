@@ -469,5 +469,215 @@ check(
   /admin\/settings\/update/.test(read("src/components/release-check.tsx"))
 );
 
+// ---------------------------------------------------------------------------
+section("Update · update.sh falls back to backup installers");
+// ---------------------------------------------------------------------------
+
+const updateSh = read("public/update.sh");
+const installSh = read("public/install.sh");
+function quotedList(source: string, name: string): string[] {
+  const block = new RegExp(`^${name}="([\\s\\S]*?)"$`, "m").exec(source)?.[1] ?? "";
+  return block
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line.startsWith("https://"));
+}
+const installBackups = quotedList(installSh, "BACKUP_INSTALL_URLS");
+const updateBackups = quotedList(updateSh, "BACKUP_INSTALLERS");
+
+check(
+  "update.sh defaults to the onair installer",
+  updateSh.includes('PRIMARY_INSTALLER="https://onair.letsstreamit.com/install.sh"') &&
+    updateSh.includes('INSTALLER="${LST_UPDATE_SCRIPT:-$PRIMARY_INSTALLER}"'),
+  updateSh.split("\n").filter((line) => line.includes("INSTALLER="))
+);
+check(
+  "update.sh lists the same GitHub, Google Drive and OneDrive backups as install.sh",
+  installBackups.length === 3 && JSON.stringify(updateBackups) === JSON.stringify(installBackups),
+  updateBackups
+);
+check(
+  "update.sh checks the downloaded file is install.sh before it runs it",
+  updateSh.includes("grep -q '^#!/bin/sh'") && updateSh.includes("grep -q '^SCRIPT_RELEASE='")
+);
+check(
+  "OneDrive backup downloads use a browser user agent and cookie jar",
+  updateSh.includes("https://1drv.ms/*|https://onedrive.live.com/*") &&
+    updateSh.includes('-A "$ONEDRIVE_UA" -c "$JAR" -b "$JAR"'),
+  updateSh.split("\n").filter((line) => line.includes("ONEDRIVE") || line.includes("JAR"))
+);
+check(
+  "an explicit LST_UPDATE_SCRIPT is used without backup fallback",
+  /elif \[ -n "\$\{LST_UPDATE_SCRIPT:-\}" \]; then\n[\s\S]*?exit 1\nelse\n[\s\S]*?for BACKUP_INSTALLER in \$BACKUP_INSTALLERS/.test(
+    updateSh
+  )
+);
+
+if (process.platform !== "win32") {
+  const fallbackDir = fs.mkdtempSync(path.join(os.tmpdir(), "lss-update-fallback-"));
+  try {
+    const binDir = path.join(fallbackDir, "bin");
+    fs.mkdirSync(binDir);
+    const fakeInstaller = path.join(fallbackDir, "fake-install.sh");
+    fs.writeFileSync(
+      fakeInstaller,
+      '#!/bin/sh\nSCRIPT_RELEASE="1.1.12"\nprintf "%s\\n" "ran" "$1" > "$RUN_LOG"\nexit "${FAKE_INSTALLER_EXIT:-0}"\n',
+      { mode: 0o755 }
+    );
+    fs.writeFileSync(
+      path.join(binDir, "curl"),
+      `#!/bin/sh
+out=""
+url=""
+ua=0
+cookie=0
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -o) out="$2"; shift 2 ;;
+    -A) ua=1; shift 2 ;;
+    -c|-b) cookie=1; shift 2 ;;
+    --proto|--proto-redir) shift 2 ;;
+    https://*) url="$1"; shift ;;
+    *) shift ;;
+  esac
+done
+printf '%s\\t%s\\t%s\\n' "$url" "$ua" "$cookie" >> "$CURL_LOG"
+case "$FAIL_MODE" in
+  primary) case "$url" in https://onair.letsstreamit.com/*) exit 22 ;; esac ;;
+  github) case "$url" in https://onair.letsstreamit.com/*|https://raw.githubusercontent.com/*) exit 22 ;; esac ;;
+  drive) case "$url" in https://onair.letsstreamit.com/*|https://raw.githubusercontent.com/*|https://drive.usercontent.google.com/*) exit 22 ;; esac ;;
+  all) exit 22 ;;
+  html) case "$url" in https://onair.letsstreamit.com/*) printf '<!DOCTYPE html>\\n<html>blocked</html>\\n' > "$out"; exit 0 ;; esac ;;
+esac
+cp "$FAKE_INSTALLER" "$out"
+`,
+      { mode: 0o755 }
+    );
+
+    function runUpdateSh(
+      mode: string,
+      extraEnv: Record<string, string> = {}
+    ): {
+      status: number | null;
+      calls: { url: string; ua: boolean; cookie: boolean }[];
+      ran: string[];
+      stderr: string;
+    } {
+      const runDir = fs.mkdtempSync(path.join(fallbackDir, `${mode}-`));
+      const curlLog = path.join(runDir, "curl.log");
+      const runLog = path.join(runDir, "run.log");
+      const result = spawnSync("sh", [path.join(process.cwd(), "public", "update.sh")], {
+        env: {
+          ...process.env,
+          PATH: `${binDir}:${process.env.PATH ?? ""}`,
+          TMPDIR: runDir,
+          CURL_LOG: curlLog,
+          RUN_LOG: runLog,
+          FAIL_MODE: mode,
+          FAKE_INSTALLER: fakeInstaller,
+          LST_UPDATE_SCRIPT: "",
+          ...extraEnv,
+        },
+        encoding: "utf8",
+      });
+      const calls = fs.existsSync(curlLog)
+        ? fs
+            .readFileSync(curlLog, "utf8")
+            .trim()
+            .split("\n")
+            .filter(Boolean)
+            .map((line) => {
+              const [url, ua, cookie] = line.split("\t");
+              return { url, ua: ua === "1", cookie: cookie === "1" };
+            })
+        : [];
+      const ran = fs.existsSync(runLog)
+        ? fs.readFileSync(runLog, "utf8").trim().split("\n").filter(Boolean)
+        : [];
+      return { status: result.status, calls, ran, stderr: result.stderr ?? "" };
+    }
+
+    const expected = [PRIMARY_INSTALL_URL, ...updateBackups];
+    const primaryOk = runUpdateSh("none");
+    check(
+      "when onair works, update.sh runs it and does not call a backup",
+      primaryOk.status === 0 &&
+        primaryOk.calls.map((call) => call.url).join(",") === PRIMARY_INSTALL_URL &&
+        primaryOk.ran.join(",") === "ran,update",
+      primaryOk
+    );
+
+    const githubFallback = runUpdateSh("primary");
+    check(
+      "when onair fails, update.sh tries GitHub next and runs it",
+      githubFallback.status === 0 &&
+        githubFallback.calls.map((call) => call.url).join(",") === expected.slice(0, 2).join(",") &&
+        githubFallback.ran.join(",") === "ran,update",
+      githubFallback
+    );
+
+    const driveFallback = runUpdateSh("github");
+    check(
+      "when onair and GitHub fail, update.sh tries Google Drive next and runs it",
+      driveFallback.status === 0 &&
+        driveFallback.calls.map((call) => call.url).join(",") === expected.slice(0, 3).join(",") &&
+        driveFallback.ran.join(",") === "ran,update",
+      driveFallback
+    );
+
+    const oneDriveFallback = runUpdateSh("drive");
+    const oneDriveCall = oneDriveFallback.calls.find((call) => call.url.startsWith("https://1drv.ms/"));
+    check(
+      "when onair, GitHub and Google Drive fail, update.sh tries OneDrive and runs it",
+      oneDriveFallback.status === 0 &&
+        oneDriveFallback.calls.map((call) => call.url).join(",") === expected.join(",") &&
+        oneDriveFallback.ran.join(",") === "ran,update",
+      oneDriveFallback
+    );
+    check(
+      "the OneDrive fallback uses a browser user agent and cookie jar",
+      oneDriveCall?.ua === true && oneDriveCall?.cookie === true,
+      oneDriveCall
+    );
+
+    const allFail = runUpdateSh("all");
+    check(
+      "when every host fails, update.sh exits non-zero and runs no installer",
+      allFail.status !== 0 &&
+        allFail.calls.length === 4 &&
+        allFail.ran.length === 0 &&
+        /could not download a valid installer/.test(allFail.stderr),
+      allFail
+    );
+
+    const htmlFallback = runUpdateSh("html");
+    check(
+      "when onair returns an HTML page, update.sh rejects it and falls back to GitHub",
+      htmlFallback.status === 0 &&
+        htmlFallback.calls.map((call) => call.url).join(",") === expected.slice(0, 2).join(",") &&
+        htmlFallback.ran.join(",") === "ran,update" &&
+        /did not return install\.sh/.test(htmlFallback.stderr),
+      htmlFallback
+    );
+
+    const customFail = runUpdateSh("all", { LST_UPDATE_SCRIPT: "https://example.test/install.sh" });
+    check(
+      "an explicit LST_UPDATE_SCRIPT is not sent to the backup hosts",
+      customFail.status !== 0 &&
+        customFail.calls.length === 1 &&
+        customFail.calls[0]?.url === "https://example.test/install.sh" &&
+        customFail.ran.length === 0,
+      customFail
+    );
+
+    const exitStatus = runUpdateSh("none", { FAKE_INSTALLER_EXIT: "7" });
+    check("update.sh keeps the installer's exit status", exitStatus.status === 7, exitStatus);
+  } finally {
+    fs.rmSync(fallbackDir, { recursive: true, force: true });
+  }
+} else {
+  console.log("  note  Windows shell — the update.sh fallback checks were skipped");
+}
+
 console.log(`\n${checks} checks · ${failures === 0 ? "ALL CHECKS PASSED" : `${failures} CHECK(S) FAILED`}`);
 process.exit(failures === 0 ? 0 : 1);
