@@ -205,9 +205,28 @@ function countOpen(ip: string, delta: number): number {
 let ftpTlsContext: tls.SecureContext | null = null;
 
 /**
+ * Split the combined certificate+key PEM that `ensureTlsCerts()` hands out
+ * (fullchain followed by the private key) into the two separate strings
+ * `tls.createSecureContext()` expects. Node's key decoder rejects a PEM that
+ * also carries certificate blocks ("DECODER routines::unsupported"), so the
+ * combined file cannot be passed as `key` — doing that made every AUTH TLS
+ * answer 431 and left FTPS clients without a usable session. Exported for
+ * scripts/verify-ftp.ts.
+ */
+export function splitCombinedPem(pem: string): { cert: string; key: string } | null {
+  const keyAt = pem.search(/-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/);
+  if (keyAt < 0) return null;
+  const cert = pem.slice(0, keyAt).trim();
+  const key = pem.slice(keyAt).trim();
+  if (!/-----BEGIN CERTIFICATE-----/.test(cert)) return null;
+  if (!/-----END [A-Z0-9 ]*PRIVATE KEY-----/.test(key)) return null;
+  return { cert, key };
+}
+
+/**
  * Server credential for AUTH TLS, reusing the certificate pair the panel
-already keeps for its Icecast HTTPS listener (`pem` is the combined
-cert+key file, which `createSecureContext` accepts for both).
+already keeps for its Icecast HTTPS listener. `certs.pem` is the combined
+cert+key file, so the chain and the key are read out of it separately.
  */
 function ftpSecureContext(): tls.SecureContext | null {
   if (ftpTlsContext) return ftpTlsContext;
@@ -215,7 +234,13 @@ function ftpSecureContext(): tls.SecureContext | null {
     const certs = ensureTlsCerts();
     if (!certs) return null;
     const pem = fs.readFileSync(certs.pem, "utf8");
-    ftpTlsContext = tls.createSecureContext({ cert: pem, key: pem });
+    const pair =
+      splitCombinedPem(pem) ??
+      (certs.cert !== certs.key
+        ? { cert: fs.readFileSync(certs.cert, "utf8"), key: fs.readFileSync(certs.key, "utf8") }
+        : null);
+    if (!pair) throw new Error(`no certificate and private key in ${certs.pem}`);
+    ftpTlsContext = tls.createSecureContext(pair);
     return ftpTlsContext;
   } catch (err) {
     console.error("[ftp] TLS context unavailable:", (err as Error).message);

@@ -114,9 +114,11 @@ export function MediaLibrary({
         const fd = new FormData();
         fd.append("file", file);
         const res = await fetch(`/api/stations/${stationId}/media`, { method: "POST", body: fd });
-        const data = await res.json();
-        if (!res.ok) {
-          setError(data.error || `Failed to upload ${file.name}`);
+        // A proxy error page (413, 502) is not JSON: parse defensively so the
+        // real failure is shown instead of a misleading "Network error".
+        const data = await res.json().catch(() => null);
+        if (!res.ok || !data?.file) {
+          setError(data?.error || `Failed to upload ${file.name} (HTTP ${res.status}).`);
           break;
         }
         setFiles((prev) => [...prev, data.file]);

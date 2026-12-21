@@ -20,7 +20,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { ftpStatus, pasvListingHost } from "../src/lib/ftp";
+import { ftpStatus, pasvListingHost, splitCombinedPem } from "../src/lib/ftp";
 
 const REMOTE = "203.0.113.5";
 const LOCAL = "127.0.0.1";
@@ -88,6 +88,41 @@ assert.equal(
 console.log("  PASS  PASV advertises the server, never the client");
 
 /* ---------------------------------------------------------------------------
+ * The TLS certificate pair
+ * ------------------------------------------------------------------------ */
+
+// AUTH TLS was answering 431 because the combined cert+key PEM from
+// ensureTlsCerts() was passed to createSecureContext as both cert and key, and
+// Node's key decoder refuses a PEM that carries certificate blocks too.
+const combined = [
+  "-----BEGIN CERTIFICATE-----",
+  "TUlJQ2VydEFB",
+  "-----END CERTIFICATE-----",
+  "-----BEGIN CERTIFICATE-----",
+  "TUlJQ2VydEJC",
+  "-----END CERTIFICATE-----",
+  "-----BEGIN PRIVATE KEY-----",
+  "TUlJS2V5QUE",
+  "-----END PRIVATE KEY-----",
+  "",
+].join("\n");
+const pair = splitCombinedPem(combined);
+assert.ok(pair, "a combined cert+key PEM is split for tls.createSecureContext");
+assert.ok(pair.cert.includes("BEGIN CERTIFICATE") && !pair.cert.includes("PRIVATE KEY"), "the cert half holds only certificates");
+assert.ok(pair.key.startsWith("-----BEGIN PRIVATE KEY-----"), "the key half starts at the private key block");
+assert.ok(pair.key.includes("END PRIVATE KEY") && !pair.key.includes("CERTIFICATE"), "the key half holds only the key");
+assert.equal(
+  splitCombinedPem("-----BEGIN CERTIFICATE-----\nAA\n-----END CERTIFICATE-----\n"),
+  null,
+  "a cert-only PEM has no key to split out"
+);
+const rsa = splitCombinedPem(
+  "-----BEGIN CERTIFICATE-----\nAA\n-----END CERTIFICATE-----\n-----BEGIN RSA PRIVATE KEY-----\nBB\n-----END RSA PRIVATE KEY-----\n"
+);
+assert.ok(rsa && rsa.key.startsWith("-----BEGIN RSA PRIVATE KEY-----"), "an RSA key block is split too");
+console.log("  PASS  the combined cert+key PEM is split into cert and key");
+
+/* ---------------------------------------------------------------------------
  * Wiring
  * ------------------------------------------------------------------------ */
 
@@ -99,5 +134,14 @@ assert.ok(pasv, "the PASV command is still in src/lib/ftp.ts");
 assert.ok(pasv.includes("pasvListingHost("), "PASV resolves its address through pasvListingHost");
 assert.ok(!/\|\|\s*s\.peerHost/.test(pasv), "PASV must not fall back to the client's address");
 console.log("  PASS  the PASV command uses that rule");
+
+const tlsFn = /function ftpSecureContext\(\)[\s\S]*?\n}\n/.exec(source)?.[0] ?? "";
+assert.ok(tlsFn, "the TLS context builder is still in src/lib/ftp.ts");
+assert.ok(tlsFn.includes("splitCombinedPem("), "AUTH TLS splits the combined PEM before building the context");
+assert.ok(
+  !/createSecureContext\(\{\s*cert:\s*pem,\s*key:\s*pem\s*\}\)/.test(source),
+  "the combined PEM is never handed to createSecureContext as the key"
+);
+console.log("  PASS  AUTH TLS builds its context from a separate cert and key");
 
 console.log("\nFTP checks passed");

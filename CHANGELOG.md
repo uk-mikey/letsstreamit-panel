@@ -4,7 +4,7 @@ All releases of the LetsStreamIt panel, newest first. Dates are in UTC.
 
 | Version | Date |
 | --- | --- |
-| 1.1.12 | December 12, 2026 (refreshed December 13–16, 2026) |
+| 1.1.12 | December 12, 2026 (refreshed December 13–21, 2026) |
 | 1.1.11 | December 12, 2026 |
 | 1.1.10 | December 12, 2026 |
 | 1.1.9 | December 12, 2026 |
@@ -17,7 +17,7 @@ All releases of the LetsStreamIt panel, newest first. Dates are in UTC.
 | 1.1.2 | November 11, 2026 |
 | 1.1.1 | Not recorded (before November 11, 2026) |
 
-## 1.1.12 — December 12, 2026 (refreshed December 13–16, 2026)
+## 1.1.12 — December 12, 2026 (refreshed December 13–21, 2026)
 
 ### Small-server build
 
@@ -63,6 +63,13 @@ All releases of the LetsStreamIt panel, newest first. Dates are in UTC.
 - The panel updater accepts only `https://` installers with no credentials and runs curl with https-only protocol and redirect flags. The installer validates environment inputs, rejects control characters in SMTP values, passes download URLs as single arguments, checks manifest source URLs, and uses a private temporary directory for the source archive.
 - The web-services binary lookup scans `PATH` directly instead of using `sh -c`.
 - No sudoers rules were added; the repository has no sudoers file or `NOPASSWD` rule.
+
+### FTP and uploads
+
+- FTP over TLS works again. The combined certificate+key PEM is split into the certificate and the key before Node builds the TLS context. Before, `AUTH TLS` answered 431, so FileZilla with explicit FTPS could log in only by falling back and could not retrieve a directory listing or upload files.
+- Saving FTP settings now opens the FTP control port and passive range in the host firewall (ufw or firewalld), as saving the panel ports already does. The save result shows the firewall's answer.
+- Music uploads larger than 10 MB work again. `proxy.ts` matches `/api/*`, so Next.js buffered request bodies and cut them at its 10 MB default; `experimental.proxyClientMaxBodySize` is now 128 MB, above the 100 MB per-file limit.
+- The media library upload reports the HTTP status when an error page is not JSON instead of showing "Network error".
 
 ### AI
 

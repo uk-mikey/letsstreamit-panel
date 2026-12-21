@@ -252,7 +252,20 @@ export async function PATCH(req: NextRequest) {
     await setSetting("ftp_passive_max", String(Math.floor(body.ftpPassiveMax)));
     ftpChanged = true;
   }
-  if (ftpChanged) await restartFtp();
+  if (ftpChanged) {
+    await restartFtp();
+    // Turning FTP on opens a listener, but the control port and the passive
+    // range also have to pass the host firewall. The boot pass and the ports
+    // save do this too; saving FTP settings alone used to skip it, so a remote
+    // client could log in only when the rules were already there.
+    if (firewallAuto()) {
+      try {
+        firewall = await openHostFirewall();
+      } catch (err) {
+        console.error("[admin/settings] firewall rules failed:", (err as Error).message);
+      }
+    }
+  }
 
   if (typeof body.lastfmApiKey === "string") {
     const key = body.lastfmApiKey.trim();

@@ -2144,6 +2144,13 @@ rather than a first-run default:
   distinguished from an unknown account (same reply, same bcrypt cost), one address
   may hold ten connections at once, and every failed attempt is logged with its
   address.
+- **FileZilla says "Failed to retrieve directory listing"?** The login worked,
+  but the passive data connection did not. Open the passive range
+  (`21100–21110/tcp` by default) in the host firewall and your provider's
+  firewall, and set `FTP_PASV_HOST` or **Admin → Server settings → Public IP**
+  behind NAT. Saving FTP settings opens the host firewall's rules automatically
+  when ufw or firewalld is running. Choose explicit FTPS in FileZilla
+  (Encryption → *Require explicit FTP over TLS*).
 
 ## SSL / TLS
 

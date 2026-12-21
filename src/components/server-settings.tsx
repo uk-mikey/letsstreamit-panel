@@ -107,6 +107,7 @@ export function ServerSettingsForm({ musicData }: { musicData?: ReactNode }) {
   const [error, setError] = useState<string | null>(null);
   const [ok, setOk] = useState(false);
   const [ftpOk, setFtpOk] = useState(false);
+  const [ftpNote, setFtpNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [ftpBusy, setFtpBusy] = useState(false);
   const [lastfmConfigured, setLastfmConfigured] = useState(false);
@@ -331,6 +332,7 @@ export function ServerSettingsForm({ musicData }: { musicData?: ReactNode }) {
     setFtpBusy(true);
     setError(null);
     setFtpOk(false);
+    setFtpNote(null);
     try {
       const res = await fetch("/api/admin/settings", {
         method: "PATCH",
@@ -347,6 +349,7 @@ export function ServerSettingsForm({ musicData }: { musicData?: ReactNode }) {
       else {
         setFtpOk(true);
         setFtpRunning(!!data.ftpRunning);
+        if (data.firewall?.detail) setFtpNote(String(data.firewall.detail));
       }
     } catch {
       setError("Network error.");
@@ -855,6 +858,7 @@ export function ServerSettingsForm({ musicData }: { musicData?: ReactNode }) {
             {ftpOk ? <span className="ml-3 text-sm text-[#57d98a]">FTP settings saved.</span> : null}
           </div>
         </form>
+        {ftpNote ? <p className="mt-3 text-xs leading-relaxed text-muted">{ftpNote}</p> : null}
         <p className="mt-4 text-xs leading-relaxed text-muted">
           Off by default; when enabled the listeners bind <code className="code">{ftpBind}</code> (all
           interfaces unless <code className="code">FTP_BIND</code> pins one), and clients connect to{" "}
