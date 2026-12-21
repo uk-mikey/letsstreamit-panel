@@ -37,6 +37,17 @@ import { APP_VERSION } from "./version";
 /** The installer a release falls back to when its document names none. */
 export const DEFAULT_UPDATE_SCRIPT = "https://onair.letsstreamit.com/install.sh";
 
+/**
+ * Backup copies of install.sh, in the order the one-click updater tries them
+ * when onair does not answer. Same URLs as BACKUP_INSTALL_URLS in
+ * public/install.sh and BACKUP_INSTALLERS in public/update.sh.
+ */
+export const BACKUP_UPDATE_SCRIPTS = [
+  "https://raw.githubusercontent.com/uk-mikey/letsstreamit-installer/main/install.sh",
+  "https://drive.usercontent.google.com/download?id=1aCDu6SNNMICDVpPwFfzw_RgqTSLSvkgq&export=download&confirm=t",
+  "https://1drv.ms/u/c/a465a359eb6dceb4/IQBWOrpabVHJQpwbEe-J9YxwAVgbOTrPXqIeepRskqLVb-E?download=1",
+] as const;
+
 /** Where install.sh keeps the panel's data; the updater's files live here too. */
 export const DEFAULT_DATA_DIR = "/var/lib/letsstreamit";
 
@@ -249,20 +260,63 @@ export function installScriptFrom(updateCommand: string | null | undefined): str
   return DEFAULT_UPDATE_SCRIPT;
 }
 
+/** Only the onair primary gets the project's backup installers. */
+export function updateBackupScripts(primary: string): string[] {
+  return primary === DEFAULT_UPDATE_SCRIPT ? [...BACKUP_UPDATE_SCRIPTS] : [];
+}
+
 /**
  * The shell the update runs under. Everything it needs arrives as environment
  * variables (no interpolation of a feed's text into a command), it appends its
  * output to the log the panel reads, and it writes the installer's exit status
- * where the next page load can find it.
+ * where the next page load can find it. A downloaded file is checked to be
+ * install.sh before it is run, and onair failures try the backups in order.
  */
 export function updateCommandLine(): string {
   return [
-    // Keep the log and exit-status files private to root.
+    // Keep the log, downloaded installer and cookie jar private to root.
     "umask 077",
     'exec >>"$LST_UPDATE_LOG" 2>&1',
-    // https only, including redirects: the updater runs as root.
-    'curl --proto \'=https\' --proto-redir \'=https\' --tlsv1.2 -fsSL "$LST_UPDATE_SCRIPT" | sh -s -- update',
-    'printf "%s\\n" "$?" > "$LST_UPDATE_EXIT"',
+    'TMP="$(mktemp "${TMPDIR:-/tmp}/letsstreamit-update.XXXXXX")" || { echo "panel-update: cannot create a temporary file"; printf "1\\n" > "$LST_UPDATE_EXIT"; exit 1; }',
+    'JAR="$TMP.cookies"',
+    "trap 'rm -f \"$TMP\" \"$JAR\"' 0 HUP INT TERM",
+    'ONEDRIVE_UA="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"',
+    "download_installer() {",
+    '  DL_URL="$1"',
+    '  case "$DL_URL" in',
+    '    *://1drv.ms/*|*://onedrive.live.com/*)',
+    '      case "$DL_URL" in *"?"*) ;; *) DL_URL="$DL_URL?download=1" ;; esac',
+    '      : > "$JAR"',
+    "      if curl --proto '=https' --proto-redir '=https' --tlsv1.2 -fsSL -A \"$ONEDRIVE_UA\" -c \"$JAR\" -b \"$JAR\" -o \"$TMP\" \"$DL_URL\" </dev/null; then return 0; fi",
+    "      return 1 ;;",
+    "  esac",
+    "  curl --proto '=https' --proto-redir '=https' --tlsv1.2 -fsSL -o \"$TMP\" \"$DL_URL\" </dev/null",
+    "}",
+    "try_installer() {",
+    '  rm -f "$TMP"',
+    '  if ! download_installer "$1"; then echo "panel-update: could not download the installer from $1"; return 1; fi',
+    "  if ! grep -q '^#!/bin/sh' \"$TMP\" || ! grep -q '^SCRIPT_RELEASE=' \"$TMP\"; then echo \"panel-update: $1 did not return install.sh\"; return 1; fi",
+    "  return 0",
+    "}",
+    "FOUND=0",
+    'if try_installer "$LST_UPDATE_SCRIPT"; then',
+    "  FOUND=1",
+    'elif [ -n "${LST_UPDATE_BACKUPS:-}" ]; then',
+    '  echo "panel-update: onair installer failed — trying backup installers"',
+    '  for BACKUP_SCRIPT in $LST_UPDATE_BACKUPS; do',
+    '    echo "panel-update: trying $BACKUP_SCRIPT"',
+    '    if try_installer "$BACKUP_SCRIPT"; then FOUND=1; break; fi',
+    '  done',
+    '  if [ "$FOUND" != "1" ]; then echo "panel-update: could not download a valid installer from onair or any backup"; fi',
+    "else",
+    '  echo "panel-update: could not download a valid installer from $LST_UPDATE_SCRIPT"',
+    "fi",
+    'if [ "$FOUND" = "1" ]; then',
+    '  sh "$TMP" update',
+    '  printf "%s\\n" "$?" > "$LST_UPDATE_EXIT"',
+    "else",
+    '  printf "1\\n" > "$LST_UPDATE_EXIT"',
+    "fi",
   ].join("\n");
 }
 
@@ -325,6 +379,7 @@ export function startUpdate(options: StartUpdateOptions = {}): { started: boolea
   if (!guard.allowed) return { started: false, reason: guard.reason };
 
   const script = installScriptFrom(options.updateCommand ?? null);
+  const backupScripts = updateBackupScripts(script);
   try {
     fs.mkdirSync(dir, { recursive: true });
     // An old exit status would make this run look finished the moment it began.
@@ -344,6 +399,7 @@ export function startUpdate(options: StartUpdateOptions = {}): { started: boolea
     const { pid } = runner(updateCommandLine(), {
       ...process.env,
       LST_UPDATE_SCRIPT: script,
+      LST_UPDATE_BACKUPS: backupScripts.join("\n"),
       LST_UPDATE_LOG: updateLogPath(dir),
       LST_UPDATE_EXIT: exitPath(dir),
     });

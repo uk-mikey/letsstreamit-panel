@@ -28,11 +28,13 @@ import os from "node:os";
 import path from "node:path";
 import { buildChangelogFeed, CHANGELOG_LIMIT, changelogEntries } from "../src/lib/changelog";
 import {
+  BACKUP_UPDATE_SCRIPTS,
   DEFAULT_DATA_DIR,
   DEFAULT_UPDATE_SCRIPT,
   defaultDataDir,
   installScriptFrom,
   startUpdate,
+  updateBackupScripts,
   updateCommandLine,
   updateGuard,
   updateLogPath,
@@ -224,19 +226,53 @@ for (const [label, line] of [
 ] as const) {
   check(`refused: ${label}`, installScriptFrom(line) === DEFAULT_UPDATE_SCRIPT, line);
 }
+const command = updateCommandLine();
 check(
-  "the command line runs the installer and records its exit status",
-  /curl --proto '=https' --proto-redir '=https' --tlsv1\.2 -fsSL "\$LST_UPDATE_SCRIPT" \| sh -s -- update/.test(
-    updateCommandLine()
-  ) &&
-    /printf "%s\\n" "\$\?" > "\$LST_UPDATE_EXIT"/.test(updateCommandLine()),
-  updateCommandLine()
+  "the command line downloads, checks and runs the installer, and records its exit status",
+  command.includes('try_installer "$LST_UPDATE_SCRIPT"') &&
+    command.includes('sh "$TMP" update') &&
+    command.includes('printf "%s\\n" "$?" > "$LST_UPDATE_EXIT"') &&
+    command.includes("grep -q '^#!/bin/sh'") &&
+    command.includes("grep -q '^SCRIPT_RELEASE='"),
+  command
 );
-check("the updater keeps its log and status files private", /umask 077/.test(updateCommandLine()), updateCommandLine());
+check(
+  "the updater keeps its log and status files private, and downloads only over https",
+  /umask 077/.test(command) && command.includes("--proto '=https' --proto-redir '=https' --tlsv1.2 -fsSL"),
+  command
+);
+check(
+  "the updater tries its primary installer first, then the backup list",
+  command.indexOf('if try_installer "$LST_UPDATE_SCRIPT"; then') >= 0 &&
+    command.indexOf("for BACKUP_SCRIPT in $LST_UPDATE_BACKUPS") >
+      command.indexOf('if try_installer "$LST_UPDATE_SCRIPT"; then'),
+  command
+);
+check(
+  "and OneDrive backups use a browser user agent and a cookie jar",
+  command.includes("*://1drv.ms/*|*://onedrive.live.com/*") &&
+    command.includes('-A "$ONEDRIVE_UA" -c "$JAR" -b "$JAR"'),
+  command
+);
+check(
+  "the one-click updater lists the GitHub, Google Drive and OneDrive backups in order",
+  [...BACKUP_UPDATE_SCRIPTS].join(",") ===
+    [
+      "https://raw.githubusercontent.com/uk-mikey/letsstreamit-installer/main/install.sh",
+      "https://drive.usercontent.google.com/download?id=1aCDu6SNNMICDVpPwFfzw_RgqTSLSvkgq&export=download&confirm=t",
+      "https://1drv.ms/u/c/a465a359eb6dceb4/IQBWOrpabVHJQpwbEe-J9YxwAVgbOTrPXqIeepRskqLVb-E?download=1",
+    ].join(","),
+  BACKUP_UPDATE_SCRIPTS
+);
+check(
+  "backups are used only when the primary installer is the onair copy",
+  JSON.stringify(updateBackupScripts(PRIMARY_INSTALL_URL)) === JSON.stringify([...BACKUP_UPDATE_SCRIPTS]) &&
+    updateBackupScripts("https://radio.example.com/install.sh").length === 0
+);
 check(
   "and neither the URL nor the log path is interpolated into the shell text",
-  !/(?:https?:\/\/|\/var\/lib)/.test(updateCommandLine()),
-  updateCommandLine()
+  !/(?:https?:\/\/|\/var\/lib)/.test(command),
+  command
 );
 check(
   "the updater's files sit in the directory this install really uses",
@@ -244,48 +280,199 @@ check(
   defaultDataDir()
 );
 
-// Run the real command against a stub installer, served from a file:// URL so
-// nothing touches the network: the pipe, the log and the exit-status write are
-// the ones production uses, and the status has to be recorded even on failure.
+// Run the real command against stub curl and a stub installer: the download
+// checks, fallback order, OneDrive headers, log and exit-status write are the
+// ones production uses, while nothing touches the network.
 if (process.platform !== "win32") {
   const shellDir = fs.mkdtempSync(path.join(os.tmpdir(), "lss-update-shell-"));
   try {
-    const stub = path.join(shellDir, "install.sh");
-    fs.writeFileSync(stub, 'echo "stub installer"\necho "mode: $*"\nexit 3\n');
-    const log = path.join(shellDir, "update.log");
-    const exit = path.join(shellDir, "update.exit");
-    // curl is stubbed so the https-only flags can be kept while the check stays
-    // offline: the fake curl prints the stub installer to stdout.
     const binDir = path.join(shellDir, "bin");
     fs.mkdirSync(binDir);
+    const fakeInstaller = path.join(shellDir, "fake-install.sh");
     fs.writeFileSync(
-      path.join(binDir, "curl"),
-      '#!/bin/sh\ncat "$FAKE_INSTALLER"\n',
+      fakeInstaller,
+      '#!/bin/sh\nSCRIPT_RELEASE="1.1.12"\nprintf "%s\\n" "$*" > "$RUN_LOG"\necho "stub installer"\necho "mode: $*"\nexit "${FAKE_INSTALLER_EXIT:-0}"\n',
       { mode: 0o755 }
     );
-    spawnSync("sh", ["-c", updateCommandLine()], {
-      env: {
-        ...process.env,
-        PATH: `${binDir}:${process.env.PATH ?? ""}`,
-        FAKE_INSTALLER: stub,
-        LST_UPDATE_SCRIPT: "https://example.test/install.sh",
-        LST_UPDATE_LOG: log,
-        LST_UPDATE_EXIT: exit,
-      },
-    });
-    const output = fs.existsSync(log) ? fs.readFileSync(log, "utf8") : "";
+    fs.writeFileSync(
+      path.join(binDir, "curl"),
+      `#!/bin/sh
+out=""
+url=""
+ua=0
+cookie=0
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -o) out="$2"; shift 2 ;;
+    -A) ua=1; shift 2 ;;
+    -c|-b) cookie=1; shift 2 ;;
+    --proto|--proto-redir) shift 2 ;;
+    https://*) url="$1"; shift ;;
+    *) shift ;;
+  esac
+done
+printf '%s\\t%s\\t%s\\n' "$url" "$ua" "$cookie" >> "$CURL_LOG"
+case "$FAIL_MODE" in
+  primary) case "$url" in https://onair.letsstreamit.com/*) exit 22 ;; esac ;;
+  github) case "$url" in https://onair.letsstreamit.com/*|https://raw.githubusercontent.com/*) exit 22 ;; esac ;;
+  drive) case "$url" in https://onair.letsstreamit.com/*|https://raw.githubusercontent.com/*|https://drive.usercontent.google.com/*) exit 22 ;; esac ;;
+  all) exit 22 ;;
+  html) case "$url" in https://onair.letsstreamit.com/*) printf '<!DOCTYPE html>\\n<html>blocked</html>\\n' > "$out"; exit 0 ;; esac ;;
+esac
+cp "$FAKE_INSTALLER" "$out"
+`,
+      { mode: 0o755 }
+    );
+
+    function runPanelUpdater(
+      mode: string,
+      extraEnv: Record<string, string> = {}
+    ): {
+      status: number | null;
+      calls: { url: string; ua: boolean; cookie: boolean }[];
+      ran: string;
+      exitFile: string;
+      output: string;
+      logMode: number;
+    } {
+      const runDir = fs.mkdtempSync(path.join(shellDir, `${mode}-`));
+      const curlLog = path.join(runDir, "curl.log");
+      const runLog = path.join(runDir, "run.log");
+      const log = path.join(runDir, "update.log");
+      const exit = path.join(runDir, "update.exit");
+      const result = spawnSync("sh", ["-c", updateCommandLine()], {
+        env: {
+          ...process.env,
+          PATH: `${binDir}:${process.env.PATH ?? ""}`,
+          TMPDIR: runDir,
+          CURL_LOG: curlLog,
+          RUN_LOG: runLog,
+          FAIL_MODE: mode,
+          FAKE_INSTALLER: fakeInstaller,
+          LST_UPDATE_SCRIPT: PRIMARY_INSTALL_URL,
+          LST_UPDATE_BACKUPS: BACKUP_UPDATE_SCRIPTS.join("\n"),
+          LST_UPDATE_LOG: log,
+          LST_UPDATE_EXIT: exit,
+          ...extraEnv,
+        },
+        encoding: "utf8",
+      });
+      const calls = fs.existsSync(curlLog)
+        ? fs
+            .readFileSync(curlLog, "utf8")
+            .trim()
+            .split("\n")
+            .filter(Boolean)
+            .map((line) => {
+              const [url, ua, cookie] = line.split("\t");
+              return { url, ua: ua === "1", cookie: cookie === "1" };
+            })
+        : [];
+      return {
+        status: result.status,
+        calls,
+        ran: fs.existsSync(runLog) ? fs.readFileSync(runLog, "utf8").trim() : "",
+        exitFile: fs.existsSync(exit) ? fs.readFileSync(exit, "utf8").trim() : "",
+        output: fs.existsSync(log) ? fs.readFileSync(log, "utf8") : "",
+        logMode: fs.existsSync(log) ? fs.statSync(log).mode & 0o777 : -1,
+      };
+    }
+
+    const expected = [PRIMARY_INSTALL_URL, ...BACKUP_UPDATE_SCRIPTS];
+
+    const primaryOk = runPanelUpdater("none", { FAKE_INSTALLER_EXIT: "3" });
     check(
       "run for real, the command pulls the installer and logs what it says",
-      output.includes("stub installer") && output.includes("mode: update"),
-      output
+      primaryOk.status === 0 &&
+        primaryOk.calls.map((call) => call.url).join(",") === PRIMARY_INSTALL_URL &&
+        primaryOk.ran === "update" &&
+        primaryOk.output.includes("stub installer") &&
+        primaryOk.output.includes("mode: update"),
+      primaryOk
     );
     check(
       "and the installer's own exit status is what gets recorded",
-      fs.existsSync(exit) && fs.readFileSync(exit, "utf8").trim() === "3",
-      fs.existsSync(exit) ? fs.readFileSync(exit, "utf8") : "no exit file"
+      primaryOk.exitFile === "3",
+      primaryOk.exitFile
     );
-    const mode = fs.existsSync(log) ? fs.statSync(log).mode & 0o777 : -1;
-    check("the log created by the updater is readable only by its owner", mode === 0o600, mode.toString(8));
+    check(
+      "the log created by the updater is readable only by its owner",
+      primaryOk.logMode === 0o600,
+      primaryOk.logMode.toString(8)
+    );
+
+    const githubFallback = runPanelUpdater("primary");
+    check(
+      "when onair fails, the one-click updater tries GitHub next and runs it",
+      githubFallback.status === 0 &&
+        githubFallback.calls.map((call) => call.url).join(",") === expected.slice(0, 2).join(",") &&
+        githubFallback.ran === "update" &&
+        githubFallback.exitFile === "0" &&
+        /trying backup installers/.test(githubFallback.output),
+      githubFallback
+    );
+
+    const driveFallback = runPanelUpdater("github");
+    check(
+      "when onair and GitHub fail, the one-click updater tries Google Drive next and runs it",
+      driveFallback.status === 0 &&
+        driveFallback.calls.map((call) => call.url).join(",") === expected.slice(0, 3).join(",") &&
+        driveFallback.ran === "update" &&
+        driveFallback.exitFile === "0",
+      driveFallback
+    );
+
+    const oneDriveFallback = runPanelUpdater("drive");
+    const oneDriveCall = oneDriveFallback.calls.find((call) => call.url.startsWith("https://1drv.ms/"));
+    check(
+      "when onair, GitHub and Google Drive fail, the one-click updater tries OneDrive and runs it",
+      oneDriveFallback.status === 0 &&
+        oneDriveFallback.calls.map((call) => call.url).join(",") === expected.join(",") &&
+        oneDriveFallback.ran === "update" &&
+        oneDriveFallback.exitFile === "0",
+      oneDriveFallback
+    );
+    check(
+      "the one-click OneDrive fallback uses a browser user agent and cookie jar",
+      oneDriveCall?.ua === true && oneDriveCall?.cookie === true,
+      oneDriveCall
+    );
+
+    const allFail = runPanelUpdater("all");
+    check(
+      "when every installer host fails, the one-click updater runs no installer and records failure",
+      allFail.status === 0 &&
+        allFail.calls.length === 4 &&
+        allFail.ran === "" &&
+        allFail.exitFile === "1" &&
+        /could not download a valid installer/.test(allFail.output),
+      allFail
+    );
+
+    const htmlFallback = runPanelUpdater("html");
+    check(
+      "when onair returns an HTML page, the one-click updater rejects it and falls back to GitHub",
+      htmlFallback.status === 0 &&
+        htmlFallback.calls.map((call) => call.url).join(",") === expected.slice(0, 2).join(",") &&
+        htmlFallback.ran === "update" &&
+        htmlFallback.exitFile === "0" &&
+        /did not return install\.sh/.test(htmlFallback.output),
+      htmlFallback
+    );
+
+    const customFail = runPanelUpdater("all", {
+      LST_UPDATE_SCRIPT: "https://radio.example.com/install.sh",
+      LST_UPDATE_BACKUPS: "",
+    });
+    check(
+      "a custom installer gets no backup fallback and records failure when it cannot download",
+      customFail.status === 0 &&
+        customFail.calls.length === 1 &&
+        customFail.calls[0]?.url === "https://radio.example.com/install.sh" &&
+        customFail.ran === "" &&
+        customFail.exitFile === "1",
+      customFail
+    );
   } finally {
     fs.rmSync(shellDir, { recursive: true, force: true });
   }
@@ -348,8 +535,10 @@ try {
     running
   );
   check(
-    "the runner got the installer URL as an environment variable",
-    seen[0]?.env.LST_UPDATE_SCRIPT === PRIMARY_INSTALL_URL && !!seen[0]?.env.LST_UPDATE_EXIT,
+    "the runner got the installer URL and its backup list as environment variables",
+    seen[0]?.env.LST_UPDATE_SCRIPT === PRIMARY_INSTALL_URL &&
+      seen[0]?.env.LST_UPDATE_BACKUPS === BACKUP_UPDATE_SCRIPTS.join("\n") &&
+      !!seen[0]?.env.LST_UPDATE_EXIT,
     seen[0]?.env
   );
   check("and the command it got is the one built here", seen[0]?.command === updateCommandLine(), seen[0]?.command);
@@ -379,6 +568,28 @@ try {
     );
   } finally {
     fs.rmSync(brokenDir, { recursive: true, force: true });
+  }
+
+  const customDir = fs.mkdtempSync(path.join(os.tmpdir(), "lss-update-custom-"));
+  try {
+    let customEnv: NodeJS.ProcessEnv | null = null;
+    const custom = startUpdate({
+      dir: customDir,
+      updateCommand: "curl -fsSL https://radio.example.com/install.sh | sh -s -- update",
+      runner: (_command, env) => {
+        customEnv = env;
+        return { pid: process.pid };
+      },
+    });
+    check(
+      "a release that names a custom installer does not give it the backup list",
+      custom.started &&
+        customEnv?.LST_UPDATE_SCRIPT === "https://radio.example.com/install.sh" &&
+        customEnv?.LST_UPDATE_BACKUPS === "",
+      customEnv
+    );
+  } finally {
+    fs.rmSync(customDir, { recursive: true, force: true });
   }
 
   // The installer finishes: it writes the exit status itself.
@@ -495,6 +706,11 @@ check(
   "update.sh lists the same GitHub, Google Drive and OneDrive backups as install.sh",
   installBackups.length === 3 && JSON.stringify(updateBackups) === JSON.stringify(installBackups),
   updateBackups
+);
+check(
+  "the panel updater lists the same backups as update.sh and install.sh",
+  JSON.stringify([...BACKUP_UPDATE_SCRIPTS]) === JSON.stringify(installBackups),
+  { panel: BACKUP_UPDATE_SCRIPTS, updateSh: updateBackups, installSh: installBackups }
 );
 check(
   "update.sh checks the downloaded file is install.sh before it runs it",

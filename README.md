@@ -455,7 +455,11 @@ pid), which is why a finished update is still reported after the restart it perf
 the panel restarts; station engines keep streaming. It needs the panel to run as root, like
 the installer itself — when it does not, the card says so and prints the command to run
 instead. A feed's line is never executed as given: only the documented
-`curl … | sh -s -- update` form is accepted and only its URL is used.
+`curl … | sh -s -- update` form is accepted and only its URL is used. When that URL is
+the onair installer and onair fails, the updater tries the GitHub, Google Drive and
+OneDrive copies in that order. It checks that a downloaded file is `install.sh` before
+it runs it, and fetches OneDrive with a browser user agent and a cookie jar. A feed
+that names another installer uses that installer alone.
 
 **Uninstall from the server:**
 

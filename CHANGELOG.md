@@ -33,7 +33,7 @@ All releases of the LetsStreamIt panel, newest first. Dates are in UTC.
 ### Installer
 
 - Install, update, build, logs and uninstall commands use `https://onair.letsstreamit.com/install.sh`. GitHub, Google Drive and OneDrive hold backup copies of `install.sh` in `BACKUP_INSTALL_URLS`.
-- The panel's one-click updater uses the onair address. `update.sh` tries onair first and falls back to the GitHub, Google Drive and OneDrive copies when onair fails; an explicit `LST_UPDATE_SCRIPT` is used alone. It checks that a downloaded file is `install.sh` before it runs it, and it fetches OneDrive links with a browser user agent and a cookie jar.
+- The panel's one-click updater and `update.sh` try onair first and fall back to the GitHub, Google Drive and OneDrive copies when onair fails. An explicit `LST_UPDATE_SCRIPT`, or a release feed line naming another installer, is used alone. Both check that a downloaded file is `install.sh` before running it, and fetch OneDrive links with a browser user agent and a cookie jar.
 - Source downloads use `https://onair.letsstreamit.com/source` first. `BACKUP_SOURCE_URLS` lists the GitHub release asset, the Google Drive file and the OneDrive copy; OneDrive links are fetched with a browser user agent and a cookie jar.
 - The panel's release check reads `version.json` from GitHub: the panel repository first, the installer repository as backup. The dead onair `/api/version` and the stale Google Drive feed are no longer used.
 
