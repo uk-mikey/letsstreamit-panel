@@ -33,6 +33,7 @@ import {
   DEFAULT_UPDATE_SCRIPT,
   defaultDataDir,
   installScriptFrom,
+  manualUpdateScript,
   startUpdate,
   updateBackupScripts,
   updateCommandLine,
@@ -268,6 +269,17 @@ check(
   "backups are used only when the primary installer is the onair copy",
   JSON.stringify(updateBackupScripts(PRIMARY_INSTALL_URL)) === JSON.stringify([...BACKUP_UPDATE_SCRIPTS]) &&
     updateBackupScripts("https://radio.example.com/install.sh").length === 0
+);
+check(
+  "the manual command uses the panel's update.sh for the onair installer",
+  manualUpdateScript(`curl -fsSL ${PRIMARY_INSTALL_URL} | sh -s -- update`, "https://panel.example.com") ===
+    "https://panel.example.com/update.sh" &&
+    manualUpdateScript(null, "https://panel.example.com/") === "https://panel.example.com/update.sh"
+);
+check(
+  "a custom installer's manual command uses that installer alone",
+  manualUpdateScript("curl -fsSL https://radio.example.com/install.sh | sh -s -- update", "https://panel.example.com") ===
+    "https://radio.example.com/install.sh"
 );
 check(
   "and neither the URL nor the log path is interpolated into the shell text",
@@ -652,8 +664,20 @@ check(
   /startUpdate\(\{/.test(route) && !/await .*startUpdate/.test(route)
 );
 check("and refuses to start when nothing newer exists", /already on the newest release/.test(route));
+check(
+  "the route builds the manual command URL from the panel's own origin",
+  route.includes("manualUpdateScript(detail?.hosted?.updateCommand ?? null, origin)") &&
+    route.includes("panelOrigin(") &&
+    (route.match(/requestOrigin\(req\)/g) ?? []).length >= 2,
+  route
+);
 
 const card = read("src/components/panel-update.tsx");
+check(
+  "the card's Run it yourself command uses the script URL the route returns",
+  /Run it yourself:[\s\S]*?curl -fsSL \{report\.script\} \| sudo sh -s -- update/.test(card),
+  card
+);
 check(
   "the card asks before it updates, and says the stations keep running",
   /confirm\(/.test(card) && /keep running/.test(card)

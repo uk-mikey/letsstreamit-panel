@@ -459,7 +459,9 @@ instead. A feed's line is never executed as given: only the documented
 the onair installer and onair fails, the updater tries the GitHub, Google Drive and
 OneDrive copies in that order. It checks that a downloaded file is `install.sh` before
 it runs it, and fetches OneDrive with a browser user agent and a cookie jar. A feed
-that names another installer uses that installer alone.
+that names another installer uses that installer alone. The card's "Run it yourself"
+command points at this panel's `/update.sh` for the onair installer, so the manual
+command gets the same backup fallback; it shows a custom installer directly.
 
 **Uninstall from the server:**
 

@@ -240,7 +240,7 @@ SCRIPT_RELEASE="1.1.12"
 # version string is never unpacked over a panel — the version guard cannot see
 # any of those. Bump with each release, next to the archive's filename.
 if [ -n "${SOURCE_SHA256:-}" ]; then SOURCE_SHA256_GIVEN=1; else SOURCE_SHA256_GIVEN=0; fi
-SOURCE_SHA256="${SOURCE_SHA256:-19fa7021e68cf9c53e403f09824954e94049eeac11fc06f79f45a553afff8ff4}"
+SOURCE_SHA256="${SOURCE_SHA256:-e3659b4d69af0c46c29754f2c5b85e4efd08b593a0424a64327a39187027a9fb}"
 # A hosted manifest (src/lib/hosted-manifest.ts) can supply the source URL and the
 # version being installed; an explicit SOURCE_URL always wins over it.
 MANIFEST_URL="${MANIFEST_URL:-}"

@@ -2,9 +2,10 @@ import { NextRequest } from "next/server";
 import { isResponse, requireUserApi } from "@/lib/auth";
 import { getAutoUpdateDetail, getAutoUpdateReport, refreshAutoUpdate } from "@/lib/auto-update";
 import { defaultReleaseNote } from "@/lib/hosted-manifest";
+import { panelOrigin } from "@/lib/panel-origin";
 import {
   defaultDataDir,
-  installScriptFrom,
+  manualUpdateScript,
   startUpdate,
   updateGuard,
   updateLogTail,
@@ -28,7 +29,14 @@ async function guard(): Promise<Response | null> {
  * current) update went — including its output, because a failed update with no
  * log is a question the operator has to answer on the server.
  */
-async function report(fresh: boolean): Promise<Response> {
+function requestOrigin(req: NextRequest): string {
+  const host = (req.headers.get("x-forwarded-host") || req.headers.get("host") || "")
+    .split(",")[0]
+    .trim();
+  return panelOrigin(host || null);
+}
+
+async function report(fresh: boolean, origin: string): Promise<Response> {
   if (fresh) await refreshAutoUpdate();
   const [release, detail] = await Promise.all([getAutoUpdateReport(), getAutoUpdateDetail()]);
   const dataDir = defaultDataDir();
@@ -48,8 +56,10 @@ async function report(fresh: boolean): Promise<Response> {
       error: release.error,
       canUpdate: allowed.allowed,
       reason: allowed.reason,
-      // The line the updater actually runs, so the operator can run it by hand.
-      script: installScriptFrom(detail?.hosted?.updateCommand ?? null),
+      // The script URL for the card's manual command: the panel's update.sh
+      // for the onair installer, which falls back to the backup copies when
+      // onair fails, or the custom installer alone.
+      script: manualUpdateScript(detail?.hosted?.updateCommand ?? null, origin),
       status: run,
       log: updateLogTail(dataDir),
     },
@@ -60,7 +70,7 @@ async function report(fresh: boolean): Promise<Response> {
 export async function GET(req: NextRequest) {
   const denied = await guard();
   if (denied) return denied;
-  return report(new URL(req.url).searchParams.get("fresh") === "1");
+  return report(new URL(req.url).searchParams.get("fresh") === "1", requestOrigin(req));
 }
 
 /**
@@ -68,7 +78,7 @@ export async function GET(req: NextRequest) {
  * rebuilds this app and restarts the panel, so waiting for it here would mean
  * waiting for the connection to be cut.
  */
-export async function POST() {
+export async function POST(req: NextRequest) {
   const denied = await guard();
   if (denied) return denied;
 
@@ -89,5 +99,5 @@ export async function POST() {
     toVersion: release.latestVersion,
   });
   if (!started.started) return Response.json({ error: started.reason ?? "Could not start the update." }, { status: 409 });
-  return report(false);
+  return report(false, requestOrigin(req));
 }

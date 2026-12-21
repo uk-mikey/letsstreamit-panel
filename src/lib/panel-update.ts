@@ -266,6 +266,18 @@ export function updateBackupScripts(primary: string): string[] {
 }
 
 /**
+ * The script URL the update card's "Run it yourself" command should use.
+ * For the onair installer it points at this panel's /update.sh, which tries
+ * onair first and falls back to the same GitHub, Google Drive and OneDrive
+ * copies as the one-click updater. A custom installer is used alone.
+ */
+export function manualUpdateScript(updateCommand: string | null | undefined, origin: string): string {
+  const primary = installScriptFrom(updateCommand);
+  if (updateBackupScripts(primary).length === 0) return primary;
+  return `${origin.trim().replace(/\/+$/, "")}/update.sh`;
+}
+
+/**
  * The shell the update runs under. Everything it needs arrives as environment
  * variables (no interpolation of a feed's text into a command), it appends its
  * output to the log the panel reads, and it writes the installer's exit status
