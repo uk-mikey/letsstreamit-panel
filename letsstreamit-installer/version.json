@@ -1,0 +1,5 @@
+{
+  "version": "1.1.12",
+  "notes": "1.1.12 — FTP over TLS works again; saving FTP settings opens the host firewall; music uploads over 10 MB work again; install and update commands use the GitHub raw installer.",
+  "url": "https://github.com/uk-mikey/letsstreamit-panel/releases/tag/v1.1.12"
+}

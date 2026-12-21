@@ -35,6 +35,7 @@ All releases of the LetsStreamIt panel, newest first. Dates are in UTC.
 - Install, update, build, logs and uninstall commands now use the GitHub raw installer at `https://raw.githubusercontent.com/uk-mikey/letsstreamit-installer/main/install.sh`.
 - The panel's one-click updater and `update.sh` use the same address. The onair mirror is no longer listed because its `/source` archive returns 404.
 - `BACKUP_SOURCE_URLS` drops the onair `/source` entry; the GitHub release asset is the primary source.
+- The panel's release check now reads `version.json` from GitHub: the panel repository first, the installer repository as backup. The dead onair `/api/version` and the stale Google Drive feed are no longer used.
 
 ### Next.js
 

@@ -395,6 +395,33 @@ async function main(): Promise<void> {
     );
     console.log(`  INFO  ${size} bytes, sha256 ${digest}`);
 
+    section("Release feed");
+    const panelFeedPath = path.join(root, "version.json");
+    const installerFeedPath = path.join(root, "letsstreamit-installer", "version.json");
+    let panelFeed: { version?: unknown; notes?: unknown; url?: unknown } = {};
+    try {
+      panelFeed = JSON.parse(fs.readFileSync(panelFeedPath, "utf8"));
+    } catch {
+      panelFeed = {};
+    }
+    check(`version.json exists and says ${release}`, panelFeed.version === release, panelFeed.version);
+    check(
+      "version.json carries release notes",
+      typeof panelFeed.notes === "string" && panelFeed.notes.trim().length > 0,
+      panelFeed.notes
+    );
+    check(
+      "version.json links to this release page",
+      panelFeed.url === `https://github.com/uk-mikey/letsstreamit-panel/releases/tag/v${release}`,
+      panelFeed.url
+    );
+    check(
+      "letsstreamit-installer/version.json is the same document",
+      fs.existsSync(installerFeedPath) &&
+        fs.existsSync(panelFeedPath) &&
+        fs.readFileSync(installerFeedPath, "utf8").trim() === fs.readFileSync(panelFeedPath, "utf8").trim()
+    );
+
     const embedded = extract(candidate, "public/install.sh");
     section("Embedded installer");
     check("the archive contains public/install.sh", embedded.length > 0);

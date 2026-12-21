@@ -7,17 +7,17 @@ import { checkForUpdates, type UpdateCheck } from "./version";
  * or rendered anywhere: the panel reports *what* it found, not where it looked.
  *
  * Every panel already serves the same document at /hosted.manifest.json (see
- * ./hosted-manifest.ts); this is the project's own one that this build reads, so
- * a released build announces itself with no operator action. The hosted
- * copy is read only when the first feed cannot answer: one host being down or
- * behind a provider incident should not silence the update notice everywhere.
+ * ./hosted-manifest.ts); the project's own release check reads two static
+ * GitHub copies of the same `{version, notes, url}` document, so a released
+ * build announces itself with no operator action. The installer repository's
+ * copy is read only when the panel repository's copy cannot answer: one host
+ * being down or behind a provider incident should not silence the update notice
+ * everywhere.
  */
-const UPDATE_FEED_URL = "https://onair.letsstreamit.com/api/version";
-// The backup feed is the same `{version, notes, url}` document, published beside
-// the installer and the source tarball on Google Drive; the hosted site was a
-// deleted deployment, so the mirror is the one that answers.
+const UPDATE_FEED_URL =
+  "https://raw.githubusercontent.com/uk-mikey/letsstreamit-panel/main/version.json";
 const UPDATE_FEED_FALLBACK_URL =
-  "https://drive.usercontent.google.com/download?id=1Idb67ezFbWLSiQTWF-9tTvuELt8hJ-Pt&export=download&confirm=t";
+  "https://raw.githubusercontent.com/uk-mikey/letsstreamit-installer/main/version.json";
 
 /** How long a finished check is reused before another one is made. */
 const CHECK_TTL_MS = 6 * 60 * 60 * 1000;

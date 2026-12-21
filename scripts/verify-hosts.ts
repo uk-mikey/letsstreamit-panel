@@ -20,6 +20,10 @@
  * every upload, so it is read out of `letsstreamit-installer/README.md` rather
  * than repeated here; the OneDrive share link is fixed.
  *
+ * Finally it checks both GitHub-hosted copies of `version.json` (the panel
+ * repository's release feed and the installer repository's backup) and proves
+ * they name the version this tree carries.
+ *
  * OneDrive needs two requests: the share page sets a session cookie, and only a
  * second request carrying it (`?download=1`) returns the file. Without the jar
  * the "download" is a 36 KB HTML page that still answers 200 — which is exactly
@@ -300,6 +304,38 @@ async function main(): Promise<void> {
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
       check("the release archive answered with 200 and a body", false, reason);
+    }
+  }
+
+  section("Release feed on GitHub");
+  const localFeedPath = path.join(process.cwd(), "version.json");
+  let localFeed: { version?: string; notes?: string } = {};
+  try {
+    localFeed = JSON.parse(fs.readFileSync(localFeedPath, "utf8")) as { version?: string; notes?: string };
+  } catch {
+    localFeed = {};
+  }
+  const feedUrls = [
+    "https://raw.githubusercontent.com/uk-mikey/letsstreamit-panel/main/version.json",
+    "https://raw.githubusercontent.com/uk-mikey/letsstreamit-installer/main/version.json",
+  ];
+  for (const feedUrl of feedUrls) {
+    try {
+      const { status, body } = await request(feedUrl, VERIFIER_UA, [], timeoutMs);
+      const feed = JSON.parse(body.toString("utf8")) as { version?: string; notes?: string };
+      check(
+        `${feedUrl} answered with 200 and a version`,
+        status === 200 && typeof feed.version === "string" && feed.version.length > 0,
+        `HTTP ${status}, ${body.length} bytes`
+      );
+      check(
+        `${feedUrl} names this release`,
+        feed.version === localFeed.version && typeof feed.notes === "string" && feed.notes.length > 0,
+        { remote: feed.version ?? null, local: localFeed.version ?? null }
+      );
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      check(`${feedUrl} answered with 200 and a version`, false, reason);
     }
   }
 

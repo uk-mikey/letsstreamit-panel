@@ -481,8 +481,11 @@ wins, a manifest that is unreachable changes nothing, and an update whose instal
 version does not match the manifest's says so rather than reporting success. `MANIFEST_URL`
 is read by the installer, not by the panel — it belongs in the update command (or your own
 runbook). The panel's own release check needs no setting: the feed's address is built into
-the build, with the backup copy read only when the first one cannot answer — the check runs
-by itself (cached for six hours, again every six hours
+the build — two GitHub-hosted copies of `version.json`, the panel repository first
+(`https://raw.githubusercontent.com/uk-mikey/letsstreamit-panel/main/version.json`) and
+the installer repository as the backup
+(`https://raw.githubusercontent.com/uk-mikey/letsstreamit-installer/main/version.json`).
+The check runs by itself (cached for six hours, again every six hours
 while the admin console stays open), and what it reports — the running version, and a badge
 in the admin header when a newer release exists — never includes either address.
 
@@ -545,14 +548,16 @@ npx tsx scripts/verify-installer.ts         # 8 checks → ALL CHECKS PASSED
 `npm run verify:release`. It builds the archive with `SOURCE_SHA256=skip` in its
 embedded installer, runs the embedded and published installers' own version and
 checksum guards against that archive, requires `public/install.sh`, the local
-installer mirror and `isolate/public/install.sh` to pin the same bytes, and
+installer mirror and `isolate/public/install.sh` to pin the same bytes,
+requires `version.json` to name this release and match
+`letsstreamit-installer/version.json`, and
 downloads the live GitHub installer from `INSTALL_URL` to require
 its `SOURCE_SHA256` to match the archive too. The verified archive is left at
 `.backup-staging/<archive-name>`; upload that exact file. The default run is
 read-only: on changed sources it prints the new digest and fails while the pin is
 stale. Add `--write-pin` to build and write that digest into all three local
 installers. When the digest changes, upload the new
-`letsstreamit-installer/install.sh` to the GitHub installer repo, then run the
+`letsstreamit-installer/install.sh` and `version.json` to the GitHub installer repo, then run the
 read-only check again so the live copy is proved to pin the same archive before
 the archive is written:
 

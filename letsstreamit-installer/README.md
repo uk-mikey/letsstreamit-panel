@@ -1,11 +1,11 @@
 # LetsStreamIt installer
 
 Standalone distribution of the LetsStreamIt one-line installer. This is the canonical
-download host; `install.sh` here is a byte-identical copy of `public/install.sh` in the
-panel source, so keep the two in sync.
+download host; `install.sh` and `version.json` here are byte-identical copies of
+`public/install.sh` and `version.json` in the panel source, so keep them in sync.
 
 - **Repository:** `uk-mikey/letsstreamit-installer` (default branch `main`)
-- **File:** `install.sh` — 3,804 lines
+- **Files:** `install.sh` — 3,804 lines; `version.json` — release feed
 - **Release:** 1.1.12
 - **Size and SHA-256:** listed in the release's `SHA256SUMS.txt`
 
@@ -36,6 +36,17 @@ curl -fsSL -o install.sh https://raw.githubusercontent.com/uk-mikey/letsstreamit
 sha256sum install.sh
 # compare with the install.sh line in the release's SHA256SUMS.txt
 ```
+
+## Release feed
+
+The panel checks two GitHub raw copies of `version.json` (a bare JSON document with
+`version`, `notes` and `url`):
+
+- `https://raw.githubusercontent.com/uk-mikey/letsstreamit-panel/main/version.json` (primary)
+- `https://raw.githubusercontent.com/uk-mikey/letsstreamit-installer/main/version.json` (backup)
+
+Both files must carry the same bytes and name the current release. Update both in the
+same release.
 
 ## Download hosts
 
@@ -104,7 +115,9 @@ npm run verify:release
 
 It builds the archive with `SOURCE_SHA256=skip` in its embedded copy, runs both
 that copy's and this installer's version/checksum guards against the archive,
-requires all three local installer copies to pin the same SHA-256, and downloads
+requires all three local installer copies to pin the same SHA-256,
+requires `version.json` to name the release and match
+`letsstreamit-installer/version.json`, and downloads
 the live GitHub installer from `INSTALL_URL` to require its
 `SOURCE_SHA256` to match that archive too. The verified archive is written to
 `.backup-staging/<archive-name>` for upload only after every check passes.
@@ -112,7 +125,7 @@ the live GitHub installer from `INSTALL_URL` to require its
 The default run never edits tracked files: a stale pin fails the check and prints
 the new digest. Add `--write-pin` to write that digest into all three local
 `SOURCE_SHA256` lines and rebuild. When the digest changes, upload the new
-`letsstreamit-installer/install.sh` to the GitHub installer repo, then run
+`letsstreamit-installer/install.sh` and `version.json` to the GitHub installer repo, then run
 `npm run verify:release` again so the live copy is checked before the archive is
 written:
 

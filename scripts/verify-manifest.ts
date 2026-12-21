@@ -191,21 +191,42 @@ async function feedChecks(): Promise<void> {
  * ------------------------------------------------------------------------ */
 
 /**
- * The panel's own check, with the network stubbed: the project's host answers
- * 503 and the mirror copy answers with a newer release. In a function because
- * this script is compiled to CJS, where top-level await is not available.
+ * The panel's own check, with the network stubbed: the panel repository feed
+ * answers 503 and the installer repository copy answers with a newer release. In
+ * a function because this script is compiled to CJS, where top-level await is
+ * not available.
  */
 async function autoUpdateChecks(): Promise<void> {
   section("the panel's automatic update check");
-  // The two hosts are both ours; which one answers is not the installer's
-  // business, but a build that read only one went silent whenever that host was
-  // down. Proved by failing the first feed and watching the second answer.
+  const panelFeedPath = path.join(process.cwd(), "version.json");
+  const installerFeedPath = path.join(process.cwd(), "letsstreamit-installer", "version.json");
+  const panelFeed = JSON.parse(fs.readFileSync(panelFeedPath, "utf8")) as {
+    version?: string;
+    notes?: string;
+    url?: string;
+  };
+  check("version.json names this build", panelFeed.version === APP_VERSION, panelFeed.version);
+  check(
+    "and carries release notes and the release page",
+    typeof panelFeed.notes === "string" &&
+      panelFeed.notes.length > 0 &&
+      panelFeed.url === `https://github.com/uk-mikey/letsstreamit-panel/releases/tag/v${APP_VERSION}`,
+    { notes: panelFeed.notes, url: panelFeed.url }
+  );
+  check(
+    "the installer repository's version.json is the same document",
+    fs.existsSync(installerFeedPath) &&
+      fs.readFileSync(installerFeedPath, "utf8").trim() === fs.readFileSync(panelFeedPath, "utf8").trim()
+  );
+  // The two hosts are both GitHub raw copies; which one answers is not the
+  // installer's business, but a build that read only one went silent whenever
+  // that host was down. Proved by failing the first feed and watching the second answer.
   const realFetch = globalThis.fetch;
   const asked: string[] = [];
   globalThis.fetch = (async (input: RequestInfo | URL) => {
     const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
     asked.push(url);
-    if (url.includes("onair.letsstreamit.com")) {
+    if (url.endsWith("/letsstreamit-panel/main/version.json")) {
       return new Response("unavailable", { status: 503 }) as unknown as Response;
     }
     return new Response(JSON.stringify({ version: "99.9.9", notes: "From the backup." }), {
@@ -221,8 +242,10 @@ async function autoUpdateChecks(): Promise<void> {
       report
     );
     check(
-      "and the project's own host is asked first",
-      asked[0]?.includes("onair.letsstreamit.com") === true && asked.length === 2,
+      "and both feeds are the GitHub raw copies, panel repository first",
+      asked.length === 2 &&
+        asked[0] === "https://raw.githubusercontent.com/uk-mikey/letsstreamit-panel/main/version.json" &&
+        asked[1] === "https://raw.githubusercontent.com/uk-mikey/letsstreamit-installer/main/version.json",
       asked
     );
   } finally {
