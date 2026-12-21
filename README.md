@@ -254,7 +254,7 @@ download from `/source`; a non-empty directory without the app, such as `/root`,
 `panel.log`), waiting until `http://<server>:3000/setup` responds:
 
 ```bash
-curl -fsSL https://onair.letsstreamit.com/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/uk-mikey/letsstreamit-installer/main/install.sh | sh
 ```
 
 Red5 Free is installed automatically from the official open-source Red5 Server
@@ -267,15 +267,8 @@ while the plan is not Pro, the panel refuses each new publish. A stream already
 on air keeps running until it reconnects. Both installs also run on `update`, so a panel installed before
 either engine existed can repair it without a reinstall.
 
-The same installer is also published on GitHub. If the primary domain does not answer
-(DNS, a provider-level block, a certificate hiccup), use this instead:
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/uk-mikey/letsstreamit-installer/main/install.sh | sh
-```
-
-A third copy of the script sits in the public Google Drive folder, for when both hosts
-above are unreachable — download `install.sh` from
+The installer is served from GitHub. A copy of the script sits in the public Google
+Drive folder, for when GitHub is unreachable — download `install.sh` from
 `https://drive.google.com/drive/folders/1UsP1SUdmcH2Sv1mPWFtWKhyvCKuQ9xWr` and run it.
 
 The source tarball has backup mirrors of its own, and `install.sh` falls back to them on
@@ -289,10 +282,10 @@ standard port without opening `3000` — point a domain's A record at the server
 
 ```bash
 # HTTP on port 80 via nginx:
-curl -fsSL https://onair.letsstreamit.com/install.sh | PROXY_MODE=nginx DOMAIN=radio.example.com sh
+curl -fsSL https://raw.githubusercontent.com/uk-mikey/letsstreamit-installer/main/install.sh | PROXY_MODE=nginx DOMAIN=radio.example.com sh
 
 # HTTPS on 80/443 with an automatic Let's Encrypt cert via Caddy:
-curl -fsSL https://onair.letsstreamit.com/install.sh | PROXY_MODE=caddy DOMAIN=radio.example.com sh
+curl -fsSL https://raw.githubusercontent.com/uk-mikey/letsstreamit-installer/main/install.sh | PROXY_MODE=caddy DOMAIN=radio.example.com sh
 ```
 
 Both run the panel on `127.0.0.1:3000` (loopback) and put the proxy in front; open
@@ -303,14 +296,14 @@ the panel serves directly on `PANEL_PORT` (default `3000`).
 domain, no certificate, and its own port keeps working:
 
 ```bash
-curl -fsSL https://onair.letsstreamit.com/install.sh | PANEL_PORTS=80+3000 sh
+curl -fsSL https://raw.githubusercontent.com/uk-mikey/letsstreamit-installer/main/install.sh | PANEL_PORTS=80+3000 sh
 ```
 
 **No proxy, and you want `https://your-domain/` to work?** Ask the panel for port 443 too,
 and issue a certificate in **Admin → SSL** afterwards:
 
 ```bash
-curl -fsSL https://onair.letsstreamit.com/install.sh \
+curl -fsSL https://raw.githubusercontent.com/uk-mikey/letsstreamit-installer/main/install.sh \
   | PANEL_PORTS=80+443+3000 DOMAIN=radio.example.com sh
 ```
 
@@ -388,7 +381,7 @@ Zero Trust dashboard (Networks → Tunnels), point its public hostname at
 `http://localhost:3000`, and paste its token:
 
 ```bash
-curl -fsSL https://onair.letsstreamit.com/install.sh | \
+curl -fsSL https://raw.githubusercontent.com/uk-mikey/letsstreamit-installer/main/install.sh | \
   PROXY_MODE=tunnel DOMAIN=radio.example.com TUNNEL_TOKEN=eyJ... sh
 ```
 
@@ -398,14 +391,14 @@ change.
 **Update an existing install:**
 
 ```bash
-curl -fsSL https://onair.letsstreamit.com/install.sh | sudo sh -s -- update
+curl -fsSL https://raw.githubusercontent.com/uk-mikey/letsstreamit-installer/main/install.sh | sudo sh -s -- update
 ```
 
 That re-downloads the latest source from `SOURCE_URL` (default the GitHub release asset
 `https://github.com/uk-mikey/letsstreamit-panel/releases/download/v1.1.12/letsstreamit-full-backup-2026-12-12-1.1.12.tar.gz`,
-with two backups in `BACKUP_SOURCE_URLS` — `https://onair.letsstreamit.com/source` and OneDrive
-`https://1drv.ms/u/c/a465a359eb6dceb4/IQCwohSsuKjESJhfQWTkTWIgAQp1cW5LZne96HTsd50gbaQ` —
-tried when it does not answer; the public Google Drive folder
+with OneDrive `https://1drv.ms/u/c/a465a359eb6dceb4/IQCwohSsuKjESJhfQWTkTWIgAQp1cW5LZne96HTsd50gbaQ`
+in `BACKUP_SOURCE_URLS` — its link needs a browser, so scripted downloads use the GitHub
+asset; the public Google Drive folder
 `https://drive.google.com/drive/folders/1UsP1SUdmcH2Sv1mPWFtWKhyvCKuQ9xWr` holds a copy of
 the archive and the installer for a manual download), re-runs `npm install`, rebuilds and
 restarts the panel. An archive older than the release the installer ships is refused on every
@@ -419,25 +412,19 @@ Free), so a server installed before one of them was bundled picks it up here —
 “already installed” and does nothing when its binary is present. Run it as root: an unprivileged
 update is refused before it can leave the new engines half-installed.
 
-If `onair.letsstreamit.com` does not answer, the GitHub mirror carries the same script:
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/uk-mikey/letsstreamit-installer/main/install.sh | sudo sh -s -- update
-```
-
-A third copy of the script sits in the same Google Drive folder — download `install.sh`
+A copy of the script also sits in the public Google Drive folder — download `install.sh`
 from `https://drive.google.com/drive/folders/1UsP1SUdmcH2Sv1mPWFtWKhyvCKuQ9xWr` and run it
 with `sudo sh -s -- update`.
 
-Any of the three runs the same `update` mode — only the script's address changes. The source
-download still comes from `SOURCE_URL` and the backup host that `install.sh` keeps for it.
+Both run the same `update` mode — only the script's address changes. The source
+download still comes from `SOURCE_URL` and the backups that `install.sh` keeps for it.
 
 **Update in two parts.** The update says when part 1 (source and dependencies) is done and
 when part 2 (the production build) starts. If part 2 fails — usually memory on a 2 GB
 server — part 1 is kept, so part 2 can run alone:
 
 ```bash
-curl -fsSL https://onair.letsstreamit.com/install.sh | sudo APP_DIR=/root/letsstreamit sh -s -- build
+curl -fsSL https://raw.githubusercontent.com/uk-mikey/letsstreamit-installer/main/install.sh | sudo APP_DIR=/root/letsstreamit sh -s -- build
 ```
 
 Use the app directory the failed update printed. `SKIP_BUILD=1` stops after part 1 on
@@ -446,7 +433,7 @@ the app directory and prints its last lines when it fails. To read that file wit
 guessing the folder, run the `logs` mode — it prints the path and the last 30 lines:
 
 ```bash
-curl -fsSL https://onair.letsstreamit.com/install.sh | sudo sh -s -- logs
+curl -fsSL https://raw.githubusercontent.com/uk-mikey/letsstreamit-installer/main/install.sh | sudo sh -s -- logs
 ```
 
 **Update with one click:** **Admin → Server settings → Panel update** runs that same
@@ -464,7 +451,7 @@ instead. A feed's line is never executed as given: only the documented
 **Uninstall from the server:**
 
 ```bash
-curl -fsSL https://onair.letsstreamit.com/install.sh | UNINSTALL=yes sh -s -- uninstall
+curl -fsSL https://raw.githubusercontent.com/uk-mikey/letsstreamit-installer/main/install.sh | UNINSTALL=yes sh -s -- uninstall
 ```
 
 Stops the panel and station engines, drops the `letsstreamit` database and `app` role,
@@ -494,8 +481,8 @@ wins, a manifest that is unreachable changes nothing, and an update whose instal
 version does not match the manifest's says so rather than reporting success. `MANIFEST_URL`
 is read by the installer, not by the panel — it belongs in the update command (or your own
 runbook). The panel's own release check needs no setting: the feed's address is built into
-the build — `onair.letsstreamit.com`, with the hosted mirror read only when the first
-one cannot answer — the check runs by itself (cached for six hours, again every six hours
+the build, with the backup copy read only when the first one cannot answer — the check runs
+by itself (cached for six hours, again every six hours
 while the admin console stays open), and what it reports — the running version, and a badge
 in the admin header when a newer release exists — never includes either address.
 
@@ -559,13 +546,13 @@ npx tsx scripts/verify-installer.ts         # 8 checks → ALL CHECKS PASSED
 embedded installer, runs the embedded and published installers' own version and
 checksum guards against that archive, requires `public/install.sh`, the local
 installer mirror and `isolate/public/install.sh` to pin the same bytes, and
-downloads the live GitHub backup installer from `BACKUP_INSTALL_URL` to require
+downloads the live GitHub installer from `INSTALL_URL` to require
 its `SOURCE_SHA256` to match the archive too. The verified archive is left at
 `.backup-staging/<archive-name>`; upload that exact file. The default run is
 read-only: on changed sources it prints the new digest and fails while the pin is
 stale. Add `--write-pin` to build and write that digest into all three local
 installers. When the digest changes, upload the new
-`letsstreamit-installer/install.sh` to the GitHub backup repo, then run the
+`letsstreamit-installer/install.sh` to the GitHub installer repo, then run the
 read-only check again so the live copy is proved to pin the same archive before
 the archive is written:
 
@@ -587,13 +574,16 @@ drives `install.sh`'s own `json_string`/`json_nested`/`read_manifest` functions 
 out of `public/install.sh` and run in a real `sh` against a stubbed `curl` — over both the
 fixture manifests and this panel's live one.
 
-**No git required.** The app serves its own source at `/source` as a gzip
-tarball, and the installer downloads it automatically when the target directory
-has no source — no repository, no checkout, no credentials:
+**No git required.** The release source archive is on GitHub, and every panel also
+serves its own source at `/source` as a gzip tarball. The installer downloads the
+release archive automatically when the target directory has no source — no
+repository, no checkout, no credentials:
 
 ```bash
-# Just grab the source anywhere (unpacks into ./letsstreamit):
-curl -fsSL https://onair.letsstreamit.com/source | tar -xz && cd letsstreamit
+# Just grab the release source anywhere (unpacks into ./letsstreamit):
+mkdir -p letsstreamit &&
+curl -fsSL https://github.com/uk-mikey/letsstreamit-panel/releases/download/v1.1.12/letsstreamit-full-backup-2026-12-12-1.1.12.tar.gz | tar -xz -C letsstreamit &&
+cd letsstreamit
 ```
 
 The archive contains the app source only (`src/`, `public/`, `drizzle/` and the

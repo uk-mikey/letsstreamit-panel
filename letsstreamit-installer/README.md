@@ -1,11 +1,11 @@
 # LetsStreamIt installer
 
-Standalone distribution of the LetsStreamIt one-line installer, kept as a third download
-host in case the LetsStreamIt domains are unavailable. `install.sh` here is a
-byte-identical copy of `public/install.sh` in the panel source; keep the two in sync.
+Standalone distribution of the LetsStreamIt one-line installer. This is the canonical
+download host; `install.sh` here is a byte-identical copy of `public/install.sh` in the
+panel source, so keep the two in sync.
 
 - **Repository:** `uk-mikey/letsstreamit-installer` (default branch `main`)
-- **File:** `install.sh` — 3,671 lines
+- **File:** `install.sh` — 3,804 lines
 - **Release:** 1.1.12
 - **Size and SHA-256:** listed in the release's `SHA256SUMS.txt`
 
@@ -41,28 +41,28 @@ sha256sum install.sh
 
 | Host | URL |
 | --- | --- |
-| Primary | `https://onair.letsstreamit.com/install.sh` |
-| GitHub | `https://raw.githubusercontent.com/uk-mikey/letsstreamit-installer/main/install.sh` |
+| Primary (GitHub) | `https://raw.githubusercontent.com/uk-mikey/letsstreamit-installer/main/install.sh` |
 | Google Drive (folder) | `https://drive.google.com/drive/folders/1UsP1SUdmcH2Sv1mPWFtWKhyvCKuQ9xWr` |
 | Google Drive (file) | `https://drive.usercontent.google.com/download?id=1aCDu6SNNMICDVpPwFfzw_RgqTSLSvkgq&export=download&confirm=t` |
 
 All the copies serve the same bytes; the release's `SHA256SUMS.txt` lists their size and sha256. The script names the folder
-rather than the file, because a Drive file id changes on every upload. If the primary domain does not
-answer, the script uses its own source-tarball fallback, so a normal install needs only one
-reachable URL to start.
+rather than the file, because a Drive file id changes on every upload. The installer downloads
+its source archive from the GitHub release asset first, and falls back to the backup list
+when that download fails, so a normal install needs only one reachable URL to start.
 
 ## Backup source archives
 
-The tarball fallback tries these in order when a download from `DEFAULT_SOURCE_URL` fails
-(`BACKUP_SOURCE_URLS` in `install.sh`):
+The installer downloads `DEFAULT_SOURCE_URL` first: the GitHub release asset
+`https://github.com/uk-mikey/letsstreamit-panel/releases/download/v1.1.12/letsstreamit-full-backup-2026-12-12-1.1.12.tar.gz`.
+If that fails, it tries the hosts in `BACKUP_SOURCE_URLS`:
 
 | Host | URL | Fetchable by `curl` |
 | --- | --- | --- |
-| GitHub release (tried first) | `https://github.com/uk-mikey/letsstreamit-panel/releases/download/v1.1.12/letsstreamit-full-backup-2026-12-12-1.1.12.tar.gz` | when published — see `SHA256SUMS.txt`; the Freebuff `/source` mirror carries this release |
 | OneDrive | `https://1drv.ms/u/c/a465a359eb6dceb4/IQCwohSsuKjESJhfQWTkTWIgAQp1cW5LZne96HTsd50gbaQ` | no — HTTP 403 "The request is blocked"; browser only |
 
-The GitHub release asset is tried first: it is a plain CDN download with no quota and no
-share-link redirects. OneDrive share links are the flakiest for scripts, so they come last.
+The GitHub release asset is a plain CDN download with no quota and no share-link
+redirects. OneDrive share links need a browser, so the scripted install relies on the
+GitHub asset.
 
 The public Google Drive folder also holds a copy of the archive and this installer for a
 manual download. It is not in `BACKUP_SOURCE_URLS`: a Drive upload gets a new file id, so
@@ -105,14 +105,14 @@ npm run verify:release
 It builds the archive with `SOURCE_SHA256=skip` in its embedded copy, runs both
 that copy's and this installer's version/checksum guards against the archive,
 requires all three local installer copies to pin the same SHA-256, and downloads
-the live GitHub backup installer from `BACKUP_INSTALL_URL` to require its
+the live GitHub installer from `INSTALL_URL` to require its
 `SOURCE_SHA256` to match that archive too. The verified archive is written to
 `.backup-staging/<archive-name>` for upload only after every check passes.
 
 The default run never edits tracked files: a stale pin fails the check and prints
 the new digest. Add `--write-pin` to write that digest into all three local
 `SOURCE_SHA256` lines and rebuild. When the digest changes, upload the new
-`letsstreamit-installer/install.sh` to the GitHub backup repo, then run
+`letsstreamit-installer/install.sh` to the GitHub installer repo, then run
 `npm run verify:release` again so the live copy is checked before the archive is
 written:
 

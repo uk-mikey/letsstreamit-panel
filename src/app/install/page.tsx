@@ -4,15 +4,15 @@ import { CopyButton, Logo } from "@/components/ui";
 import { setupAvailable } from "@/lib/setup";
 import { MobileMenu } from "@/components/mobile-menu";
 
-// Where the installer is served. `onair.letsstreamit.com` is the address this page
-// tells operators to use; the GitHub mirror carries the same script and stays as the
-// backup install *and* update for when the primary domain does not answer. The source tarball has
-// its own second host inside install.sh, since the mirror holds only the script.
-const INSTALL_HOST = "https://onair.letsstreamit.com";
-const BACKUP_HOST = "https://raw.githubusercontent.com/uk-mikey/letsstreamit-installer/main";
+// The installer is served from GitHub. The old onair host stays out: its /source
+// archive returns 404. A Google Drive folder holds a manual copy of the script, and
+// the source archive is the pinned GitHub release asset.
+const INSTALL_HOST = "https://raw.githubusercontent.com/uk-mikey/letsstreamit-installer/main";
+const SOURCE_ARCHIVE = "https://github.com/uk-mikey/letsstreamit-panel/releases/download/v1.1.12/letsstreamit-full-backup-2026-12-12-1.1.12.tar.gz";
+const BACKUP_DRIVE_FOLDER = "https://drive.google.com/drive/folders/1UsP1SUdmcH2Sv1mPWFtWKhyvCKuQ9xWr";
 
 const ONE_LINER = `curl -fsSL ${INSTALL_HOST}/install.sh | sh`;
-const BACKUP_ONE_LINER = `curl -fsSL ${BACKUP_HOST}/install.sh | sh`;
+const BACKUP_ONE_LINER = BACKUP_DRIVE_FOLDER;
 const PROXY_NGINX = `curl -fsSL ${INSTALL_HOST}/install.sh | PROXY_MODE=nginx DOMAIN=radio.example.com sh`;
 const PROXY_CADDY = `curl -fsSL ${INSTALL_HOST}/install.sh | PROXY_MODE=caddy DOMAIN=radio.example.com sh`;
 const PROXY_TUNNEL = `curl -fsSL ${INSTALL_HOST}/install.sh | PROXY_MODE=tunnel DOMAIN=radio.example.com TUNNEL_TOKEN=eyJ... sh`;
@@ -22,9 +22,9 @@ const PORTS_80 = `curl -fsSL ${INSTALL_HOST}/install.sh | PANEL_PORTS=80+3000 sh
 // …and the same with https: the panel serves 443 itself from the certificate issued
 // in Admin → SSL, which is what makes https://your-domain/ work with no proxy at all.
 const PORTS_HTTPS = `curl -fsSL ${INSTALL_HOST}/install.sh | PANEL_PORTS=80+443+3000 DOMAIN=radio.example.com sh`;
-const SOURCE_ONE_LINER = `curl -fsSL ${INSTALL_HOST}/source | tar -xz && cd letsstreamit`;
+const SOURCE_ONE_LINER = `mkdir -p letsstreamit && curl -fsSL ${SOURCE_ARCHIVE} | tar -xz -C letsstreamit && cd letsstreamit`;
 const UPDATE_ONE_LINER = `curl -fsSL ${INSTALL_HOST}/install.sh | sudo sh -s -- update`;
-const BACKUP_UPDATE_ONE_LINER = `curl -fsSL ${BACKUP_HOST}/install.sh | sudo sh -s -- update`;
+const BACKUP_UPDATE_ONE_LINER = BACKUP_DRIVE_FOLDER;
 const UNINSTALL_PLAN = `curl -fsSL ${INSTALL_HOST}/install.sh | sh -s -- uninstall`;
 const UNINSTALL_ONE_LINER = `curl -fsSL ${INSTALL_HOST}/install.sh | UNINSTALL=yes sh -s -- uninstall`;
 
@@ -137,13 +137,14 @@ sudo apt install -y nginx         # reverse proxy (PROXY_MODE=nginx)`}</pre>
         Download the source archive and unpack it (this is the exact command the
         one-liner runs — it needs <code className="code">tar</code>, which is present on
         virtually every Linux system):
-        <pre className="codeblock">{`curl -fsSL ${INSTALL_HOST}/source | tar -xz
+        <pre className="codeblock">{`mkdir -p letsstreamit
+curl -fsSL ${SOURCE_ARCHIVE} | tar -xz -C letsstreamit
 cd letsstreamit      # enter the project folder
 npm install          # download the app's packages
 npm run build        # compile for production`}</pre>
         Short-cut: the one-line installer skips this step — when the directory has no
-        source it downloads the app source tarball from{' '}
-        <code className="code">{`${INSTALL_HOST}/source`}</code> into a{' '}
+        source it downloads the release archive from{' '}
+        <code className="code">{SOURCE_ARCHIVE}</code> into a{' '}
         <code className="code">letsstreamit/</code> subfolder for you. No git required.
         Migrations apply automatically on first boot (<code className="code">src/instrumentation.ts</code>).
       </>
@@ -326,11 +327,11 @@ export default async function InstallPage() {
             </pre>
             <CopyButton value={ONE_LINER} label="Copy" />
           </div>
-          {/* The same installer, from a second host: the page has to survive one
-              of its two addresses being unreachable at the provider level. */}
+          {/* The same script sits in a public Google Drive folder, for when GitHub
+              cannot be reached. */}
           <div className="border-t border-edge bg-background px-6 py-4">
             <p className="text-[11px] uppercase tracking-wide text-muted">
-              Backup install — same script, second host
+              Backup copy — Google Drive folder
             </p>
             <div className="mt-1 flex items-center gap-3">
               <pre className="codeblock mt-0 min-w-0 flex-1 overflow-x-auto border-0 bg-transparent !py-0">
@@ -339,8 +340,8 @@ export default async function InstallPage() {
               <CopyButton value={BACKUP_ONE_LINER} label="Copy" />
             </div>
             <p className="mt-1 text-[11px] leading-relaxed text-muted">
-              Use it if <code className="code">{INSTALL_HOST.replace("https://", "")}</code> does not
-              answer. The installer also tries this host by itself when a source download fails.
+              Download <code className="code">install.sh</code> from this folder if GitHub does not
+              answer.
             </p>
           </div>
           <div className="grid gap-3 border-t border-edge px-6 py-4 text-xs leading-relaxed text-muted sm:grid-cols-2">
@@ -542,9 +543,8 @@ export default async function InstallPage() {
             <span className="badge badge-ember">App source</span>
             <h2 className="mt-2 text-xl font-bold">Get the source — no git needed</h2>
             <p className="mt-1 text-sm text-muted">
-              The panel serves its own source as a gzip tarball, so you can host
-              LetsStreamIt on your own server without a repository. Download and unpack
-              it anywhere:
+              The release source archive is on GitHub, so you can host LetsStreamIt on
+              your own server without a repository. Download and unpack it anywhere:
             </p>
           </div>
           <div className="flex items-center gap-3 bg-background px-6 py-5">
@@ -587,7 +587,7 @@ export default async function InstallPage() {
           </div>
           <div className="border-t border-edge bg-background px-6 py-4">
             <p className="text-[11px] uppercase tracking-wide text-muted">
-              Backup update — same script, second host
+              Backup copy — Google Drive folder
             </p>
             <div className="mt-1 flex items-center gap-3">
               <pre className="codeblock mt-0 min-w-0 flex-1 overflow-x-auto border-0 bg-transparent !py-0">
@@ -596,9 +596,8 @@ export default async function InstallPage() {
               <CopyButton value={BACKUP_UPDATE_ONE_LINER} label="Copy" />
             </div>
             <p className="mt-1 text-[11px] leading-relaxed text-muted">
-              Use it if <code className="code">{INSTALL_HOST.replace("https://", "")}</code> does not
-              answer. It is the same script in <code className="code">update</code> mode; the source
-              download still uses the addresses inside it.
+              Download <code className="code">install.sh</code> from this folder and run it with{' '}
+              <code className="code">sudo sh -s -- update</code> if GitHub does not answer.
             </p>
           </div>
         </section>

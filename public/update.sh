@@ -1,20 +1,18 @@
 #!/bin/sh
 # LetsStreamIt — update entry point
 #
-#   curl -fsSL https://onair.letsstreamit.com/update.sh | sudo sh
+#   curl -fsSL https://raw.githubusercontent.com/uk-mikey/letsstreamit-installer/main/install.sh | sudo sh -s -- update
 #
 # The install script owns the update logic (refresh the source, reinstall
-# dependencies, rebuild, restart the panel). This file is only the stable URL
-# for it, so the command above does exactly what
-#
-#   curl -fsSL https://onair.letsstreamit.com/install.sh | sh -s -- update
-#
-# does — same environment (MANIFEST_URL, SOURCE_URL, …), same exit status.
+# dependencies, rebuild, restart the panel). This file is only a stable entry
+# point for it (served at /update.sh by each panel), so running it does exactly
+# what the command above does — same environment (MANIFEST_URL, SOURCE_URL, …),
+# same exit status.
 # LST_UPDATE_SCRIPT selects another installer, the same variable the panel's
 # one-click updater sets (src/lib/panel-update.ts).
 set -eu
 
-INSTALLER="${LST_UPDATE_SCRIPT:-https://onair.letsstreamit.com/install.sh}"
+INSTALLER="${LST_UPDATE_SCRIPT:-https://raw.githubusercontent.com/uk-mikey/letsstreamit-installer/main/install.sh}"
 # This script runs as root: only an https URL with no embedded credentials or
 # shell characters is accepted.
 case "$INSTALLER" in

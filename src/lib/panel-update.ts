@@ -35,7 +35,8 @@ import path from "node:path";
 import { APP_VERSION } from "./version";
 
 /** The installer a release falls back to when its document names none. */
-export const DEFAULT_UPDATE_SCRIPT = "https://onair.letsstreamit.com/install.sh";
+export const DEFAULT_UPDATE_SCRIPT =
+  "https://raw.githubusercontent.com/uk-mikey/letsstreamit-installer/main/install.sh";
 
 /** Where install.sh keeps the panel's data; the updater's files live here too. */
 export const DEFAULT_DATA_DIR = "/var/lib/letsstreamit";

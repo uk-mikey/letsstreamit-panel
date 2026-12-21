@@ -1,17 +1,16 @@
 #!/bin/sh
 # LetsStreamIt — one-line installer
 #
-#   curl -fsSL https://onair.letsstreamit.com/install.sh | sh
-#   curl -fsSL https://onair.letsstreamit.com/install.sh | sudo sh -s -- update
-#   curl -fsSL https://onair.letsstreamit.com/install.sh | UNINSTALL=yes sh -s -- uninstall
-#   curl -fsSL https://onair.letsstreamit.com/install.sh | sudo sh -s -- build
+#   curl -fsSL https://raw.githubusercontent.com/uk-mikey/letsstreamit-installer/main/install.sh | sh
+#   curl -fsSL https://raw.githubusercontent.com/uk-mikey/letsstreamit-installer/main/install.sh | sudo sh -s -- update
+#   curl -fsSL https://raw.githubusercontent.com/uk-mikey/letsstreamit-installer/main/install.sh | UNINSTALL=yes sh -s -- uninstall
+#   curl -fsSL https://raw.githubusercontent.com/uk-mikey/letsstreamit-installer/main/install.sh | sudo sh -s -- build
 #                               part 2 only: build the app already at APP_DIR
-#   curl -fsSL https://onair.letsstreamit.com/install.sh | sudo sh -s -- logs
+#   curl -fsSL https://raw.githubusercontent.com/uk-mikey/letsstreamit-installer/main/install.sh | sudo sh -s -- logs
 #                               print the path of build.log and its last 30 lines
 #
-# The same script is also published on GitHub, and in a Google Drive folder for a
-# manual download, when the primary domain does not answer:
-#   curl -fsSL https://raw.githubusercontent.com/uk-mikey/letsstreamit-installer/main/install.sh | sudo sh
+# The installer is served from GitHub. A copy of the script is also in a Google
+# Drive folder for a manual download:
 #   https://drive.google.com/drive/folders/1UsP1SUdmcH2Sv1mPWFtWKhyvCKuQ9xWr  — download install.sh from here
 #
 # Bundles: PostgreSQL · Icecast2 · Icecast KH (built from source) ·
@@ -44,9 +43,9 @@
 #   SOURCE_URL=https://…        source tarball to download & unpack into APP_DIR
 #                               (default: the GitHub release asset of this
 #                               release — a plain CDN file, no git involved; the
-#                               panel's own /source and OneDrive are tried
-#                               automatically when that download fails, and the
-#                               public Google Drive folder holds a manual copy)
+#                               backup mirror in BACKUP_SOURCE_URLS is tried when
+#                               that download fails, and the public Google Drive
+#                               folder holds a manual copy)
 #   MIRROR_FLOOR=installed      what a backup mirror may carry: "installed"
 #                               (default) takes an archive older than this
 #                               installer's release, with a warning, provided it
@@ -203,34 +202,23 @@ MIRROR_FLOOR="${MIRROR_FLOOR:-installed}"
 # from DEFAULT_SOURCE_URL fails and the operator did not name a SOURCE_URL of
 # their own — an address they typed is theirs to fix, not ours to route around.
 #
-# Each line is a full URL; add a mirror by adding a line. Both carry the
-# 1.1.11 archive this installer pins, so they satisfy the release floor and the
-# checksum and install with no warning. Order is by how likely a download is to
-# succeed: the panel's own /source is the canonical copy, and OneDrive is last
-# because its share links are the flakiest for scripts. MIRROR_FLOOR is the knob
-# for the day one of them falls behind: "installed" (default) takes an older
-# archive with one warning, provided it is not older than the panel already on
-# the host, and "release" holds mirrors to the primary host's floor instead.
+# Each line is a full URL; add a mirror by adding a line. OneDrive holds a copy of
+# the archive this installer pins, but it refuses scripted downloads (HTTP 403),
+# so the GitHub release asset above is the one installs rely on. MIRROR_FLOOR is
+# the knob for the day a mirror falls behind: "installed" (default) takes an
+# older archive with one warning, provided it is not older than the panel already
+# on the host, and "release" holds mirrors to the primary host's floor instead.
 #
 # Google Drive is not listed here: a Drive upload gets a new file id, so this
 # script cannot name its own successor. The public Drive folder above holds a
 # copy of the archive and this installer for a manual download.
-#
-# OneDrive answers a non-browser client with HTTP 403, so that entry only helps
-# someone downloading the tarball by hand.
 BACKUP_SOURCE_URLS="
-https://onair.letsstreamit.com/source
 https://1drv.ms/u/c/a465a359eb6dceb4/IQCwohSsuKjESJhfQWTkTWIgAQp1cW5LZne96HTsd50gbaQ
 "
-# The install commands this script prints: primary first, backup after it.
-INSTALL_URL="https://onair.letsstreamit.com/install.sh"
-# The backups carry the script only — the source tarball's primary is the panel
-# release asset (DEFAULT_SOURCE_URL), with the panel's own /source and OneDrive
-# listed in BACKUP_SOURCE_URLS above; the Drive folder holds a manual copy. GitHub answers a one-liner; the Drive folder
-# holds the same file for a manual download. It is the folder, not a file link,
-# because a Drive file id changes on every upload and this script cannot name its
-# own successor.
-BACKUP_INSTALL_URL="https://raw.githubusercontent.com/uk-mikey/letsstreamit-installer/main/install.sh"
+# The installer URL this script prints: the GitHub raw copy, which is the
+# canonical address. The Drive folder holds a manual copy of the same script; it
+# is the folder, not a file link, because a Drive id changes on every upload.
+INSTALL_URL="https://raw.githubusercontent.com/uk-mikey/letsstreamit-installer/main/install.sh"
 BACKUP_DRIVE_FOLDER="https://drive.google.com/drive/folders/1UsP1SUdmcH2Sv1mPWFtWKhyvCKuQ9xWr"
 # The release this installer ships: the source tree the primary host serves.
 # check_archive_version refuses any archive older than this from the primary host
@@ -246,7 +234,7 @@ SCRIPT_RELEASE="1.1.12"
 # version string is never unpacked over a panel — the version guard cannot see
 # any of those. Bump with each release, next to the archive's filename.
 if [ -n "${SOURCE_SHA256:-}" ]; then SOURCE_SHA256_GIVEN=1; else SOURCE_SHA256_GIVEN=0; fi
-SOURCE_SHA256="${SOURCE_SHA256:-2927883a1495b2df1c2830dea4d3690cdb956771dfe14a55f10bcef1ca700bf5}"
+SOURCE_SHA256="${SOURCE_SHA256:-cb936953ae2807d08268008e8eb795ed414b4dc29088c405a12282d9d8a6666f}"
 # A hosted manifest (src/lib/hosted-manifest.ts) can supply the source URL and the
 # version being installed; an explicit SOURCE_URL always wins over it.
 MANIFEST_URL="${MANIFEST_URL:-}"
@@ -1424,7 +1412,7 @@ PANEL_PID_FILE="$APP_DIR/panel.pid"
 PANEL_LOG="$APP_DIR/panel.log"
 
 # No git anywhere: source comes from $APP_DIR, /root/letsstreamit, or a tarball
-# downloaded from SOURCE_URL (defaults to this panel's own /source endpoint).
+# downloaded from SOURCE_URL (defaults to the GitHub release asset).
 if [ -z "$SOURCE_URL" ]; then
   SOURCE_URL="$DEFAULT_SOURCE_URL"
 fi
@@ -3788,7 +3776,6 @@ info "3. Update later:     ${MANIFEST_UPDATE:-curl -fsSL $INSTALL_URL | sudo sh 
 # Only when no manifest named the update command: otherwise the line above is
 # already this install's own feed, and a second address would be noise.
 if [ -z "$MANIFEST_UPDATE" ]; then
-  info "   backup host:      curl -fsSL $BACKUP_INSTALL_URL | sudo sh -s -- update"
   info "   drive copy:       $BACKUP_DRIVE_FOLDER (download install.sh by hand)"
 fi
 info "Panel service: systemctl status letsstreamit   (log file: $PANEL_LOG without systemd)"

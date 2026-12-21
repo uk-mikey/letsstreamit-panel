@@ -2,23 +2,23 @@
 /**
  * Installer · every published host serves the same bytes.
  *
- * One publish touches four places: onair, the installer repo on GitHub, a
+ * One publish touches three documented places: the installer repo on GitHub, a
  * Google Drive file and the OneDrive copy. Each has its own way of going wrong —
  * a domain that was not rebuilt, a raw URL still serving its CDN copy, a Drive
  * file uploaded without the public permission (so the download is a sign-in
  * page), a OneDrive link answering its bot filter with HTML. Every one of those
  * still returns HTTP 200, so status codes prove nothing.
  *
- * This downloads all four and compares the bytes. It fails when a host cannot be
+ * This downloads all three and compares the bytes. It fails when a host cannot be
  * read, when a body is not a shell script, when the sizes differ or when the
  * SHA-256 digests differ.
  *
- * It also reads the panel's own `/source`, the installer's first archive
- * fallback. That endpoint has to serve the archive `SOURCE_SHA256` pins: a
+ * It also downloads the primary source archive from `DEFAULT_SOURCE_URL` in
+ * `install.sh`. That file has to match the archive `SOURCE_SHA256` pins: a
  * tarball built from a newer tree still answers 200, and the installer refuses
- * it as "not the release this installer ships" and moves on to another mirror. The Drive file id changes on every upload, so it is
- * read out of `letsstreamit-installer/README.md` rather than repeated here; the
- * OneDrive share link is fixed.
+ * it as "not the release this installer ships". The Drive file id changes on
+ * every upload, so it is read out of `letsstreamit-installer/README.md` rather
+ * than repeated here; the OneDrive share link is fixed.
  *
  * OneDrive needs two requests: the share page sets a session cookie, and only a
  * second request carrying it (`?download=1`) returns the file. Without the jar
@@ -28,7 +28,7 @@
  *   npm run verify:hosts
  *   npm run verify:hosts -- --timeout 120000
  *
- * Overrides: ONAIR_URL, GITHUB_URL, DRIVE_URL, ONEDRIVE_URL.
+ * Overrides: GITHUB_URL, DRIVE_URL, ONEDRIVE_URL, SOURCE_URL.
  */
 import { createHash } from "node:crypto";
 import fs from "node:fs";
@@ -68,6 +68,14 @@ function driveUrlFromDocs(): string {
   if (!fs.existsSync(readme)) return "";
   const row = /^\|\s*Google Drive \(file\)\s*\|\s*`([^`]+)`/m.exec(fs.readFileSync(readme, "utf8"));
   return row?.[1]?.trim() ?? "";
+}
+
+/** The primary source archive URL `public/install.sh` downloads. */
+function primarySourceUrl(): string {
+  const script = path.join(process.cwd(), "public", "install.sh");
+  if (!fs.existsSync(script)) return "";
+  const text = fs.readFileSync(script, "utf8");
+  return /^DEFAULT_SOURCE_URL="([^"]+)"/m.exec(text)?.[1] ?? "";
 }
 
 /** The digest `public/install.sh` pins for the release archive, if it pins one. */
@@ -211,10 +219,6 @@ async function main(): Promise<void> {
 
   const hosts: Host[] = [
     {
-      name: "onair",
-      url: process.env.ONAIR_URL?.trim() || "https://onair.letsstreamit.com/install.sh",
-    },
-    {
       name: "github",
       url:
         process.env.GITHUB_URL?.trim() ||
@@ -274,28 +278,28 @@ async function main(): Promise<void> {
     );
   }
 
-  section("The panel's own archive mirror");
+  section("The primary source archive");
   const pin = pinnedArchiveSha();
-  const sourceUrl = process.env.SOURCE_URL?.trim() || new URL("/source", hosts[0].url).toString();
-  if (!pin) {
-    console.log("  INFO  public/install.sh pins no SOURCE_SHA256; skipping /source");
+  const sourceUrl = process.env.SOURCE_URL?.trim() || primarySourceUrl();
+  if (!pin || !sourceUrl) {
+    console.log("  INFO  public/install.sh pins no SOURCE_SHA256 or source URL; skipping the archive");
   } else {
     try {
       const { status, body } = await request(sourceUrl, VERIFIER_UA, [], Math.max(timeoutMs, 120_000));
       const digest = createHash("sha256").update(body).digest("hex");
       check(
-        "/source answered with 200 and a body",
+        "the release archive answered with 200 and a body",
         status === 200 && body.length > 0,
         `HTTP ${status}, ${body.length} bytes`
       );
       check(
-        "/source serves the archive the installer pins",
+        "the release archive matches the installer's pin",
         digest === pin,
-        `source ${digest.slice(0, 12)}… (${body.length} bytes), pin ${pin.slice(0, 12)}…`
+        `archive ${digest.slice(0, 12)}… (${body.length} bytes), pin ${pin.slice(0, 12)}…`
       );
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
-      check("/source answered with 200 and a body", false, reason);
+      check("the release archive answered with 200 and a body", false, reason);
     }
   }
 

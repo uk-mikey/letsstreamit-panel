@@ -11,8 +11,8 @@
  * This check builds the release archive from the current tree, lifts the
  * version/checksum guards out of both the embedded and the published installer
  * and runs them against that archive, then requires all three local installer
- * copies and the live GitHub backup installer (BACKUP_INSTALL_URL) to pin the
- * same bytes before the archive is written for publishing. For a
+ * copies and the live GitHub installer (INSTALL_URL) to pin the same bytes
+ * before the archive is written for publishing. For a
  * raw.githubusercontent.com URL it reads the repository content through the
  * GitHub contents API, because raw's CDN can serve a five-minute-old copy right
  * after an upload.
@@ -457,25 +457,25 @@ async function main(): Promise<void> {
       );
     }
 
-    section("GitHub backup installer");
+    section("GitHub installer");
     const backupUrl =
       process.env.GITHUB_BACKUP_INSTALLER_URL?.trim() ||
       process.env.GITHUB_URL?.trim() ||
-      value(publicInstaller, "BACKUP_INSTALL_URL") ||
+      value(publicInstaller, "INSTALL_URL") ||
       DEFAULT_GITHUB_BACKUP_INSTALLER_URL;
     const backup = await fetchRemoteInstaller(backupUrl);
     check(
-      "the GitHub backup installer answered with 200 and a body",
+      "the GitHub installer answered with 200 and a body",
       backup.ok && backup.bytes > 0,
       { url: backupUrl, detail: backup.detail }
     );
     check(
-      "the GitHub backup installer pins a 64-hex archive digest",
+      "the GitHub installer pins a 64-hex archive digest",
       /^[0-9a-f]{64}$/.test(backup.pin),
       { url: backupUrl, pinned: backup.pin || "(none)", detail: backup.detail }
     );
     check(
-      "the GitHub backup installer pins this archive's sha256",
+      "the GitHub installer pins this archive's sha256",
       backup.pin === digest,
       { url: backupUrl, pinned: backup.pin || "(none)", built: digest }
     );
@@ -496,7 +496,7 @@ async function main(): Promise<void> {
       }
       if (backup.pin !== digest) {
         console.log(
-          `The GitHub backup installer at ${backupUrl} must pin ${digest} before publishing. Upload letsstreamit-installer/install.sh there, then run verify:release again.`
+          `The GitHub installer at ${backupUrl} must pin ${digest} before publishing. Upload letsstreamit-installer/install.sh there, then run verify:release again.`
         );
       }
     }

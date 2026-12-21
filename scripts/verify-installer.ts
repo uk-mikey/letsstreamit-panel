@@ -124,7 +124,7 @@ function runLogs(appDir: string): { status: number; out: string } {
       "set -eu",
       'say()  { printf "==> %s\\n" "$*"; }',
       'info() { printf "    %s\\n" "$*"; }',
-      'INSTALL_URL="https://onair.letsstreamit.com/install.sh"',
+      'INSTALL_URL="https://raw.githubusercontent.com/uk-mikey/letsstreamit-installer/main/install.sh"',
       'BUILD_LOG="${BUILD_LOG:-$APP_DIR/build.log}"',
       'part_two_command() { printf \'curl -fsSL %s | sudo APP_DIR="%s" sh -s -- build\' "$INSTALL_URL" "$APP_DIR"; }',
       findLog,
@@ -343,22 +343,20 @@ check(
 check("a dry run reports nothing", reportInstall.includes('"$DRY_RUN" = "1"'));
 check("no persistent .install-id is written", !installer.includes(".install-id"));
 
-section("Installer · backup install host");
+section("Installer · installer host");
 
-// The GitHub mirror carries the script only, so it is the backup *install* command and
-// never a source host. Pinning the exact address keeps a later edit from quietly
-// pointing operators back at the host this one replaced.
+// The GitHub raw script is the installer URL. The old onair host stays out entirely:
+// its /source archive returns 404. A Drive file id changes on every upload, so the
+// script names the public folder that holds the current install.sh instead.
 const GITHUB_INSTALL_URL =
   "https://raw.githubusercontent.com/uk-mikey/letsstreamit-installer/main/install.sh";
-// A Drive file id changes on every upload, so the script names the public folder
-// that holds the current install.sh rather than a file it could never match.
 const DRIVE_FOLDER_URL = "https://drive.google.com/drive/folders/1UsP1SUdmcH2Sv1mPWFtWKhyvCKuQ9xWr";
 
-const backupInstallLine = /^BACKUP_INSTALL_URL=.*$/m.exec(installer)?.[0];
+const installUrlLine = /^INSTALL_URL=.*$/m.exec(installer)?.[0];
 check(
-  "BACKUP_INSTALL_URL is the GitHub mirror",
-  installer.includes(`BACKUP_INSTALL_URL="${GITHUB_INSTALL_URL}"`),
-  backupInstallLine
+  "INSTALL_URL is the GitHub raw installer",
+  installer.includes(`INSTALL_URL="${GITHUB_INSTALL_URL}"`),
+  installUrlLine
 );
 const backupDriveLine = /^BACKUP_DRIVE_FOLDER=.*$/m.exec(installer)?.[0];
 check(
@@ -366,66 +364,42 @@ check(
   installer.includes(`BACKUP_DRIVE_FOLDER="${DRIVE_FOLDER_URL}"`),
   backupDriveLine
 );
-const headerCommand = `#   curl -fsSL ${GITHUB_INSTALL_URL} | sudo sh`;
+check(
+  "no install path points at the old onair host",
+  !installer.includes("onair.letsstreamit.com")
+);
+const headerCommands = installer
+  .split("\n")
+  .filter((line) => /^#\s+curl -fsSL /.test(line))
+  .filter((line) => line.includes("/install.sh"));
+check(
+  "every command in the header uses the GitHub raw installer",
+  headerCommands.length === 5 &&
+    headerCommands.every((line) => line.includes(`curl -fsSL ${GITHUB_INSTALL_URL} |`)),
+  headerCommands
+);
 const driveHeaderCommand = `#   ${DRIVE_FOLDER_URL}  — download install.sh from here`;
 check(
-  "the header lists that same command as the backup install",
-  installer.includes(headerCommand),
-  installer.split("\n").find((line) => line.startsWith("#   curl -fsSL "))
+  "and the header points at the Google Drive folder for a manual copy",
+  installer.includes(driveHeaderCommand),
+  installer.split("\n").filter((line) => line.includes("drive.google.com"))
 );
-const otherHostLines = installer
-  .split("\n")
-  .filter((line) => /^#\s+curl -fsSL |^#\s+https:\/\/drive\.google\.com\/drive\/folders\//.test(line))
-  .filter((line) => /\/install\.sh\b|drive\.google\.com\/drive\/folders\//.test(line))
-  .filter((line) => !line.includes("https://onair.letsstreamit.com/"));
-check(
-  "the header offers the GitHub one-liner and the Google Drive folder, and nothing else",
-  otherHostLines.length === 2 &&
-    otherHostLines[0] === headerCommand &&
-    otherHostLines[1] === driveHeaderCommand,
-  otherHostLines
-);
-const bannerHost = /^.*backup host:.*$/m.exec(installer)?.[0] ?? "";
-check(
-  "the summary banner prints BACKUP_INSTALL_URL, so operators see that host",
-  bannerHost.includes("$BACKUP_INSTALL_URL"),
-  bannerHost
-);
-// The same mirror is the backup *update* command: an operator whose server already
-// runs the panel needs that line, not the install one.
-check(
-  "and prints it as the backup update command, not only as an install",
-  /backup host:.*\| sudo sh -s -- update/.test(installer),
-  bannerHost
-);
-// The docs list three hosts, so the banner has to name the Drive copy beside the
-// GitHub one; otherwise an operator reads only half the fallbacks the READMEs offer.
 const bannerDrive = /^.*drive copy:.*$/m.exec(installer)?.[0] ?? "";
 check(
-  "the summary banner also points at the Google Drive folder",
+  "the summary banner points at the Google Drive folder",
   bannerDrive.includes("$BACKUP_DRIVE_FOLDER"),
   bannerDrive
 );
 check(
-  "and both backup lines sit behind the same no-manifest guard",
-  /if \[ -z "\$MANIFEST_UPDATE" \]; then\n[\s\S]*?backup host:[\s\S]*?drive copy:[\s\S]*?\nfi/.test(installer),
+  "and the Drive line sits behind the no-manifest guard",
+  /if \[ -z "\$MANIFEST_UPDATE" \]; then\n[\s\S]*?drive copy:[\s\S]*?\nfi/.test(installer),
   installer.split("\n").filter((line) => line.includes("MANIFEST_UPDATE"))
 );
-// The install commands and source hosts are a fixed, documented set: the primary
-// domain for both, the GitHub raw copy for the script, and two hosts for the tarball.
 const backupUrlBlock = /^BACKUP_SOURCE_URLS="([\s\S]*?)"$/m.exec(installer)?.[1] ?? "";
 const backupUrls = backupUrlBlock
   .split("\n")
   .map((line) => line.trim())
   .filter((line) => line.startsWith("https://"));
-check(
-  "the installer offers the documented install commands",
-  installer.includes('INSTALL_URL="https://onair.letsstreamit.com/install.sh"') &&
-    installer.includes(
-      'BACKUP_INSTALL_URL="https://raw.githubusercontent.com/uk-mikey/letsstreamit-installer/main/install.sh"'
-    ),
-  installer.match(/^.*INSTALL_URL=.*$/gm)
-);
 const defaultSource = /^DEFAULT_SOURCE_URL="([^"]+)"$/m.exec(installer)?.[1] ?? "";
 check(
   "the primary source is the GitHub release asset",
@@ -434,10 +408,8 @@ check(
   defaultSource
 );
 check(
-  "and the backups are the panel's own /source and OneDrive",
-  backupUrls.length === 2 &&
-    backupUrls[0] === "https://onair.letsstreamit.com/source" &&
-    backupUrls[1].startsWith("https://1drv.ms/"),
+  "and the only backup listed is OneDrive",
+  backupUrls.length === 1 && backupUrls[0].startsWith("https://1drv.ms/"),
   backupUrls
 );
 // A Drive upload gets a new file id, so the tarball list cannot name its own

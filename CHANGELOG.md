@@ -30,6 +30,12 @@ All releases of the LetsStreamIt panel, newest first. Dates are in UTC.
 - Dynamic file paths no longer make Turbopack trace the whole project.
 - Turbopack's build cache is no longer written.
 
+### Installer
+
+- Install, update, build, logs and uninstall commands now use the GitHub raw installer at `https://raw.githubusercontent.com/uk-mikey/letsstreamit-installer/main/install.sh`.
+- The panel's one-click updater and `update.sh` use the same address. The onair mirror is no longer listed because its `/source` archive returns 404.
+- `BACKUP_SOURCE_URLS` drops the onair `/source` entry; the GitHub release asset is the primary source.
+
 ### Next.js
 
 - The panel runs on Next.js 16.4.6. It closes every advisory that 16.4.3 carried, including the one that stopped the build after compilation with no error.
@@ -52,7 +58,7 @@ All releases of the LetsStreamIt panel, newest first. Dates are in UTC.
 - At boot the panel refreshes an existing nginx site that has a usable certificate, so a site written with `_` is repaired after the update.
 - The Admin overview checks the public panel URL. It warns when the address shows the nginx welcome page, another page, or does not answer.
 - The nginx site uses `listen 443 ssl http2;` instead of the separate `http2 on;` directive. Older nginx versions accept this and no longer fail with `unknown directive "http2"`.
-- The release check downloads the live GitHub backup installer and requires its `SOURCE_SHA256` to match the release archive before it writes the archive.
+- The release check downloads the live GitHub installer and requires its `SOURCE_SHA256` to match the release archive before it writes the archive.
 - If nginx is installed, the panel updates the site and `nginx -t` accepts it, and the nginx service is stopped or failed, the panel starts the service automatically so the domain comes back without a manual restart.
 
 ### Security
