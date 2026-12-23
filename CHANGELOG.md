@@ -4,7 +4,7 @@ All releases of the LetsStreamIt panel, newest first. Dates are in UTC.
 
 | Version | Date |
 | --- | --- |
-| 1.1.12 | December 12, 2026 (refreshed December 13–21, 2026) |
+| 1.1.12 | December 12, 2026 (refreshed December 13–23, 2026) |
 | 1.1.11 | December 12, 2026 |
 | 1.1.10 | December 12, 2026 |
 | 1.1.9 | December 12, 2026 |
@@ -17,7 +17,7 @@ All releases of the LetsStreamIt panel, newest first. Dates are in UTC.
 | 1.1.2 | November 11, 2026 |
 | 1.1.1 | Not recorded (before November 11, 2026) |
 
-## 1.1.12 — December 12, 2026 (refreshed December 13–21, 2026)
+## 1.1.12 — December 12, 2026 (refreshed December 13–23, 2026)
 
 ### Small-server build
 
@@ -75,8 +75,9 @@ All releases of the LetsStreamIt panel, newest first. Dates are in UTC.
 
 - FTP over TLS works again. The combined certificate+key PEM is split into the certificate and the key before Node builds the TLS context. Before, `AUTH TLS` answered 431, so FileZilla with explicit FTPS could log in only by falling back and could not retrieve a directory listing or upload files.
 - Saving FTP settings now opens the FTP control port and passive range in the host firewall (ufw or firewalld), as saving the panel ports already does. The save result shows the firewall's answer.
-- Music uploads larger than 10 MB work again. `proxy.ts` matches `/api/*`, so Next.js buffered request bodies and cut them at its 10 MB default; `experimental.proxyClientMaxBodySize` raised the buffer limit.
-- The media upload cap is now 1 GB (up from 100 MB), for web and FTP uploads alike. `proxyClientMaxBodySize` is 1100 MB and the nginx site allows 1100 MB request bodies, so a 1 GB file plus multipart overhead gets through.
+- Music uploads larger than 10 MB work again. The other API routes keep a 128 MB proxy body buffer (`experimental.proxyClientMaxBodySize`).
+- The media upload cap is now 1 GB (up from 100 MB), for web and FTP uploads alike. The nginx site allows 1100 MB request bodies, so a 1 GB file plus multipart overhead gets through.
+- The web media upload streams the multipart body straight to a temporary file and renames it into place, so a 1 GB upload does not sit in memory. The upload route is excluded from the Next.js proxy matcher so the proxy cannot clone and buffer its body; the route runs the same cross-site check itself, and the 1 GB cap, quota, free-space, extension and audio-header checks still apply.
 - The media library upload reports the HTTP status when an error page is not JSON instead of showing "Network error".
 
 ### AI

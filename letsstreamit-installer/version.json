@@ -1,5 +1,5 @@
 {
   "version": "1.1.12",
-  "notes": "1.1.12 — FTP over TLS works again; saving FTP settings opens the host firewall; music uploads over 10 MB work again; install and update commands and source downloads use onair.letsstreamit.com, with GitHub, Google Drive and OneDrive as backups.",
+  "notes": "1.1.12 — FTP over TLS works again; saving FTP settings opens the host firewall; music uploads over 10 MB work again, up to 1 GB, and web uploads stream to disk; install and update commands and source downloads use onair.letsstreamit.com, with GitHub, Google Drive and OneDrive as backups.",
   "url": "https://github.com/uk-mikey/letsstreamit-panel/releases/tag/v1.1.12"
 }

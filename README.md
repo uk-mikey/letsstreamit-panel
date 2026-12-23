@@ -367,10 +367,11 @@ The site it writes is sized for big files and a bounded proxy:
 
 - **Uploads through the proxy are allowed up to 1100 MB** (`client_max_body_size 1100m`),
   so a 1 GB file plus multipart overhead gets through. nginx spools a large request body to
-  disk rather than holding it in RAM, so a gigabyte upload does not need a gigabyte of
-  memory. The panel's own per-file cap is 1 GB (`MAX_UPLOAD_BYTES` in
-  `src/lib/media-guard.ts`), and each station has a media budget (`MEDIA_QUOTA_MB`, default
-  5 GB). Raise the station quota in the panel if you want a bigger library to fit.
+  disk rather than holding it in RAM, and the panel's media upload route streams the
+  multipart body to a temporary file instead of holding the file in memory. The panel's own
+  per-file cap is 1 GB (`MAX_UPLOAD_BYTES` in `src/lib/media-guard.ts`), and each station has
+  a media budget (`MEDIA_QUOTA_MB`, default 5 GB). Raise the station quota in the panel if you
+  want a bigger library to fit.
 - **nginx runs under a 512 MB memory ceiling.** nginx has no `memory_limit` directive —
   what a worker holds is its buffers — so the ceiling is applied where the service itself is
   accounted for, in a systemd drop-in at

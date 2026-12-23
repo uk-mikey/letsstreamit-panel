@@ -293,13 +293,26 @@ export async function checkMediaWrite(
   incomingBytes: number,
   diskQuotaMb?: number | null
 ): Promise<WriteVerdict> {
+  const budget = await mediaBudget(dir, diskQuotaMb);
+  return checkMediaBudget(budget, incomingBytes, diskQuotaMb);
+}
+
+/**
+ * The same verdict against a budget already measured, for a streaming upload
+ * that checks its size while writing to a temporary file. The temporary file
+ * must not be inside `dir` when the budget was measured (it is created after).
+ */
+export function checkMediaBudget(
+  budget: MediaBudget,
+  incomingBytes: number,
+  diskQuotaMb?: number | null
+): WriteVerdict {
   if (!Number.isFinite(incomingBytes) || incomingBytes < 0) {
     return { ok: false, status: 400, error: "Unknown upload size." };
   }
   if (incomingBytes > MAX_UPLOAD_BYTES) {
     return { ok: false, status: 413, error: `File exceeds the ${formatBytes(MAX_UPLOAD_BYTES)} limit.` };
   }
-  const budget = await mediaBudget(dir, diskQuotaMb);
   if (incomingBytes <= budget.maxBytes) return { ok: true };
 
   const quotaLeft = Math.max(0, budget.quotaBytes - budget.usedBytes);

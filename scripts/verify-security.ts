@@ -357,6 +357,13 @@ async function main(): Promise<void> {
       read("src/app/api/stations/[id]/media/route.ts")
     )
   );
+  const mediaRoute = read("src/app/api/stations/[id]/media/route.ts");
+  check(
+    "the media upload streams its body instead of buffering it in memory",
+    /readMultipartFile\(req\.body/.test(mediaRoute) &&
+      !/req\.formData\(\)|file\.arrayBuffer\(\)|req\.arrayBuffer\(\)|req\.blob\(\)/.test(mediaRoute) &&
+      /checkMediaBudget/.test(mediaRoute)
+  );
   check(
     "an uploaded download is stored under a generated name",
     /stored = `\$\{randomUUID\(\)\}\$\{ext\}`/.test(read("src/lib/downloads.ts"))
@@ -549,10 +556,18 @@ async function main(): Promise<void> {
   section("Cross-site requests · the gate, live");
 
   const gate = read("src/proxy.ts");
-  check("the proxy matcher covers the API", /"\/api\/:path\*"/.test(gate));
+  const originGate = read("src/lib/api-origin.ts");
+  check(
+    "the proxy matcher covers the API except the streaming upload route",
+    gate.includes('"/api/((?!stations/[^/]+/media$).*)"')
+  );
+  check(
+    "the streaming upload route runs the same cross-site check itself",
+    /isCrossSiteCookieRequest\(req, req\.nextUrl\.pathname\)/.test(read("src/app/api/stations/[id]/media/route.ts"))
+  );
   check(
     "only state-changing methods are gated",
-    /STATE_CHANGING = new Set\(\["POST", "PUT", "PATCH", "DELETE"\]\)/.test(gate)
+    /STATE_CHANGING = new Set\(\["POST", "PUT", "PATCH", "DELETE"\]\)/.test(originGate)
   );
 
   const forgedCookie = "lss_session=verify-security-not-a-real-session";
@@ -568,6 +583,29 @@ async function main(): Promise<void> {
     body: {},
   });
   check("a cross-site POST carrying the session cookie is refused", refuse.status === 403, refuse.status);
+
+  const uploadGate = await call(`/api/stations/${randomUUID()}/media`, {
+    method: "POST",
+    cookie: forgedCookie,
+    headers: crossSite,
+    body: {},
+  });
+  check(
+    "the streaming upload route refuses a cross-site POST before reading it",
+    uploadGate.status === 403,
+    uploadGate.status
+  );
+  const uploadSameSite = await call(`/api/stations/${randomUUID()}/media`, {
+    method: "POST",
+    cookie: forgedCookie,
+    headers: { "sec-fetch-site": "same-origin", origin },
+    body: {},
+  });
+  check(
+    "a same-origin upload reaches the route's own auth check",
+    uploadSameSite.status === 401,
+    uploadSameSite.status
+  );
 
   const sameSite = await call("/api/favorites", {
     method: "POST",

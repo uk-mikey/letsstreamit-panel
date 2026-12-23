@@ -126,12 +126,12 @@ const nextConfig: NextConfig = {
 
   experimental: {
     cpus: 1,
-    // proxy.ts matches /api/*, so Next buffers every API request body in memory
-    // before the route handler reads it. The default cap is 10 MB: a bigger
-    // music upload was cut at 10 MB, formData() then failed, and the browser
-    // showed "Network error while uploading". The upload route accepts files up
-    // to 1 GB plus multipart overhead, so the buffer limit must be above that.
-    proxyClientMaxBodySize: "1100mb",
+    // proxy.ts matches API routes, and Next clones a matched non-GET body into
+    // memory before the proxy runs. The media upload route is excluded from the
+    // matcher and streams its body to disk, so this limit only covers the other
+    // API routes. The default 10 MB cut uploads off before the proxy limit was
+    // raised; 128 MB keeps the listener mix upload working.
+    proxyClientMaxBodySize: "128mb",
     // Next 16.4 checks npm for security advisories during `next build`. When it
     // finds one it stops the build and offers an agent upgrade — in a piped
     // install that ends the build after the compile with no error and no
