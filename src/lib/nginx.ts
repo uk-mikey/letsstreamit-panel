@@ -232,7 +232,7 @@ export function renderNginxSite(host: NginxSiteHost & { tls: boolean }): string 
     `        proxy_set_header Upgrade $http_upgrade;`,
     `        proxy_set_header Connection $connection_upgrade;`,
     `        proxy_buffering off;`,
-    `        client_max_body_size 1g;`,
+    `        client_max_body_size 1100m;`,
     `        proxy_read_timeout 300s;`,
     `        proxy_send_timeout 300s;`,
   ].join("\n");

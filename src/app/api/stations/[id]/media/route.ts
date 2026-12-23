@@ -19,6 +19,7 @@ import {
   checkAudioContent,
   checkMediaWrite,
   extensionOf,
+  formatBytes,
   mediaBudget,
 } from "@/lib/media-guard";
 
@@ -65,7 +66,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
   // unbounded allocation before any of the checks below ever ran.
   const declared = Number(req.headers.get("content-length") || 0);
   if (Number.isFinite(declared) && declared > MAX_UPLOAD_BYTES + FORM_OVERHEAD_BYTES) {
-    return Response.json({ error: `File exceeds the ${MAX_UPLOAD_BYTES / (1024 * 1024)}MB limit.` }, { status: 413 });
+    return Response.json({ error: `File exceeds the ${formatBytes(MAX_UPLOAD_BYTES)} limit.` }, { status: 413 });
   }
 
   let form: FormData;
@@ -85,7 +86,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
     );
   }
   if (file.size > MAX_UPLOAD_BYTES) {
-    return Response.json({ error: `File exceeds the ${MAX_UPLOAD_BYTES / (1024 * 1024)}MB limit.` }, { status: 413 });
+    return Response.json({ error: `File exceeds the ${formatBytes(MAX_UPLOAD_BYTES)} limit.` }, { status: 413 });
   }
 
   const body = Buffer.from(await file.arrayBuffer());

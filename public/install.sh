@@ -240,7 +240,7 @@ SCRIPT_RELEASE="1.1.12"
 # version string is never unpacked over a panel — the version guard cannot see
 # any of those. Bump with each release, next to the archive's filename.
 if [ -n "${SOURCE_SHA256:-}" ]; then SOURCE_SHA256_GIVEN=1; else SOURCE_SHA256_GIVEN=0; fi
-SOURCE_SHA256="${SOURCE_SHA256:-e3659b4d69af0c46c29754f2c5b85e4efd08b593a0424a64327a39187027a9fb}"
+SOURCE_SHA256="${SOURCE_SHA256:-439481aaf1ffa0a86d53550962e4bb5c3bcac3016c1ff2f891af8d37c1c0a3ce}"
 # A hosted manifest (src/lib/hosted-manifest.ts) can supply the source URL and the
 # version being installed; an explicit SOURCE_URL always wins over it.
 MANIFEST_URL="${MANIFEST_URL:-}"
@@ -2671,8 +2671,8 @@ setup_proxy() {
       "    listen [::]:80;" \
       "    server_name $DOMAIN;" \
       "" \
-      "    # 1 GB uploads through the proxy — nginx spools the body to disk." \
-      "    client_max_body_size 1g;" \
+      "    # 1 GB uploads plus multipart overhead — nginx spools the body to disk." \
+      "    client_max_body_size 1100m;" \
       "" \
       "    location /.well-known/acme-challenge/ {" \
       "        proxy_pass http://127.0.0.1:$PANEL_PORT;" \
@@ -2755,7 +2755,7 @@ $(printf '%s\n' \
       $SUDO nginx -t >/dev/null 2>&1 || warn "nginx config test failed — check $CONF_FILE"
     fi
     # nginx has no memory_limit directive: what a worker holds is its buffers, and
-    # with the 1 GB body limit above a large request is spooled to disk instead of
+    # with the 1.1 GB body limit above a large request is spooled to disk instead of
     # being kept in RAM. What can still grow is the service as a whole (one worker
     # per core, each with its own buffers), so the ceiling is applied where nginx is
     # actually accounted for — a systemd drop-in that caps all workers together at

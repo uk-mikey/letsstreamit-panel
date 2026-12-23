@@ -102,7 +102,7 @@ and multi-station screens should not be confused with these broader enhancements
   and how much room it has. The library's share of **this station's allocation** (its own when it
   has one, otherwise the server-wide setting) and the free space on the server
   volume shared by every station, its media and the engine logs — each with a bar,
-  the track count, the 100 MB per-file cap and which limit is in force. Both numbers
+  the track count, the 1 GB per-file cap and which limit is in force. Both numbers
   come from the same `mediaBudget()` and `diskUsage()` the upload route enforces, so
   the figure on screen is the figure that will refuse an upload, and a full library
   says so in words along with the place to raise it (the station's own Settings tab,
@@ -365,12 +365,12 @@ you already have are left untouched.
 
 The site it writes is sized for big files and a bounded proxy:
 
-- **Uploads through the proxy are capped at 1 GB** (`client_max_body_size 1g`). nginx
-  spools a large request body to disk rather than holding it in RAM, so a gigabyte upload
-  does not need a gigabyte of memory. This is the *transport* limit: the panel's own
-  per-file cap is lower — one media file is 100 MB (`MAX_UPLOAD_BYTES` in
+- **Uploads through the proxy are allowed up to 1100 MB** (`client_max_body_size 1100m`),
+  so a 1 GB file plus multipart overhead gets through. nginx spools a large request body to
+  disk rather than holding it in RAM, so a gigabyte upload does not need a gigabyte of
+  memory. The panel's own per-file cap is 1 GB (`MAX_UPLOAD_BYTES` in
   `src/lib/media-guard.ts`), and each station has a media budget (`MEDIA_QUOTA_MB`, default
-  5 GB). Raise those in the panel if you want a bigger file to actually land.
+  5 GB). Raise the station quota in the panel if you want a bigger library to fit.
 - **nginx runs under a 512 MB memory ceiling.** nginx has no `memory_limit` directive —
   what a worker holds is its buffers — so the ceiling is applied where the service itself is
   accounted for, in a systemd drop-in at
@@ -1887,7 +1887,7 @@ it, so you know what to change:
 
 | Limit | Default | Change it |
 | --- | --- | --- |
-| One file | 100 MB | `MAX_UPLOAD_BYTES` in `src/lib/media-guard.ts` |
+| One file | 1 GB | `MAX_UPLOAD_BYTES` in `src/lib/media-guard.ts` |
 | One station's whole library | 5 GB | the station's own **Disk allocation** (station Settings, or picked when creating it), else `MEDIA_QUOTA_MB`, else **Admin → Server settings → Media library** |
 | Free space that must remain on the volume | 256 MB | `MIN_FREE_BYTES` in `src/lib/media-guard.ts` |
 

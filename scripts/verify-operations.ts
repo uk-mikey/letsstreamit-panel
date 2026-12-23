@@ -45,7 +45,7 @@ async function main() {
     const overviewPage = await req(`/dashboard/stations/${id}`,1); assert.equal(overviewPage.status,200); const overviewHtml = await overviewPage.text();
     assert.ok(overviewHtml.includes("AutoDJ storage"), "the station overview shows the AutoDJ storage card");
     assert.ok(overviewHtml.includes("Music library") && overviewHtml.includes("Server disk"), "and names both limits");
-    assert.ok(/up to 100\.0 MB per file/.test(overviewHtml), "with the per-file cap the upload guard applies");
+    assert.ok(/up to 1\.00 GB per file/.test(overviewHtml), "with the per-file cap the upload guard applies");
     const backupApi = "/api/admin/backups/restore";
     assert.equal((await req(backupApi,1)).status,403);
     const download = await req(backupApi,0); assert.equal(download.status,200); assert.ok(download.headers.get("content-disposition")?.includes("attachment")); const fresh = await download.json(); assert.equal(fresh.version,2); assert.ok(fresh.tables.station_polls); assert.equal(fresh.mediaIncluded,false);

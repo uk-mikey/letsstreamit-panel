@@ -149,7 +149,7 @@ export function extensionOf(fileName: string): string {
  * ------------------------------------------------------------------------ */
 
 /** Per-file cap; the same value bounds an HTTP upload and an FTP transfer. */
-export const MAX_UPLOAD_BYTES = 100 * MB;
+export const MAX_UPLOAD_BYTES = 1024 * MB;
 
 /**
  * The server-wide budget, used by every station that has no allocation of its
@@ -297,7 +297,7 @@ export async function checkMediaWrite(
     return { ok: false, status: 400, error: "Unknown upload size." };
   }
   if (incomingBytes > MAX_UPLOAD_BYTES) {
-    return { ok: false, status: 413, error: `File exceeds the ${MAX_UPLOAD_BYTES / MB}MB limit.` };
+    return { ok: false, status: 413, error: `File exceeds the ${formatBytes(MAX_UPLOAD_BYTES)} limit.` };
   }
   const budget = await mediaBudget(dir, diskQuotaMb);
   if (incomingBytes <= budget.maxBytes) return { ok: true };

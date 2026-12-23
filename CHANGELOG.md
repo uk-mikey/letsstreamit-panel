@@ -75,7 +75,8 @@ All releases of the LetsStreamIt panel, newest first. Dates are in UTC.
 
 - FTP over TLS works again. The combined certificate+key PEM is split into the certificate and the key before Node builds the TLS context. Before, `AUTH TLS` answered 431, so FileZilla with explicit FTPS could log in only by falling back and could not retrieve a directory listing or upload files.
 - Saving FTP settings now opens the FTP control port and passive range in the host firewall (ufw or firewalld), as saving the panel ports already does. The save result shows the firewall's answer.
-- Music uploads larger than 10 MB work again. `proxy.ts` matches `/api/*`, so Next.js buffered request bodies and cut them at its 10 MB default; `experimental.proxyClientMaxBodySize` is now 128 MB, above the 100 MB per-file limit.
+- Music uploads larger than 10 MB work again. `proxy.ts` matches `/api/*`, so Next.js buffered request bodies and cut them at its 10 MB default; `experimental.proxyClientMaxBodySize` raised the buffer limit.
+- The media upload cap is now 1 GB (up from 100 MB), for web and FTP uploads alike. `proxyClientMaxBodySize` is 1100 MB and the nginx site allows 1100 MB request bodies, so a 1 GB file plus multipart overhead gets through.
 - The media library upload reports the HTTP status when an error page is not JSON instead of showing "Network error".
 
 ### AI

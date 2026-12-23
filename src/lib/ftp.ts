@@ -857,7 +857,7 @@ async function handleCommand(s: Session, rawLine: string): Promise<void> {
             reject(
               552,
               allowance >= MAX_UPLOAD_BYTES
-                ? `File exceeds the ${MAX_UPLOAD_BYTES / (1024 * 1024)}MB limit.`
+                ? `File exceeds the ${formatBytes(MAX_UPLOAD_BYTES)} limit.`
                 : `Not enough room: this station's library allows ${formatBytes(allowance)} more right now.`
             );
             finish();

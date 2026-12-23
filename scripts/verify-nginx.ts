@@ -161,7 +161,7 @@ check(
 check("everything else on 80 is redirected to https", tls.includes("return 301 https://$host$request_uri;"));
 check("the websocket upgrade map is defined", tls.includes("map $http_upgrade $connection_upgrade {"));
 check("the proxied app port is the panel's own", tls.includes("proxy_pass http://127.0.0.1:3000;"));
-check("a large upload is not refused by the proxy", tls.includes("client_max_body_size 1g;"));
+check("a large upload is not refused by the proxy", tls.includes("client_max_body_size 1100m;"));
 check("the real host reaches the app", tls.includes("proxy_set_header Host $host;"));
 check("the server_name is the domain", tls.includes("server_name radio.example.com;"));
 check("there is exactly one https server block", (tls.match(/listen 443 ssl(?: http2)?;/g) ?? []).length === 1);

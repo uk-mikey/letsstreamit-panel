@@ -57,7 +57,7 @@ export function AutoDjStorage({
   usedBytes: number;
   /** This station's allocation, or the server-wide one when it has none. */
   quotaBytes: number;
-  /** The per-file cap the upload guard applies (100 MB). */
+  /** The per-file cap the upload guard applies (1 GB). */
   fileLimitBytes: number;
   /** The volume holding the media directory, or null when unreadable. */
   disk: DiskUsageLike | null;

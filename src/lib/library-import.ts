@@ -19,7 +19,7 @@ import path from "node:path";
 import { eq } from "drizzle-orm";
 import { db } from "./db";
 import { mediaFiles } from "./schema";
-import { AUDIO_EXTENSION_SET, MAX_UPLOAD_BYTES, extensionOf } from "./media-guard";
+import { AUDIO_EXTENSION_SET, MAX_UPLOAD_BYTES, extensionOf, formatBytes } from "./media-guard";
 import { mediaDir } from "./streams";
 import { parseTrackMeta } from "./media-sync";
 
@@ -97,7 +97,7 @@ export async function importLibrary(
     }
     const size = fs.statSync(candidate).size;
     if (size > MAX_UPLOAD_BYTES) {
-      report.rejected.push({ entry, reason: `larger than ${MAX_UPLOAD_BYTES / (1024 * 1024)} MB` });
+      report.rejected.push({ entry, reason: `larger than ${formatBytes(MAX_UPLOAD_BYTES)}` });
       continue;
     }
     if (byPath.has(candidate)) {

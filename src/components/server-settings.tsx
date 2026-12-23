@@ -94,7 +94,7 @@ export function ServerSettingsForm({ musicData }: { musicData?: ReactNode }) {
   const [publicIpOk, setPublicIpOk] = useState(false);
   const [mediaQuotaMb, setMediaQuotaMb] = useState("5120");
   const [mediaDefaultQuotaMb, setMediaDefaultQuotaMb] = useState(5120);
-  const [mediaMaxUploadMb, setMediaMaxUploadMb] = useState(100);
+  const [mediaMaxUploadMb, setMediaMaxUploadMb] = useState(1024);
   const [mediaUsage, setMediaUsage] = useState<{ usedBytes: number; freeBytes: number | null } | null>(null);
   const [mediaBusy, setMediaBusy] = useState(false);
   const [mediaOk, setMediaOk] = useState(false);
@@ -166,7 +166,7 @@ export function ServerSettingsForm({ musicData }: { musicData?: ReactNode }) {
           if (data.media) {
             setMediaQuotaMb(String(data.media.quotaMb ?? 5120));
             setMediaDefaultQuotaMb(Number(data.media.defaultQuotaMb) || 5120);
-            setMediaMaxUploadMb(Number(data.media.maxUploadMb) || 100);
+            setMediaMaxUploadMb(Number(data.media.maxUploadMb) || 1024);
             setMediaUsage({
               usedBytes: Number(data.media.usedBytes) || 0,
               freeBytes: data.media.freeBytes == null ? null : Number(data.media.freeBytes),
@@ -784,7 +784,7 @@ export function ServerSettingsForm({ musicData }: { musicData?: ReactNode }) {
           </div>
         </form>
         <p className="mt-4 text-xs leading-relaxed text-muted">
-          A single file is capped at {mediaMaxUploadMb} MB, and an upload that would not fit is
+          A single file is capped at {mediaMaxUploadMb >= 1024 && mediaMaxUploadMb % 1024 === 0 ? `${mediaMaxUploadMb / 1024} GB` : `${mediaMaxUploadMb} MB`}, and an upload that would not fit is
           refused with the numbers that stopped it. Lower the quota to reserve disk for recordings,
           streams and the database; raise it when DJs need more room.
         </p>

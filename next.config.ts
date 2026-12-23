@@ -130,8 +130,8 @@ const nextConfig: NextConfig = {
     // before the route handler reads it. The default cap is 10 MB: a bigger
     // music upload was cut at 10 MB, formData() then failed, and the browser
     // showed "Network error while uploading". The upload route accepts files up
-    // to 100 MB plus multipart overhead, so the buffer limit must be above that.
-    proxyClientMaxBodySize: "128mb",
+    // to 1 GB plus multipart overhead, so the buffer limit must be above that.
+    proxyClientMaxBodySize: "1100mb",
     // Next 16.4 checks npm for security advisories during `next build`. When it
     // finds one it stops the build and offers an agent upgrade — in a piped
     // install that ends the build after the compile with no error and no
