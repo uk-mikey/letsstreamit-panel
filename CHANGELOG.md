@@ -77,7 +77,7 @@ All releases of the LetsStreamIt panel, newest first. Dates are in UTC.
 - Saving FTP settings now opens the FTP control port and passive range in the host firewall (ufw or firewalld), as saving the panel ports already does. The save result shows the firewall's answer.
 - Music uploads larger than 10 MB work again. The other API routes keep a 128 MB proxy body buffer (`experimental.proxyClientMaxBodySize`).
 - The media upload cap is now 1 GB (up from 100 MB), for web and FTP uploads alike. The nginx site allows 1100 MB request bodies, so a 1 GB file plus multipart overhead gets through.
-- The web media upload streams the multipart body straight to a temporary file and renames it into place, so a 1 GB upload does not sit in memory. The upload route is excluded from the Next.js proxy matcher so the proxy cannot clone and buffer its body; the route runs the same cross-site check itself, and the 1 GB cap, quota, free-space, extension and audio-header checks still apply.
+- The web media upload streams the multipart body straight to a temporary file and renames it into place, so a 1 GB upload does not sit in memory. The upload route is excluded from the Next.js proxy matcher so the proxy cannot clone and buffer its body; the route runs the same cross-site check itself, and the 1 GB cap, quota, free-space, extension and audio-header checks still apply. Abandoned `.upload-*.part` temp files left by a crash or killed upload are removed on quota checks, library sync and scheduler maintenance, and hidden temp files do not count against the station quota.
 - The media library upload reports the HTTP status when an error page is not JSON instead of showing "Network error".
 
 ### AI

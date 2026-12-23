@@ -1,7 +1,8 @@
 import { desc, eq, sql } from "drizzle-orm";
 import { db } from "./db";
 import { artistFollows, healthEvents, listenerStats, recordings, songRequests, stations } from "./schema";
-import { isIcecast, isVideoEngine, reconcile, stationBitrate } from "./streams";
+import { isIcecast, isVideoEngine, mediaDir, reconcile, stationBitrate } from "./streams";
+import { cleanupAbandonedUploads } from "./media-guard";
 import { recordUsage, usageDay, usageSample } from "./usage";
 import { isHlsEngine } from "./engines";
 import { videoStatus } from "./video";
@@ -269,6 +270,17 @@ async function periodicMaintenance(): Promise<void> {
     if (pruned > 0) console.log(`[scheduler] pruned ${pruned} old listener session(s)`);
   } catch (err) {
     console.warn("[scheduler] tune-out prune failed:", (err as Error).message);
+  }
+  // Abandoned upload temp files: a crash or killed upload leaves an
+  // .upload-*.part in the station's media folder. Quota checks ignore these
+  // files; this sweep reclaims the disk space too.
+  try {
+    const rows = await db().select({ id: stations.id }).from(stations);
+    let removedUploads = 0;
+    for (const row of rows) removedUploads += cleanupAbandonedUploads(mediaDir(row.id));
+    if (removedUploads > 0) console.log(`[scheduler] removed ${removedUploads} abandoned upload temp file(s)`);
+  } catch (err) {
+    console.warn("[scheduler] upload temp cleanup failed:", (err as Error).message);
   }
   const email = await runDueStationEmail();
   if (email.digests + email.rights > 0) {

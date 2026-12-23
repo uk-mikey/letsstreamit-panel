@@ -21,6 +21,7 @@
  */
 
 import fs from "node:fs";
+import path from "node:path";
 import { getSetting } from "./settings";
 import { DEFAULT_DISK_MB, MAX_DISK_MB, MIN_DISK_MB } from "./station-limits";
 
@@ -151,6 +152,40 @@ export function extensionOf(fileName: string): string {
 /** Per-file cap; the same value bounds an HTTP upload and an FTP transfer. */
 export const MAX_UPLOAD_BYTES = 1024 * MB;
 
+/** Prefix and suffix of the temp file a streaming web upload writes. */
+export const UPLOAD_TEMP_PREFIX = ".upload-";
+export const UPLOAD_TEMP_SUFFIX = ".part";
+
+/** True for the hidden `.upload-*.part` temp files the upload route creates. */
+export function isUploadTempName(name: string): boolean {
+  const base = path.basename(name);
+  return base.startsWith(UPLOAD_TEMP_PREFIX) && base.endsWith(UPLOAD_TEMP_SUFFIX);
+}
+
+/**
+ * Temp files with an upload still in progress in this process. Kept on
+ * globalThis so the route handler and the scheduler's bundled copy share one set.
+ */
+type ActiveUploadParts = { __lsiActiveUploadParts?: Set<string> };
+
+function activeUploadParts(): Set<string> {
+  const g = globalThis as unknown as ActiveUploadParts;
+  if (!g.__lsiActiveUploadParts) g.__lsiActiveUploadParts = new Set<string>();
+  return g.__lsiActiveUploadParts;
+}
+
+export function markUploadTempActive(filePath: string): void {
+  activeUploadParts().add(path.resolve(filePath));
+}
+
+export function unmarkUploadTempActive(filePath: string): void {
+  activeUploadParts().delete(path.resolve(filePath));
+}
+
+export function uploadTempIsActive(filePath: string): boolean {
+  return activeUploadParts().has(path.resolve(filePath));
+}
+
 /**
  * The server-wide budget, used by every station that has no allocation of its
  * own. The band is the same one a per-station allocation is clamped to
@@ -215,7 +250,7 @@ export function dirUsageBytes(dir: string): number {
       const full = `${at}${at.endsWith("/") ? "" : "/"}${entry.name}`;
       try {
         if (entry.isDirectory()) walk(full, depth + 1);
-        else if (entry.isFile()) total += fs.statSync(full).size;
+        else if (entry.isFile() && !isUploadTempName(entry.name)) total += fs.statSync(full).size;
       } catch {
         /* a file that vanished mid-walk does not change the answer much */
       }
@@ -223,6 +258,45 @@ export function dirUsageBytes(dir: string): number {
   };
   walk(dir, 0);
   return total;
+}
+
+/**
+ * Delete hidden `.upload-*.part` files left behind by an upload that crashed or
+ * was killed. A temp file of an upload still running in this process is kept.
+ * Returns the number of files removed.
+ */
+export function cleanupAbandonedUploads(dir: string): number {
+  let removed = 0;
+  let seen = 0;
+  const walk = (at: string, depth: number): void => {
+    if (depth > 4 || seen > 50_000) return;
+    let entries: fs.Dirent[];
+    try {
+      entries = fs.readdirSync(at, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      seen += 1;
+      if (seen > 50_000) return;
+      if (entry.isDirectory()) {
+        walk(path.join(at, entry.name), depth + 1);
+        continue;
+      }
+      if (!entry.isFile() || !isUploadTempName(entry.name)) continue;
+      const full = path.join(at, entry.name);
+      if (uploadTempIsActive(full)) continue;
+      try {
+        fs.unlinkSync(full);
+        unmarkUploadTempActive(full);
+        removed += 1;
+      } catch {
+        /* vanished or not removable — the next sweep will try again */
+      }
+    }
+  };
+  walk(dir, 0);
+  return removed;
 }
 
 /** Free bytes on the volume holding `dir`, or null when the platform hides it. */
@@ -267,6 +341,9 @@ export function hasOwnQuota(diskQuotaMb?: number | null): boolean {
  * caller has it) the allocation on the station row.
  */
 export async function mediaBudget(dir: string, diskQuotaMb?: number | null): Promise<MediaBudget> {
+  // A killed upload leaves its hidden temp file behind. Remove abandoned ones
+  // before measuring, so they neither use disk space nor count against quota.
+  cleanupAbandonedUploads(dir);
   const quotaBytes = await stationQuotaBytes(diskQuotaMb);
   const usedBytes = dirUsageBytes(dir);
   const freeBytes = freeDiskBytes(dir);

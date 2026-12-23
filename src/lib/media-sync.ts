@@ -23,7 +23,7 @@ import { eq } from "drizzle-orm";
 import { db } from "./db";
 import { mediaFiles } from "./schema";
 import { mediaDir } from "./streams";
-import { AUDIO_EXTENSION_SET } from "./media-guard";
+import { AUDIO_EXTENSION_SET, cleanupAbandonedUploads } from "./media-guard";
 
 export type MediaSyncResult = {
   /** Files found on disk that were not in the library and now are. */
@@ -75,6 +75,9 @@ export async function parseTrackMeta(dest: string, fallbackName: string) {
  */
 export async function syncStationMediaWithDisk(stationId: string): Promise<MediaSyncResult> {
   const dir = mediaDir(stationId);
+  // A crashed upload leaves a hidden .upload-*.part file in the folder; clear
+  // abandoned ones during the same reconciliation pass.
+  cleanupAbandonedUploads(dir);
   let entries: string[];
   try {
     entries = fs.readdirSync(dir);

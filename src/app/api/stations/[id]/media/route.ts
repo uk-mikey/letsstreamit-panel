@@ -23,11 +23,15 @@ import {
   AUDIO_EXTENSIONS,
   AUDIO_EXTENSION_SET,
   MAX_UPLOAD_BYTES,
+  UPLOAD_TEMP_PREFIX,
+  UPLOAD_TEMP_SUFFIX,
   checkAudioContent,
   checkMediaBudget,
   extensionOf,
   formatBytes,
+  markUploadTempActive,
   mediaBudget,
+  unmarkUploadTempActive,
 } from "@/lib/media-guard";
 
 /** Multipart framing adds a little on top of the file itself. */
@@ -121,10 +125,11 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
     }
     if (tempPath) {
       try {
-        await fs.promises.rm(tempPath, { force: true });
+        await fs.promises.rm(/* turbopackIgnore: true */ tempPath, { force: true });
       } catch {
         /* temporary file may not exist */
       }
+      unmarkUploadTempActive(tempPath);
       tempPath = "";
     }
   };
@@ -178,8 +183,14 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
             `Unsupported file type "${ext || "?"}". Use: ${AUDIO_EXTENSIONS.join(", ")}`
           );
         }
-        tempPath = path.join(dir, `.upload-${randomUUID()}.part`);
-        handle = await fs.promises.open(tempPath, "wx");
+        tempPath = path.join(
+          /* turbopackIgnore: true */ dir,
+          `${UPLOAD_TEMP_PREFIX}${randomUUID()}${UPLOAD_TEMP_SUFFIX}`
+        );
+        // Mark the file before opening it, so a cleanup pass in this process
+        // cannot delete it while it is being written.
+        markUploadTempActive(tempPath);
+        handle = await fs.promises.open(/* turbopackIgnore: true */ tempPath, "wx");
         return sink;
       },
     });
@@ -207,7 +218,8 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
     while (fs.existsSync(/* turbopackIgnore: true */ dest)) {
       dest = path.join(dir, `${safeBase}-${n++}${ext}`);
     }
-    await fs.promises.rename(tempPath, dest);
+    await fs.promises.rename(/* turbopackIgnore: true */ tempPath, dest);
+    unmarkUploadTempActive(tempPath);
     tempPath = "";
 
     // Upload normalisation (feature 12): with Transloadit configured, run the

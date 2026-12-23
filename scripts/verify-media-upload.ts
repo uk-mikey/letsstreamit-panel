@@ -13,6 +13,7 @@
  */
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
+import { existsSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { createHash } from "node:crypto";
@@ -22,6 +23,14 @@ import {
   readMultipartFile,
   type MultipartSink,
 } from "../src/lib/multipart-stream";
+import {
+  cleanupAbandonedUploads,
+  dirUsageBytes,
+  isUploadTempName,
+  markUploadTempActive,
+  mediaBudget,
+  unmarkUploadTempActive,
+} from "../src/lib/media-guard";
 
 let checks = 0;
 let failures = 0;
@@ -265,6 +274,52 @@ async function main() {
     // chunk plus the boundary tail in memory. If it buffered the whole stream,
     // the gap between bytes pulled and bytes written would reach 24 MB.
     check("bytes read stay close to bytes written (no whole-file buffer)", maxLag < 512 * 1024, `${maxLag} bytes`);
+
+    section("Abandoned upload temp files");
+    const cleanupDir = path.join(tempRoot, "station-media");
+    await fs.mkdir(path.join(cleanupDir, "nested"), { recursive: true });
+    const keepFile = path.join(cleanupDir, "keep.mp3");
+    const deadFile = path.join(cleanupDir, ".upload-crashed.part");
+    const activeFile = path.join(cleanupDir, ".upload-active.part");
+    const nestedDeadFile = path.join(cleanupDir, "nested", ".upload-nested.part");
+    const unrelatedPart = path.join(cleanupDir, "song.part");
+    await fs.writeFile(keepFile, Buffer.alloc(100, 0x11));
+    await fs.writeFile(deadFile, Buffer.alloc(500, 0x22));
+    await fs.writeFile(activeFile, Buffer.alloc(700, 0x33));
+    await fs.writeFile(nestedDeadFile, Buffer.alloc(300, 0x44));
+    await fs.writeFile(unrelatedPart, Buffer.alloc(50, 0x55));
+    check("the temp-name pattern matches .upload-*.part only", isUploadTempName(".upload-abc.part") &&
+      !isUploadTempName("song.part") && !isUploadTempName(".upload-abc.mp3") &&
+      !isUploadTempName(".hidden.part"));
+    check(
+      "hidden upload temp files do not count in directory usage",
+      dirUsageBytes(cleanupDir) === 150,
+      dirUsageBytes(cleanupDir)
+    );
+    markUploadTempActive(activeFile);
+    const removed = cleanupAbandonedUploads(cleanupDir);
+    check(
+      "cleanup removes abandoned temp files, including nested ones",
+      removed === 2 && !existsSync(deadFile) && !existsSync(nestedDeadFile),
+      { removed, dead: existsSync(deadFile), nested: existsSync(nestedDeadFile) }
+    );
+    check(
+      "cleanup keeps an active upload and non-temp files",
+      existsSync(activeFile) && existsSync(keepFile) && existsSync(unrelatedPart)
+    );
+    unmarkUploadTempActive(activeFile);
+    check("cleanup removes the temp file after its upload ends", cleanupAbandonedUploads(cleanupDir) === 1 && !existsSync(activeFile));
+
+    const budgetDir = path.join(tempRoot, "budget-media");
+    await fs.mkdir(budgetDir, { recursive: true });
+    await fs.writeFile(path.join(budgetDir, "track.mp3"), Buffer.alloc(200, 0x66));
+    await fs.writeFile(path.join(budgetDir, ".upload-killed.part"), Buffer.alloc(900, 0x77));
+    const budget = await mediaBudget(budgetDir, 100);
+    check(
+      "a quota measurement removes abandoned temp files and does not count them",
+      budget.usedBytes === 200 && !existsSync(path.join(budgetDir, ".upload-killed.part")),
+      { usedBytes: budget.usedBytes, tempExists: existsSync(path.join(budgetDir, ".upload-killed.part")) }
+    );
 
     console.log(`\n${checks} checks · ${failures === 0 ? "ALL CHECKS PASSED" : `${failures} CHECK(S) FAILED`}`);
     process.exitCode = failures === 0 ? 0 : 1;
