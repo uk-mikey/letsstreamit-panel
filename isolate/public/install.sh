@@ -240,7 +240,7 @@ SCRIPT_RELEASE="1.1.12"
 # version string is never unpacked over a panel — the version guard cannot see
 # any of those. Bump with each release, next to the archive's filename.
 if [ -n "${SOURCE_SHA256:-}" ]; then SOURCE_SHA256_GIVEN=1; else SOURCE_SHA256_GIVEN=0; fi
-SOURCE_SHA256="${SOURCE_SHA256:-a4073711eb150daa7260536aea4035a0cbc4e24acbc87ff0e128033f272c0dfb}"
+SOURCE_SHA256="${SOURCE_SHA256:-073c1b8c905c066a7c79a3f14810f0001d2ed8f37e9a195e7fbc7077d353ba6c}"
 # A hosted manifest (src/lib/hosted-manifest.ts) can supply the source URL and the
 # version being installed; an explicit SOURCE_URL always wins over it.
 MANIFEST_URL="${MANIFEST_URL:-}"
@@ -1854,12 +1854,23 @@ download_source() {
   return 1
 }
 
+# An update unpacks the archive over the installed tree, so files the new
+# release deleted (removed screens, libraries, scripts and migrations) are not
+# replaced by anything and stay behind. The next type check then fails on
+# imports of modules that no longer exist. Remove the directories the archive
+# fully owns before unpacking it again; operator data (.env.local, .data,
+# uploads, certificates, node_modules, .next and logs) lives outside them.
+clean_source_dirs() {
+  xb "rm -rf \"$APP_DIR/src\" \"$APP_DIR/drizzle\" \"$APP_DIR/scripts\" \"$APP_DIR/public\""
+}
+
 fetch_source() {
   SRC_TMP="$(mktemp -d)" || return 1
   if ! download_source "$SRC_TMP/src.tar.gz"; then
     rm -rf "$SRC_TMP"
     return 1
   fi
+  clean_source_dirs
   if ! x "tar -xzf \"$SRC_TMP/src.tar.gz\" -C \"$APP_DIR\""; then
     rm -rf "$SRC_TMP"
     return 1
@@ -2182,6 +2193,10 @@ build_app() {
 
 # The command that runs part 2 alone for this installation. APP_DIR is passed
 # explicitly: `curl | sh` often starts in /root, where the app is not.
+part_one_command() {
+  printf 'curl -fsSL %s | sudo APP_DIR="%s" SKIP_BUILD=1 sh -s -- update' "$INSTALL_URL" "$APP_DIR"
+}
+
 part_two_command() {
   printf 'curl -fsSL %s | sudo APP_DIR="%s" sh -s -- build' "$INSTALL_URL" "$APP_DIR"
 }
@@ -3146,7 +3161,19 @@ if [ "$MODE" = "build" ]; then
     x "cd \"$APP_DIR\" && \"$NPM_BIN\" install </dev/null" || die "npm install failed — run part 1 again"
   fi
   say "Part 2 of 2: production build"
-  build_app || die "the build failed — the last lines are above and in $BUILD_LOG; run part 2 again with: $(part_two_command)"
+  if ! build_app; then
+    # A tree unpacked by an older installer can still hold files a release has
+    # removed. Refresh the source once (which clears the replaced directories)
+    # and try the build again before giving up.
+    warn "build failed — refreshing the source from $SOURCE_URL and retrying once"
+    ensure_tar
+    if fetch_source; then
+      x "cd \"$APP_DIR\" && \"$NPM_BIN\" install </dev/null" || die "npm install failed"
+      build_app || die "the build failed — the last lines are above and in $BUILD_LOG; run part 1 again: $(part_one_command)"
+    else
+      die "the build failed and the source download failed from $SOURCE_URL — the last lines are above and in $BUILD_LOG"
+    fi
+  fi
   start_panel
   report_version
   say "Build complete"
@@ -3201,6 +3228,7 @@ if [ "$MODE" = "update" ]; then
         rm -rf "$TMPF"
         die "source download failed"
       fi
+      clean_source_dirs
       if ! x "tar -xzf \"$TMPF/src.tar.gz\" -C \"$APP_DIR\""; then
         rm -rf "$TMPF"
         die "source unpack failed"
@@ -3220,8 +3248,10 @@ if [ "$MODE" = "update" ]; then
     TMPU="$(mktemp -d)"
     if [ "$DRY_RUN" = "1" ]; then
       download_source "$TMPU/src.tar.gz"
+      clean_source_dirs
       x "tar -xzf \"$TMPU/src.tar.gz\" -C \"$APP_DIR\""
     elif download_source "$TMPU/src.tar.gz"; then
+      clean_source_dirs
       tar -xzf "$TMPU/src.tar.gz" -C "$APP_DIR" || warn "could not unpack the source archive"
     else
       warn "download failed: $SOURCE_URL — keeping the current source"
