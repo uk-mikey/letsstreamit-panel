@@ -9,7 +9,6 @@ All releases of the LetsStreamIt panel, newest first. Dates are in UTC.
 | 1.1.10 | December 12, 2026 |
 | 1.1.9 | December 12, 2026 |
 | 1.1.8 | December 12, 2026 |
-| 1.1.7 | December 10, 2026 |
 | 1.1.6 | November 30, 2026 |
 | 1.1.5 | November 25, 2026 (release asset rebuilt November 29, 2026) |
 | 1.1.4 | Not recorded (between November 19 and November 25, 2026) |
@@ -42,15 +41,6 @@ All releases of the LetsStreamIt panel, newest first. Dates are in UTC.
 - The panel runs on Next.js 16.4.6. It closes every advisory that 16.4.3 carried, including the one that stopped the build after compilation with no error.
 - Next.js 16.5.1 closes the advisories too, but the adapter that hosts the site cannot run 16.5 yet.
 - The upgrade reminder stays off, so a future advisory cannot stop an unattended install.
-
-### Licence
-
-- The licence server's Free and Pro licence products unlock the panel.
-- The admin overview shows the same licence card as `/license`: status, masked key, server, product, plan, customer, seats, expiry and features.
-- The customer key card moves to Server settings → Licence server.
-- The key form fills the customer name, email, tier and server URL from the panel licence.
-- The licence server URL stays changeable while the panel is licensed. A daily check no longer writes it back.
-- The panel unlock stays safe when the write token is bad.
 
 ### Panel domain and SSL
 
@@ -108,17 +98,6 @@ All releases of the LetsStreamIt panel, newest first. Dates are in UTC.
 - An AI assistant answers questions about a station from the account's own Claude, ChatGPT, Gemini or Grok key.
 - It reports what is on air, listener counts, repeats, errors and the schedule.
 - It has read-only look-ups and station tools for an error summary, a listener summary and show notes.
-- AI and Red5 Pro need a Pro panel licence.
-- The licence is activated and validated through the licence servers' JSON API, with a stable install id, a daily check and a release action.
-- Both licence-s1 and licence-s2 are asked.
-
-## 1.1.7 — December 10, 2026
-
-- The panel locks until an administrator saves a licence key.
-- The key is checked with the licence server and must be for LetsStreamIt Panel.
-- The key and its details stay admin-only.
-- An invalid or revoked key re-locks the panel.
-- Station creation, provisioning and imports are refused with 402 while the panel is locked.
 
 ## 1.1.6 — November 30, 2026
 

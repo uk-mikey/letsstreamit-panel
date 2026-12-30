@@ -4,7 +4,6 @@ import { db } from "./db";
 import { aiCredentials, listenerStats, settings, stations, users } from "./schema";
 import { crewStationIds } from "./crew";
 import { getSettings, setSetting } from "./settings";
-import { PANEL_LICENSE_PRO_MESSAGES, panelLicenseState } from "./panel-license";
 import { getNowPlaying } from "./nowplaying";
 import { recentTracks, topTracks } from "./history";
 import { stationShows } from "./schedule";
@@ -598,16 +597,6 @@ async function callProvider(input: {
 async function usableCredential(
   userId: string
 ): Promise<{ provider: AiProvider; model: string; key: string; credentialId: string }> {
-  // AI is a Pro feature. The API routes check this before they reach here;
-  // this also stops background callers (the digest intro) on a locked panel.
-  // Saving or deleting a key does not call a provider, so it stays available.
-  const licence = await panelLicenseState().catch(() => null);
-  if (!licence?.active) {
-    throw new AiError(402, "This panel's licence is not active. Activate it on the Licence page first.");
-  }
-  if (!licence.pro) {
-    throw new AiError(402, PANEL_LICENSE_PRO_MESSAGES.ai);
-  }
   const settings = await getAiSettings();
   if (!settings.enabled) throw new AiError(403, "The AI section is switched off by the panel administrator.");
   if (settings.providers.length === 0) throw new AiError(403, "No AI provider is allowed on this panel. Ask the administrator.");

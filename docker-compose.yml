@@ -1,0 +1,39 @@
+# Let's Stream It panel. The image starts its own Postgres database in the
+# panel-data volume, so one service is enough.
+#
+# 1. cp .env.example .env, then set ADMIN_EMAIL, ADMIN_PASSWORD and APP_URL.
+# 2. docker compose up -d
+# 3. Open APP_URL in a browser. If your provider blocks port 3000, change
+#    "3000:3000" below to "80:3000" and open http://<your-server-ip>/.
+
+services:
+  panel:
+    image: ukmikey/letsstreamit-installer:latest
+    restart: unless-stopped
+    environment:
+      APP_URL: ${APP_URL:-http://localhost:3000}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      # Optional: another PostgreSQL server. Empty uses the built-in one.
+      DATABASE_URL: ${DATABASE_URL:-}
+    ports:
+      - "3000:3000"            # control panel
+      # Station ports for the default range 8000-8999:
+      #   P         Icecast stream (listeners)
+      #   P+1000    live DJ input (Liquidsoap harbor)
+      #   P+10000   Icecast HTTPS (only when TLS certs exist)
+      # Change these lines if you change the range in the panel settings.
+      - "8000-8999:8000-8999"
+      - "9000-9999:9000-9999"
+      - "18000-18999:18000-18999"
+      # Video ingest (OBS and other encoders push here).
+      - "1935:1935"            # MediaMTX RTMP
+      - "8890:8890/udp"        # MediaMTX SRT
+      - "1936:1936"            # SRS RTMP
+      - "1938:1938"            # nginx RTMP
+      - "1939:1939"            # Red5 Free RTMP
+    volumes:
+      - panel-data:/var/lib/letsstreamit
+
+volumes:
+  panel-data:

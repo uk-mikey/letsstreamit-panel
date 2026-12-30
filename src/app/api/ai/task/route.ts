@@ -3,7 +3,6 @@ import { isResponse, requireUserApi } from "@/lib/auth";
 import { AiError } from "@/lib/ai-assistant";
 import { runAiTask } from "@/lib/ai-tasks";
 import { aiRateLimitResponse } from "@/lib/ai-rate-limit";
-import { panelLicenseFeatureGate } from "@/lib/panel-license";
 
 /**
  * One AI tool on a station page: explain an error, sum up listeners, draft show
@@ -15,9 +14,6 @@ export const dynamic = "force-dynamic";
 export async function POST(req: NextRequest) {
   const user = await requireUserApi();
   if (isResponse(user)) return user;
-
-  const licenceBlocked = await panelLicenseFeatureGate("ai");
-  if (licenceBlocked) return licenceBlocked;
 
   const limited = aiRateLimitResponse(user.id);
   if (limited) return limited;

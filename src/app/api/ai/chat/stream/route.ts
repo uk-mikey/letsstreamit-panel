@@ -2,7 +2,6 @@ import { NextRequest } from "next/server";
 import { isResponse, requireUserApi } from "@/lib/auth";
 import { AiError, openChatStream } from "@/lib/ai-assistant";
 import { aiRateLimitResponse } from "@/lib/ai-rate-limit";
-import { panelLicenseFeatureGate } from "@/lib/panel-license";
 
 /**
  * Streamed answer for the AI chat.
@@ -18,9 +17,6 @@ export const dynamic = "force-dynamic";
 export async function POST(req: NextRequest) {
   const user = await requireUserApi();
   if (isResponse(user)) return user;
-
-  const licenceBlocked = await panelLicenseFeatureGate("ai");
-  if (licenceBlocked) return licenceBlocked;
 
   const limited = aiRateLimitResponse(user.id);
   if (limited) return limited;

@@ -4,9 +4,7 @@ import { db } from "@/lib/db";
 import { stations } from "@/lib/schema";
 import { getAiCredential, getAiSettings, listAiCredentials } from "@/lib/ai-assistant";
 import { AI_PROVIDERS } from "@/lib/ai-shared";
-import { panelLicenseState } from "@/lib/panel-license";
 import { AiDesk } from "@/components/ai-desk";
-import { ProFeatureNotice } from "@/components/panel-license";
 
 export const dynamic = "force-dynamic";
 
@@ -25,12 +23,11 @@ export const metadata = {
  */
 export default async function AdminAiPage() {
   const admin = await requireAdmin();
-  const [settings, credential, credentials, rows, licence] = await Promise.all([
+  const [settings, credential, credentials, rows] = await Promise.all([
     getAiSettings(),
     getAiCredential(admin.id),
     listAiCredentials(),
     db().select().from(stations).orderBy(asc(stations.createdAt)),
-    panelLicenseState(),
   ]);
 
   return (
@@ -45,8 +42,6 @@ export default async function AdminAiPage() {
           that has added its own key. Customer keys are encrypted and never shown to administrators.
         </p>
       </div>
-
-      {licence.pro ? null : <ProFeatureNotice feature="AI" />}
 
       <AiDesk
         mode="admin"

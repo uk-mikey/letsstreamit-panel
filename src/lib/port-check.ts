@@ -170,8 +170,14 @@ export function firewallRangeFix(kind: FirewallKind, min: number, max: number): 
 
 export type PortCheckState = "open" | "blocked" | "taken" | "closed" | "off";
 
-/** A probe the operator's own browser can make of a port: something answered. */
-export type BrowserProbe = "reachable" | "unreachable" | "untested";
+/**
+ * A probe the operator's own browser can make of a port: something answered.
+ *
+ * `mapped`: the page itself is answering on another port (a reverse proxy, or a
+ * Docker port mapping such as `80:3000`), so the panel's internal port is not the
+ * address this browser uses and must not be reported as blocked.
+ */
+export type BrowserProbe = "reachable" | "unreachable" | "untested" | "mapped";
 
 export type PortCheckFacts =
   | {
@@ -289,6 +295,7 @@ export function portsRangeLabel(ports: number[]): string {
 function browserVerdict(browserPorts: number[], probes: Record<number, BrowserProbe>): BrowserProbe {
   const results = browserPorts.map((port) => probes[port] ?? "untested");
   if (results.includes("unreachable")) return "unreachable";
+  if (results.includes("mapped")) return "mapped";
   if (results.includes("reachable")) return "reachable";
   return "untested";
 }
@@ -332,6 +339,13 @@ function derive(
           state: "blocked",
           detail: `${what} is not allowed through the host firewall, so nothing outside this machine can reach it.`,
           fix: row.firewallFix,
+        };
+      }
+      if (listening && browser === "mapped") {
+        return {
+          state: "open",
+          detail: `${what} is listening on this machine, and this browser reaches the panel on another port (a reverse proxy or a Docker port mapping).`,
+          fix: "",
         };
       }
       if (listening && browser === "unreachable") {

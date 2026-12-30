@@ -5,9 +5,7 @@ import { stations } from "@/lib/schema";
 import { crewStationIds } from "@/lib/crew";
 import { getAiCredential, getAiSettings } from "@/lib/ai-assistant";
 import { AI_PROVIDERS } from "@/lib/ai-shared";
-import { panelLicenseState } from "@/lib/panel-license";
 import { AiDesk } from "@/components/ai-desk";
-import { ProFeatureNotice } from "@/components/panel-license";
 
 export const dynamic = "force-dynamic";
 
@@ -27,7 +25,7 @@ export const metadata = {
 export default async function DashboardAiPage() {
   const user = await requireUser();
   const crew = await crewStationIds(user.id);
-  const [settings, credential, rows, licence] = await Promise.all([
+  const [settings, credential, rows] = await Promise.all([
     getAiSettings(),
     getAiCredential(user.id),
     db()
@@ -35,7 +33,6 @@ export default async function DashboardAiPage() {
       .from(stations)
       .where(crew.length > 0 ? or(eq(stations.userId, user.id), inArray(stations.id, crew)) : eq(stations.userId, user.id))
       .orderBy(asc(stations.createdAt)),
-    panelLicenseState(),
   ]);
 
   return (
@@ -50,8 +47,6 @@ export default async function DashboardAiPage() {
           provider bills you directly, and the panel keeps no AI account of its own.
         </p>
       </div>
-
-      {licence.pro ? null : <ProFeatureNotice feature="AI" />}
 
       <AiDesk
         mode="account"

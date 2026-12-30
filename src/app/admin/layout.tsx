@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
-import { panelLicenseActive } from "@/lib/panel-license";
 import { Logo } from "@/components/ui";
 import { NavItem } from "@/components/nav-links";
 import { MobileMenu } from "@/components/mobile-menu";
@@ -25,7 +24,6 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   const user = await getCurrentUser();
   if (!user) redirect("/auth/sign-in?next=/admin");
   if (user.role !== "admin") redirect("/dashboard");
-  if (!(await panelLicenseActive())) redirect("/license?next=/admin");
 
   return (
     <div className="flex min-h-screen flex-col">

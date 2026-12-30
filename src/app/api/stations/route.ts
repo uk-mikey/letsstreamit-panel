@@ -6,7 +6,6 @@ import { stations, users } from "@/lib/schema";
 import { capture } from "@/lib/analytics";
 import { createStation } from "@/lib/stations";
 import { stationCount, streamAllowance } from "@/lib/provisioning";
-import { panelLicenseActive, panelLicenseLockedResponse } from "@/lib/panel-license";
 
 export async function GET() {
   const user = await requireUserApi();
@@ -22,10 +21,6 @@ export async function GET() {
 export async function POST(req: NextRequest) {
   const user = await requireUserApi();
   if (isResponse(user)) return user;
-
-  // A locked panel creates no stations, including by an administrator. The
-  // create page is already behind the dashboard gate; this covers direct POSTs.
-  if (!(await panelLicenseActive())) return panelLicenseLockedResponse();
 
   let body: {
     name?: string;
@@ -127,11 +122,7 @@ export async function POST(req: NextRequest) {
       diskQuotaMb: body.diskQuotaMb,
     });
     if ("error" in created) {
-      const locked = created.code === "license_required";
-      return Response.json(
-        { error: created.error, ...(locked ? { code: "license_required" } : {}) },
-        { status: locked ? 402 : 400 }
-      );
+      return Response.json({ error: created.error }, { status: 400 });
     }
     const row = created.station;
     // Product analytics (feature 7) — fire-and-forget, never blocks creation.

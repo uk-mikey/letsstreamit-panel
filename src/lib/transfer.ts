@@ -43,7 +43,6 @@ import {
   webhooks,
 } from "./schema";
 import { parseLinksJson } from "./site-shared";
-import { panelLicenseActive, panelLicenseRefusal } from "./panel-license";
 import { uniqueSlug } from "./slug";
 import {
   allocatePort,
@@ -791,12 +790,8 @@ export async function importAsNewStation(
   }
 ): Promise<
   | { ok: true; station: StationRowFull; outcome: ApplyResult; notes: string[] }
-  | { ok: false; error: string; code?: "license_required" }
+  | { ok: false; error: string }
 > {
-  // Importing a package creates a station, so it is blocked while the panel is
-  // locked just like every other creation path.
-  if (!(await panelLicenseActive())) return { ok: false, ...panelLicenseRefusal() };
-
   const config = bundle.payload.station;
   const kind = config.kind === "video" ? "video" : "audio";
   // The package names an engine family, and this is the one line that turns it

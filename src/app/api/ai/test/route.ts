@@ -1,6 +1,5 @@
 import { isResponse, requireUserApi } from "@/lib/auth";
 import { AiError, testAiKey } from "@/lib/ai-assistant";
-import { panelLicenseFeatureGate } from "@/lib/panel-license";
 
 /**
  * One tiny request with the account's saved key, so the owner can check the key
@@ -13,9 +12,6 @@ export const dynamic = "force-dynamic";
 export async function POST() {
   const user = await requireUserApi();
   if (isResponse(user)) return user;
-
-  const licenceBlocked = await panelLicenseFeatureGate("ai");
-  if (licenceBlocked) return licenceBlocked;
 
   try {
     const result = await testAiKey(user.id);

@@ -2,8 +2,6 @@ import Link from "next/link";
 import { requireAdmin } from "@/lib/auth";
 import { AdminHealth } from "@/components/admin-health";
 import { AdminHype } from "@/components/admin-hype";
-import { PanelLicenseDetails } from "@/components/panel-license";
-import { panelLicenseState, panelLicenseStatusUrl } from "@/lib/panel-license";
 import { SectionBookmark } from "@/components/overview-bookmarks";
 import { busiestStations, networkHype, networkHypeTotals } from "@/lib/reactions";
 import { HYPE_WINDOWS } from "@/lib/hype";
@@ -16,12 +14,11 @@ export default async function AdminOverviewPage() {
 
   // The hype board's default window, rendered on the server so the overview
   // shows real numbers without waiting for a client fetch.
-  const [hypeTotals, hypeTop, hypeStations, hypeBlocked, licence] = await Promise.all([
+  const [hypeTotals, hypeTop, hypeStations, hypeBlocked] = await Promise.all([
     networkHypeTotals(7),
     networkHype(7, 10),
     busiestStations(7, 8),
     hypeBlockedStats(7),
-    panelLicenseState(),
   ]);
 
   return (
@@ -33,7 +30,7 @@ export default async function AdminOverviewPage() {
             System overview
           </h1>
           <p className="mt-1 text-sm text-muted">
-            Licence, engine processes, ports, listeners and server health — live.
+            Engine processes, ports, listeners and server health — live.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -56,11 +53,6 @@ export default async function AdminOverviewPage() {
       </div>
 
       <SectionBookmark
-        icon={<span>🔑</span>}
-        label="Licence"
-        href="#licence"
-      />
-      <SectionBookmark
         icon={<span>🖥️</span>}
         label="Server health"
         href="#server"
@@ -80,15 +72,6 @@ export default async function AdminOverviewPage() {
         label="Listener hype"
         href="#hype"
       />
-
-      {licence.info ? (
-        <PanelLicenseDetails
-          info={licence.info}
-          statusUrl={panelLicenseStatusUrl(licence.info.server)}
-          pro={licence.pro}
-          plan={licence.plan}
-        />
-      ) : null}
 
       <AdminHealth />
 

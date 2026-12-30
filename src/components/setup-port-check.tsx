@@ -46,10 +46,25 @@ function stateBadge(state: PortCheckRow["state"]): string {
  * server's IP would fail the handshake for a reason that has nothing to do with
  * the port — which is exactly the reading that sends an operator to their
  * firewall with a working listener behind it.
+ *
+ * The panel's internal port is different again: when this page was served on
+ * another port (a reverse proxy, or a Docker port mapping such as `80:3000`),
+ * the browser is already talking to the panel and probing the internal port
+ * would report a false "blocked". That case is returned as `mapped`.
  */
-async function probeFromBrowser(port: number, tlsDomain: string | null): Promise<BrowserProbe> {
+async function probeFromBrowser(
+  port: number,
+  tlsDomain: string | null,
+  internalPort: number
+): Promise<BrowserProbe> {
   if (typeof window === "undefined") return "untested";
   const host = window.location.hostname || "localhost";
+  const here = window.location.port
+    ? Number(window.location.port)
+    : window.location.protocol === "https:"
+      ? 443
+      : 80;
+  if (port === internalPort && here !== port) return "mapped";
   if (isTlsPort(port)) {
     if (tlsDomain && tlsDomain !== host) return "untested";
   } else if (window.location.protocol === "https:") {
@@ -131,7 +146,8 @@ export function SetupPortCheck({
         // The name the panel's certificate was issued for, so an https port is
         // only probed when this page is on that name.
         const tlsDomain = data.listeners?.tls?.certificate?.domain ?? null;
-        const answers = await Promise.all(ports.map((port) => probeFromBrowser(port, tlsDomain)));
+        const internalPort = data.listeners?.internalPort ?? 0;
+        const answers = await Promise.all(ports.map((port) => probeFromBrowser(port, tlsDomain, internalPort)));
         if (!alive || mine !== run.current) return;
         const results: Record<number, BrowserProbe> = {};
         ports.forEach((port, index) => {

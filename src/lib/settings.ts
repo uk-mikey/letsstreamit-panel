@@ -129,25 +129,6 @@ const DEFAULTS: Record<string, string> = {
   app_background: "",
   app_theme: "",
   panel_ports: PANEL_PORTS_DEFAULT,
-  // The licence server (src/lib/license-server.ts) — empty URL means the built-in
-  // license-s1 default; the token is stored write-only.
-  license_api_url: "",
-  license_api_token: "",
-  license_product_id: "1",
-  // Licence keys (src/lib/license.ts). `auto` — the shipped default — arms the
-  // gate the moment the first key is issued from Admin → Licence: an install
-  // that has never issued one behaves exactly as it did before, and an install
-  // running a licensing operation needs no second switch. `on` insists every
-  // non-admin account activates a key even with none issued; `off` turns the
-  // gate off. LICENSE_ENFORCE in the environment wins over all three.
-  license_enforce: "auto",
-  // The panel's own licence (src/lib/panel-license.ts): the key entered on
-  // /license, the last status the licence server returned, and the random id
-  // that names this install to the licence server. The key is a credential and
-  // is never sent to the browser in full.
-  panel_license_key: "",
-  panel_license_info: "",
-  panel_license_instance: "",
   // The AI section (src/lib/ai-assistant.ts). `ai_enabled` is the panel switch;
   // `ai_providers` is the CSV of providers an administrator allows; `ai_secret`
   // is the random value customer keys are encrypted with when AI_KEY_SECRET is

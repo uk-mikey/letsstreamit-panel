@@ -305,6 +305,15 @@ check(
   /listening, and this browser reached it/.test(reachableAndListening[0].detail)
 );
 
+const reachedOnAnotherPort = applyBrowserResults(rows(), { 3000: "mapped" });
+check(
+  "a browser on the panel through another port (proxy or Docker mapping) reads as open, not blocked",
+  reachedOnAnotherPort[0].state === "open" &&
+    /another port/.test(reachedOnAnotherPort[0].detail) &&
+    reachedOnAnotherPort[0].fix === "",
+  reachedOnAnotherPort[0]
+);
+
 section("The station range");
 
 const busyRange = rows({ stations: { min: 8000, max: 8999, probed: 512, busy: [8000, 8010, 8020], capped: true } });
@@ -709,6 +718,11 @@ check(
 );
 check("the card probes with no-cors, and says why", /mode: "no-cors"/.test(component));
 check("and never probes an https page's plain-HTTP port", component.includes("window.location.protocol"));
+check(
+  "and reports the panel's own port as mapped when the page itself is on another port",
+  component.includes('return "mapped"') && component.includes("internalPort") && component.includes("window.location.port"),
+  component.split("\n").filter((line) => line.includes("mapped") || line.includes("internalPort"))
+);
 check(
   "the panel's own https port is probed over https, and only on the name the certificate was issued for",
   component.includes("isTlsPort(port)") &&

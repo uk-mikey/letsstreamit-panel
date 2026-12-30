@@ -1483,64 +1483,6 @@ export const pushNotifications = pgTable(
   ]
 );
 
-/**
- * A licence key the host has issued (migration 0037, src/lib/license.ts).
- *
- * Only a SHA-256 of the canonical key is stored — `key_hash` — so the plaintext
- * exists once, in the response that created it, exactly like an API key.
- * `key_prefix` keeps the first group so the admin list can name a key without
- * revealing it. `seats`/`activations` are the redemption budget (one by
- * default), `expires_at` and `revoked_at` are read on every gate check, so an
- * expired or revoked key locks the account it had activated.
- */
-export const licenseKeys = pgTable(
-  "license_keys",
-  {
-    id: uuid("id").primaryKey().defaultRandom(),
-    keyHash: text("key_hash").notNull().unique(),
-    keyPrefix: text("key_prefix").notNull(),
-    label: text("label").notNull().default(""),
-    plan: text("plan").notNull().default(""),
-    seats: integer("seats").notNull().default(1),
-    activations: integer("activations").notNull().default(0),
-    expiresAt: timestamp("expires_at", { withTimezone: true }),
-    revokedAt: timestamp("revoked_at", { withTimezone: true }),
-    createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
-    createdAt: timestamp("created_at", { withTimezone: true })
-      .notNull()
-      .default(sql`now()`),
-  },
-  (t) => [index("license_keys_created_idx").on(t.createdAt)]
-);
-
-/**
- * Who redeemed a licence key, and when they stopped (migration 0037).
- *
- * A released row is kept rather than deleted: "licensed from March to June, then
- * revoked" is the audit trail a host reading a support ticket needs. The partial
- * unique index on `user_id` (migration 0037) is the one-live-activation rule
- * expressed where it cannot be bypassed.
- */
-export const licenseActivations = pgTable(
-  "license_activations",
-  {
-    id: uuid("id").primaryKey().defaultRandom(),
-    keyId: uuid("key_id")
-      .notNull()
-      .references(() => licenseKeys.id, { onDelete: "cascade" }),
-    userId: uuid("user_id")
-      .notNull()
-      .references(() => users.id, { onDelete: "cascade" }),
-    activatedFrom: text("activated_from").notNull().default(""),
-    activatedAt: timestamp("activated_at", { withTimezone: true })
-      .notNull()
-      .default(sql`now()`),
-    releasedAt: timestamp("released_at", { withTimezone: true }),
-    releasedReason: text("released_reason").notNull().default(""),
-  },
-  (t) => [index("license_activations_key_idx").on(t.keyId)]
-);
-
 // ---------------------------------------------------------------------------
 // Insights pack (migration 0040): tune-out sessions, sponsor links, scheduled
 // station email, listen later, library QC. Each table's reasoning lives in the

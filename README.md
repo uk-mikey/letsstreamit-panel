@@ -224,6 +224,80 @@ and multi-station screens should not be confused with these broader enhancements
   seconds; voting requires sign-in with one immutable vote per account. Closing
   is serialized against votes. Migration `0022_polls.sql` creates polls/votes.
 
+## Run it in Docker
+
+This runs the panel in Docker. The image starts its own Postgres database inside the
+container. It is a short path for a server with Docker installed.
+
+The panel image holds these radio engines, installed from Debian packages or the
+Liquidsoap project's repository:
+
+- **Icecast 2** (Debian `icecast2`).
+- **Liquidsoap 2.4.7** (from the Liquidsoap project's apt repository, for Debian trixie).
+  Debian trixie itself packages 2.3.2. The panel needs 2.4.6 or newer, so the image does
+  not use the Debian copy.
+- **ffmpeg** (Debian `ffmpeg`).
+- **MediaMTX v1.21.1** (video ingest; the release file is checked with its SHA-256).
+- **Red5 Free 2.0.53** (video ingest; installed to `/opt/red5` with Java 21 from Debian).
+- **nginx with RTMP** (Debian `nginx-light` and `libnginx-mod-rtmp`).
+- **SRS 6.0-r3**, **RSAS 1.0.7**, **Shoutcast DNAS 2** and **Shoutcast 1.9.8**. These four
+  are x86_64 builds only. On an arm64 host they are left out of the image. Shoutcast 1.9.8
+  is 32-bit and uses Debian's `libc6-i386`. Shoutcast DNAS 2 is pinned to its 2022 file.
+  Its terms of service allow a personal, non-transferable license only. Check that
+  license before you run it for others.
+
+- **Icecast KH** (tag `icecast-2.4.0-kh22`, built from source in a separate build stage;
+  the source is checked with its SHA-256, and the libxml2 patch is applied when needed).
+
+This engine is **not in Docker yet**: Red5 Pro (it needs your licensed archive).
+Stations that use it need the full installer above, on a host and not in the container.
+
+Each station uses three ports, counted from its base port P:
+
+- `P` (8000 to 8999): the Icecast stream that listeners use.
+- `P + 1000` (9000 to 9999): the live DJ input. A DJ connects here with the source password.
+- `P + 10000` (18000 to 18999): Icecast HTTPS. It opens only when TLS certificates exist.
+
+Video ingest uses these ports, also published by Compose: `1935` (MediaMTX RTMP),
+`8890/udp` (MediaMTX SRT) and `1939` (Red5 Free RTMP). Port 8890 is also inside the
+station range (8000 to 8999). Do not give a station port 8890.
+
+Compose publishes all three ranges for the default port settings. If you change the
+port range in the panel settings, change the `ports` lines in `docker-compose.yml` to match.
+
+1. Copy the example settings and fill in the passwords:
+
+   ```bash
+   cp .env.example .env
+   ```
+
+   Set `ADMIN_EMAIL`, `ADMIN_PASSWORD` and `APP_URL`
+   (for example `http://<your-server-ip>:3000`).
+
+2. Start it:
+
+   ```bash
+   docker compose up -d
+   ```
+
+3. Open `APP_URL` in a browser and sign in with `ADMIN_EMAIL` and `ADMIN_PASSWORD`.
+
+If your provider blocks port 3000, change the panel port line in `docker-compose.yml`
+from `"3000:3000"` to `"80:3000"`, run `docker compose up -d` again, and open
+`http://<your-server-ip>/`. In Docker the published host port is what matters. The
+"80 and 3000" choices in the setup wizard add a listener inside the container and do
+not change the published ports, so use the port mapping instead.
+
+The first start creates a PostgreSQL database on `127.0.0.1:5432` inside the panel
+container. Postgres listens on loopback only and is not published. To use an external
+PostgreSQL server instead, set `DATABASE_URL=postgres://user:password@host:5432/dbname`
+in `.env` (or in the panel environment); the built-in database then stays off.
+
+Station files and the database are kept in the `panel-data` volume, mounted at
+`/var/lib/letsstreamit`. On start the entrypoint gives that directory to the `node`
+user, so a volume or bind mount made by root still works. Run `docker compose down` to
+stop. Do not add `-v` unless you want to delete the volume.
+
 ## Run it
 
 Everything below installs onto a plain Linux VPS — we run ours on
@@ -262,9 +336,7 @@ Red5 Free is installed automatically from the official open-source Red5 Server
 bridge per station to serve HLS. Red5 Pro is optional and requires a licensed
 archive: the one-liner only unpacks it when `RED5_ARCHIVE_URL` points at a
 distribution you downloaded from red5.net. Without that variable it is skipped
-with a note in the installer summary. Red5 Pro also needs a Pro panel licence:
-while the plan is not Pro, the panel refuses each new publish. A stream already
-on air keeps running until it reconnects. Both installs also run on `update`, so a panel installed before
+with a note in the installer summary. Both installs also run on `update`, so a panel installed before
 either engine existed can repair it without a reinstall.
 
 The installer is served from onair.letsstreamit.com. GitHub, Google Drive and OneDrive
@@ -683,7 +755,6 @@ same checker as JSON: `{ available, hasAdmin, admins, users }`.
 | AI desk (bring your own key) | `/dashboard/ai` (`/admin/ai` for admins) — each account saves its own AI provider key (Groq and OpenRouter have free plans) and asks about its stations. Read-only look-ups, streamed replies with stated limits, an opt-in digest intro, station tools on each station page, and AutoDJ actions that need a Confirm click. See [AI assistant](#ai-assistant-bring-your-own-key) |
 | Tune-in links & API | every station has one public tune-in document — `GET /api/stations/<id-or-slug>/tune-in` (JSON), `?format=m3u` for VLC/Winamp/iTunes, and `GET /api/tune-in` for every station the caller may see (plus `?format=m3u` for the whole lineup). Tune-in links are rendered on `/s/<slug>`, `/stations`, the dashboard cards, the station page and the admin table |
 | Plugin store | **Admin → Plugins** (`/admin/plugins`) — the panel ships nine plugins (announcers, watchdogs, a royalty-report play log, a now-playing widget, a daily digest, a heartbeat) and a host installs one in a press: no upload, no shell, no restart. Each plugin has its own page with what it does, the settings form its own `catalog.json` declares, a station scope, a **Test** that does the real thing once, and its recent log; **Pause** keeps everything, **Uninstall** stops it and deletes the data it stored here. Anything dropped into `plugins/` by hand appears too, with its load errors. See [The plugin store](#the-plugin-store) |
-| Licence keys | **Admin → Licence** (`/admin/license`) — a host issues keys (label, plan, seats, expiry), revokes or restores them, deletes them, and redeems one *for* a customer who cannot get in themselves; the **Accounts** table lists every customer with whether the gate would let it in, in the same sentence the customer is shown. A customer redeems theirs on `/activate`. Until an account has one it cannot use the panel at all (every `/dashboard` page redirects, every station operation answers 402); admins are never gated, listeners never are, and a station already on air keeps broadcasting. See [Licence keys](#licence-keys) |
 | Public API & keys | `/dashboard/api` — the account's own API console: the URL to call (custom or the panel's own), keys shown once with scopes, and every call the API answers — each one tryable from the browser with your key, next to a ready-made snippet. Read it with `Authorization: Bearer lsi_…` or `?api_key=`; see [The public API](#the-public-api) |
 | Mobile push (listener app) | `/api/v1/push/*`, the **Mobile push** section of `/dashboard/api` and the **Push** tab of every station's own dashboard (`/dashboard/stations/<id>/push`, its devices, its sends, its announcements) — the listener app registers each install with the push token its library returned, subscribes it to the notifications it wants (station went live, show reminder, your request is playing, announcements), and the panel pushes to exactly those devices. `GET /api/v1/push/events` is open so the app can draw its settings screen; everything else needs a session or a key, and sending needs the **`push`** scope. Without credentials every send is still recorded with its targets instead of delivered; see [Mobile push](#mobile-push) |
 | Public engine status page | `http://<host>:<port>/` in a browser loads the streaming server's own status page — the Icecast-family builds (Icecast 2, Icecast KH and RSAS) get a generated live page (now playing, listeners, peak, bitrate, format, tune-in link, refreshed every 5s by reading the server's `/status-json.xsl`), Shoutcast DNAS serves its built-in page. No extra port, no panel session needed |
@@ -2762,95 +2833,6 @@ also exercised by hand through the customer's own session: an SSO link followed 
 the dashboard, their Start refused with 403 while suspended, accepted after an
 `unsuspend`, and a plan change that took effect without restarting the stream.
 
-## Licence keys
-
-The panel is handed out **free, with a licence key**: an operator is given a key by
-whoever runs the install, and until that key is activated the panel is locked. A host
-issues keys to their own customers from **Admin → Licence** (`/admin/license`); a
-customer redeems one on `/activate`. Nothing about the streaming depends on it — a
-station that is on air keeps broadcasting — but *using the panel* does: every
-dashboard page sends an account without a key to the activation screen, and every
-station operation is refused with a **402** carrying the very sentence the activation
-screen shows.
-
-Why it is built this way:
-
-- **Nobody is locked out by accident.** Admins are never gated (they are the ones
-  issuing keys; gating them would make a fresh install's own admin console
-  unreachable, with nothing left to unlock it with), an install that has never issued
-  a key refuses nobody (`Automatic`), and the gate can be switched off outright.
-- **Listeners are not operators.** Favourites, follows, requests, polls and
-  reactions are a listener's business, not a licensed one, and the public station
-  pages keep working — those routes never ask.
-- **A licence problem never cuts a broadcast.** Starting, uploading, publishing and
-  editing are refused; a running engine is left alone. Taking a station off the air
-  mid-show is not a way to collect a licence.
-- **A key exists in plaintext once.** Only its SHA-256 is stored (the contract API
-  keys keep in `src/lib/apikeys.ts`), the list shows `LSI-7K3M9…`, and the keys a
-  Generate press minted are the one screen that can still show them.
-
-**The key text** is `LSI-XXXXX-XXXXX-XXXXX-XXXXX` — 20 Crockford base32 digits (100
-bits) in four groups, an alphabet without I, L, O or U so a key survives being read
-aloud. Transcription is handled rather than blamed: upper case, spaces, missing dashes
-and a still-attached `LSI-` are all accepted, and the three characters people confuse
-are mapped back (`O`→0, `I`/`L`→1). A key a digit short is refused as a typo, not
-looked up as a key that happens not to exist.
-
-What a host does on the page:
-
-| Action | What it means |
-| --- | --- |
-| Generate | Mint 1–50 keys, each with a label (who it is for), a plan (what it entitles them to), activations per key (seats) and an optional expiry. The plaintext comes back in this one response and nowhere else. |
-| Revoke / Restore | Kill a key — every account running on it is locked out, with a sentence that says *revoked* rather than *no key* — and put it back when it was a mistake. The activations are kept, so the account keeps its history and can redeem a replacement over the dead one. |
-| Delete | Remove a key outright; its activations go with it. |
-| Activate key | Redeem a key *for* a named account — the case a host hits when the customer cannot get in to do it themselves. |
-| Deactivate | End an account's activation; the seat returns to the key and the account is asked for a key again on its next page load. |
-| The gate | `Automatic` (armed the moment a key exists), `Always on` (every non-admin account needs one from the start) or `Off` (keys are still issued and activated; nothing is refused). |
-
-The **Accounts** table is the support answer: every non-admin account with whether the
-gate would let it in and — when it would not — the same sentence the account itself is
-shown, straight from `licenseGate` rather than a code to interpret.
-
-**One live activation per account.** A second key while the current one is good is
-refused ("release it first if you are moving to a new one"); a key that is dead
-(revoked or expired) is *replaced*, which is the one thing a host has to be able to do
-in a hurry. Seats are counted on the key, so the seat a replaced activation held goes
-back to the key that held it.
-
-**Two halves, so the decision is testable.** The rules — the alphabet, the
-transcription, a key's state, the gate itself — are pure functions in
-`src/lib/license-shared.ts`, with the clock and the facts passed in; `src/lib/license.ts`
-is the half that touches Postgres (issuing, redeeming, the roster, and
-`licenseDocument()`, which the API and the admin page both render). Pages ask
-`requireUser()` — which redirects to `/activate` — and station routes ask
-`requireStationApi()`, which answers 402 with the same sentence, so both surfaces read
-one decision instead of two copies of it.
-
-Migration `0037_license_keys.sql` creates `license_keys` and `license_activations`; a
-partial unique index is what makes "one live activation per account" a rule the
-database keeps rather than one the code hopes for.
-
-```bash
-npx tsx scripts/verify-license.ts          # 156 checks (53 pure + 103 live) → ALL CHECKS PASSED
-npx tsx scripts/verify-license.ts --pure   # the rules alone — no panel, no database
-```
-
-The live half drives the real panel with its own admin, two customers, a station and
-its own keys: issuing one arms the gate, a locked account is redirected from
-`/dashboard` and refused with 402 on create, edit, delete and import, activating
-unlocks it, a second key is refused, revoking locks it again with a *different*
-sentence, restoring unlocks it, the host redeems and releases on a customer's behalf
-(the released run stays in the history with its reason), an expiry that passes locks
-the account, and switching the mode off lets an unlicensed account work again. It also
-proves the two things a key system must never get wrong: the database holds a SHA-256
-and never the plaintext, and no page of the panel ever renders a key in full. It
-removes everything it made — its accounts, its station and the keys it minted, matched
-by a label unique to the run — and puts the mode back where it found it.
-
-**`LICENSE_ENFORCE`** (`on`, `off` or `auto`) in the server's own environment wins
-over the saved choice, so a host driving this from systemd, Docker or a secret manager
-is not overruled by a database row — the same rule every other integration follows.
-
 ## The public API
 
 `/api/v1` is the panel's JSON API. Everything a key reads is read-only; the one scope that writes is
@@ -3169,27 +3151,6 @@ without a bill.
 Open **Dashboard → AI** (`/dashboard/ai`). Admins get the same desk at
 **Admin → AI** (`/admin/ai`) with two extra blocks: the panel switch and every
 stored key, masked.
-
-AI needs a Pro panel licence. A Free licence unlocks the panel but not AI: the
-panel sends no request to an AI provider and the digest sends no AI intro.
-
-**The plan** is read from the licence API, from the plan/tier the licence names
-(including `entitlements.tier`, the field the panel sets when it issues a key).
-A plan that names `Pro` or `Professional` is Pro. A licence that reports no plan
-counts as Pro: a valid key is not locked out of AI or Red5 Pro for want of a
-plan field. A plan the licence does name must still be Pro; Free, Growth and
-every other named plan stays locked.
-
-**Activation.** Entering a key calls `POST /api/v1/license/activate` with a
-random id that is stored once for this install. The panel validates that seat at
-start-up and once a day with `POST /api/v1/license/validate`; a 200 that says
-`valid: false` locks the panel. **Remove licence** calls
-`POST /api/v1/license/deactivate` and frees the seat.
-
-**Two licence servers.** The check asks `license-s1.letsstreamit.com` first, then
-`license-s2.letsstreamit.com` if the first server does not know the key, answers
-429 or 5xx, or cannot be reached. A key issued on either server can unlock the
-panel. The licence page names the server that answered.
 
 ### The key
 

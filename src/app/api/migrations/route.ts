@@ -113,11 +113,7 @@ export async function POST(req: NextRequest) {
     sections: sections.sections,
   });
   if (!created.ok) {
-    const locked = created.code === "license_required";
-    return Response.json(
-      { error: created.error, ...(locked ? { code: "license_required" } : {}) },
-      { status: locked ? 402 : 500, headers: NO_STORE }
-    );
+    return Response.json({ error: created.error }, { status: 500, headers: NO_STORE });
   }
 
   return Response.json(
