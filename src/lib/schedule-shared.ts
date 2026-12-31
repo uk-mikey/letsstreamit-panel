@@ -21,7 +21,18 @@ export type ShowLike = {
   endMinute: number;
   djName?: string | null;
   timezone?: string;
+  /** Offered to the crew: no presenter, and the owner opened the slot. */
+  openToCrew?: boolean;
 };
+
+/**
+ * True when a slot is on the open shift board: the owner marked it open and it
+ * still has no presenter. A slot whose presenter's account was deleted is
+ * unassigned but NOT open until the owner chooses to offer it.
+ */
+export function isOpenShift(show: { openToCrew?: boolean; userId?: string | null }): boolean {
+  return show.openToCrew === true && !show.userId;
+}
 
 export const DAY_NAMES = [
   "Monday",

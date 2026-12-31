@@ -10,6 +10,7 @@ import { totpStatus } from "@/lib/totp-auth";
 import { ResendVerifyButton } from "@/components/resend-verify";
 import { MembershipPortalButton } from "@/components/membership-portal";
 import { userMemberships } from "@/lib/memberships";
+import { PwaInstall } from "@/components/pwa-install";
 
 export const dynamic = "force-dynamic";
 
@@ -132,6 +133,8 @@ export default async function SettingsPage() {
           </div>
         </div>
       </div>
+      {/* Install the panel as an app and turn on push alerts (src/components/pwa-install.tsx). */}
+      <PwaInstall />
     </div>
   );
 }

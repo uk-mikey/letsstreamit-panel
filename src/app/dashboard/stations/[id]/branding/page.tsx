@@ -2,6 +2,7 @@ import Link from "next/link";
 import { headers } from "next/headers";
 import { requireStationOwner } from "@/lib/stations";
 import { BrandingForm } from "@/components/branding-form";
+import { TrackBadgeCard } from "@/components/track-badge-card";
 import { HeadingIcon } from "@/components/heading-icon";
 
 export const dynamic = "force-dynamic";
@@ -69,6 +70,15 @@ export default async function StationBrandingPage({
             socialInstagram: st.socialInstagram,
             socialWebsite: st.socialWebsite,
           }}
+        />
+      </div>
+
+      <div className="mt-8 max-w-2xl border-t border-edge pt-6">
+        <TrackBadgeCard
+          stationId={st.id}
+          stationName={st.name}
+          origin={origin}
+          slug={st.slug}
         />
       </div>
     </div>

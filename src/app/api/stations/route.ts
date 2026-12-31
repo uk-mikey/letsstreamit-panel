@@ -32,6 +32,8 @@ export async function POST(req: NextRequest) {
     autodj?: boolean;
     hdAudio?: boolean;
     diskQuotaMb?: number | null;
+    /** A station preset id (src/lib/station-presets.ts); absent = blank station. */
+    preset?: string;
     /** The account that will own the station — administrators only. */
     userId?: string;
   };
@@ -120,6 +122,10 @@ export async function POST(req: NextRequest) {
       autodj: body.autodj,
       hdAudio: body.hdAudio,
       diskQuotaMb: body.diskQuotaMb,
+      // A missing or blank preset is a blank station; a non-string value is
+      // ignored rather than guessed at, and an unknown id is refused inside
+      // createStation before anything is allocated.
+      preset: typeof body.preset === "string" && body.preset.trim() ? body.preset.trim() : undefined,
     });
     if ("error" in created) {
       return Response.json({ error: created.error }, { status: 400 });

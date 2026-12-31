@@ -6,7 +6,7 @@ import { stations } from "@/lib/schema";
 import { validSlug } from "@/lib/slug";
 import { HD_BITRATE, parseDiskQuotaMb } from "@/lib/station-limits";
 import { deleteStationRuntime, isIcecast, mountIssues, stationStatus, stopEngine } from "@/lib/streams";
-import { ensureIngest, stopRed5FreeHls, stopTestSignal } from "@/lib/video";
+import { ensureIngest, stopOverlayHls, stopRed5FreeHls, stopTestSignal } from "@/lib/video";
 import { DEFAULT_MUSES_SKIN, validMusesSkin } from "@/lib/muses";
 import {
   SOCIAL_PLATFORMS,
@@ -314,7 +314,11 @@ export async function DELETE(_req: NextRequest, ctx: { params: Promise<{ id: str
 
   await stopEngine(st.id); // ensure processes are gone before cascade delete
   stopTestSignal(st.id);   // video test signal, if this was a video station
-  if (st.kind === "video" && st.streamKey) stopRed5FreeHls(st.streamKey);
+  if (st.kind === "video" && st.streamKey) {
+    stopRed5FreeHls(st.streamKey);
+    // Lower-third bridge (src/lib/video-overlay.ts), if this station ran one.
+    stopOverlayHls(st.streamKey);
+  }
   // No audit row for the deletion itself: station_audit cascades with the
   // station, so a row written here would be gone in the same statement. The
   // absence of the station is the record — Admin → Audit lists what remains.

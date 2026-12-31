@@ -16,8 +16,10 @@ export function PwaSetup({
 }) {
   useEffect(() => {
     if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return;
-    // Registration is best-effort: the app works fine without a SW.
-    navigator.serviceWorker.register("/sw.js").catch(() => {});
+    // Registration is best-effort: the app works fine without a SW. Scope "/"
+    // is what lets the worker answer /dashboard navigations for the offline
+    // snapshot in public/sw.js.
+    navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(() => {});
   }, []);
 
   useEffect(() => {

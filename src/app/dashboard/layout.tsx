@@ -22,12 +22,13 @@ export default async function DashboardLayout({ children }: { children: React.Re
             <nav className="hidden items-center gap-6 text-sm md:flex">
               <NavItem
                 href="/dashboard"
-                exclude={["/dashboard/settings", "/dashboard/api", "/dashboard/ai"]}
+                exclude={["/dashboard/settings", "/dashboard/api", "/dashboard/ai", "/dashboard/groups"]}
                 icon="📻"
               >
                 Stations
               </NavItem>
               <NavItem href="/dashboard/network" icon="🌐">Network</NavItem>
+              <NavItem href="/dashboard/groups" icon="🧩">Groups</NavItem>
               <NavItem href="/dashboard/mobile" icon="🎙️">Live console</NavItem>
               <NavItem href="/dashboard/listen-later" icon="🔖">Listen later</NavItem>
               <NavItem href="/dashboard/ai" icon="✨">AI</NavItem>
@@ -50,8 +51,9 @@ export default async function DashboardLayout({ children }: { children: React.Re
               below="md"
               ariaLabel="navigation"
               items={[
-                { href: "/dashboard", label: "Stations", exclude: ["/dashboard/settings", "/dashboard/api", "/dashboard/network", "/dashboard/mobile", "/dashboard/listen-later", "/dashboard/ai"], icon: "📻" },
+                { href: "/dashboard", label: "Stations", exclude: ["/dashboard/settings", "/dashboard/api", "/dashboard/network", "/dashboard/groups", "/dashboard/mobile", "/dashboard/listen-later", "/dashboard/ai"], icon: "📻" },
                 { href: "/dashboard/network", label: "Network", icon: "🌐" },
+                { href: "/dashboard/groups", label: "Groups", icon: "🧩" },
                 { href: "/dashboard/mobile", label: "Live console", icon: "🎙️" },
                 { href: "/dashboard/listen-later", label: "Listen later", icon: "🔖" },
                 { href: "/dashboard/ai", label: "AI", icon: "✨" },

@@ -6,6 +6,11 @@ import { db } from "@/lib/db";
 import { stations } from "@/lib/schema";
 import {
   ensureIngest,
+  ensureOverlayHls,
+  stopOverlayHls,
+  overlayManifestFresh,
+  readOverlayHlsFile,
+  waitForOverlayManifest,
   stopRed5FreeHls,
   ensureRed5FreeHls,
   hlsBaseUrl,
@@ -26,8 +31,9 @@ import {
   videoPathFor,
   videoStatus,
 } from "@/lib/video";
-import { parseFileRequest, upstreamUrl } from "@/lib/hls";
+import { parseFileRequest, upstreamUrl, rewritePlaylist as rewriteHlsFiles } from "@/lib/hls";
 import { injectHlsMetadata, manifestTrack } from "@/lib/hls-metadata";
+import { getOverlaySettings, refreshOverlayText } from "@/lib/video-overlay";
 import { getNowPlaying } from "@/lib/nowplaying";
 import type { StationRow } from "@/lib/types";
 import { normalizeVideoEngine } from "@/lib/engines";
@@ -81,6 +87,65 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
       return Response.json({ error: "Video station not found." }, { status: 404 });
     }
     const engine = normalizeVideoEngine(st.engine);
+
+    // ---- now-playing lower third -------------------------------------------
+    // When the overlay is on, viewers get the picture from the panel's own
+    // ffmpeg bridge: one flat directory per stream key with index.m3u8 and
+    // segment-N.ts, already carrying the burned-in text. The engine's own HLS
+    // is bypassed here, so every engine takes the same path.
+    const overlay = await getOverlaySettings(st.id);
+    if (overlay.enabled) {
+      const key = st.streamKey ?? "";
+      const overlayFile = parsed.path;
+      if (overlayFile !== "index.m3u8" && !/^segment-\d+\.ts$/.test(overlayFile)) {
+        return Response.json({ error: "Not found." }, { status: 404 });
+      }
+      const start = await ensureOverlayHls(st.id, key, engine);
+      if (!start.ok) return Response.json({ error: start.error }, { status: 502 });
+      if (isManifest && !overlayManifestFresh(key)) {
+        // First request after the bridge starts: give ffmpeg a moment to write
+        // its first playlist instead of failing the player's first load.
+        await waitForOverlayManifest(key, 6_000);
+      }
+      const body = readOverlayHlsFile(key, overlayFile);
+      if (!body || (isManifest && !overlayManifestFresh(key))) {
+        return Response.json({ error: "This station is not live right now." }, { status: 404 });
+      }
+      if (isManifest) {
+        const track = await manifestTrack(st.id, async () => {
+          const now = await getNowPlaying(st as unknown as StationRow);
+          return now.title ? { title: now.title, artist: now.artist } : null;
+        });
+        // Manifest requests arrive every second or two while anyone watches;
+        // this is what moves the lower third to the next track without a
+        // scheduler hook or a bridge restart (the lookup is throttled).
+        try {
+          await refreshOverlayText(st.id);
+        } catch {
+          /* the previous text stays until the next request */
+        }
+        return new Response(
+          injectHlsMetadata(rewriteHlsFiles(body.toString("utf8"), { stationId: st.id, stationPath: "", dir: "" }), track),
+          {
+            status: 200,
+            headers: {
+              "Content-Type": "application/vnd.apple.mpegurl",
+              "Cache-Control": `no-cache, max-age=${MANIFEST_TTL}`,
+              "Access-Control-Allow-Origin": "*",
+            },
+          }
+        );
+      }
+      return new Response(new Uint8Array(body), {
+        status: 200,
+        headers: {
+          "Content-Type": "video/mp2t",
+          "Cache-Control": `public, max-age=${SEGMENT_TTL}`,
+          "Access-Control-Allow-Origin": "*",
+        },
+      });
+    }
+
     // nginx-rtmp writes its manifest below /hls rather than /live; both folders
     // sit beside their segments, unlike MediaMTX's per-path directory.
     const liveFolder = engine === "srs" || engine === "red5";
@@ -289,6 +354,9 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
     case "rotate-key": {
       const key = newStreamKey();
       if (engine === "red5free" && st.streamKey) stopRed5FreeHls(st.streamKey);
+      // The lower-third bridge is tied to the old stream key; stop it with the
+      // old picture so no segment from the previous key can still be served.
+      if (st.streamKey) stopOverlayHls(st.streamKey);
       await db().update(stations).set({ streamKey: key }).where(eq(stations.id, st.id));
       // Push the new credential into the running config. MediaMTX's watcher
       // picks it up; SRS checks it from the database on the next publish.

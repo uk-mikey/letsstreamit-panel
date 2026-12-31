@@ -29,6 +29,7 @@ export function StationTabs({
     { label: "Playlists", href: `${base}/playlists`, icon: "📝" },
     { label: "Schedule", href: `${base}/schedule`, icon: "🗓️" },
     { label: "Rotation", href: `${base}/rotation`, icon: "🔁" },
+    { label: "Automations", href: `${base}/automations`, owner: true, icon: "⏰" },
     { label: "Fans", href: `${base}/fans`, icon: "❤️" },
     { label: "Analytics", href: `${base}/analytics`, icon: "📈" },
     ...(kind === "video" ? [{ label: "Video", href: `${base}/video`, icon: "🎥" }] : []),

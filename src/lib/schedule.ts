@@ -1,7 +1,7 @@
-import { asc, eq } from "drizzle-orm";
+import { asc, eq, sql } from "drizzle-orm";
 import { db } from "./db";
 import { shows, users, stations } from "./schema";
-import { scheduleClock } from "./schedule-shared";
+import { isOpenShift, scheduleClock, startsInLabel, upcomingShows } from "./schedule-shared";
 
 /**
  * DJ show schedule (F6/F8): weekly recurring shows and the iCal export so
@@ -20,7 +20,15 @@ export * from "./schedule-shared";
 
 export type ShowRow = typeof shows.$inferSelect;
 
-export type ShowWithDj = ShowRow & { djName: string | null; djBio: string | null; timezone?: string };
+export type ShowWithDj = ShowRow & {
+  djName: string | null;
+  djBio: string | null;
+  timezone?: string;
+  /** Open shift board (migration 0057). Read by raw SQL because the drizzle
+   *  table in schema.ts does not carry these two columns. */
+  openToCrew: boolean;
+  claimedAt: Date | null;
+};
 
 export async function stationShows(stationId: string): Promise<ShowWithDj[]> {
   const rows = await db()
@@ -35,7 +43,40 @@ export async function stationShows(stationId: string): Promise<ShowWithDj[]> {
     .leftJoin(users, eq(shows.userId, users.id))
     .where(eq(shows.stationId, stationId))
     .orderBy(asc(shows.dayOfWeek), asc(shows.startMinute));
-  return rows.map((r) => ({ ...r.show, djName: r.djName || null, djBio: r.djBio || null, timezone: r.timezone }));
+  // The open-shift columns live outside the drizzle table definition (schema.ts
+  // is shared); one extra query keyed by show id keeps the join above intact.
+  const open = await db().execute<{ id: string; openToCrew: boolean; claimedAt: string | Date | null }>(
+    sql`SELECT id, open_to_crew AS "openToCrew", claimed_at AS "claimedAt" FROM shows WHERE station_id = ${stationId}`
+  );
+  const byId = new Map(open.rows.map((r) => [r.id, r]));
+  return rows.map((r) => {
+    const extra = byId.get(r.show.id);
+    return {
+      ...r.show,
+      djName: r.djName || null,
+      djBio: r.djBio || null,
+      timezone: r.timezone,
+      openToCrew: extra?.openToCrew === true,
+      claimedAt: extra?.claimedAt ? new Date(extra.claimedAt) : null,
+    };
+  });
+}
+
+/** One open shift as the crew board shows it: the weekly slot plus when it next airs. */
+export type OpenShift = ShowWithDj & { startsIn: string; daysAhead: number };
+
+/**
+ * Slots on the open shift board, soonest first. Only slots the owner marked
+ * open AND that still have no presenter are listed, so a claim removes the slot
+ * from the board the moment it succeeds.
+ */
+export async function openShifts(stationId: string, now = new Date()): Promise<OpenShift[]> {
+  const list = (await stationShows(stationId)).filter((s) => isOpenShift(s));
+  return upcomingShows(list, now, list.length).map(({ show, daysAhead }) => ({
+    ...show,
+    daysAhead,
+    startsIn: startsInLabel(daysAhead),
+  }));
 }
 
 const DAY_ICS = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"];

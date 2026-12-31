@@ -13,6 +13,7 @@ import { StationIntegrations } from "@/components/station-integrations";
 import { RadioPlayer } from "@/components/radio-player";
 import { LivePolls } from "@/components/live-polls";
 import { TrackHype } from "@/components/track-hype";
+import { TrackFeedback } from "@/components/track-feedback";
 import { VideoPlayer } from "@/components/video-player";
 import { videoStatus } from "@/lib/video";
 import { LastfmCard } from "@/components/lastfm-card";
@@ -271,6 +272,17 @@ export default async function StationLandingPage({ params }: { params: Promise<{
           initial={{ ...hype, signedIn: Boolean(user) }}
           className="mt-4 w-full"
         />
+
+        {/* Rotation feedback — like, skip or dislike the track on air; the
+            AutoDJ moves liked tracks up and skipped ones down. Audio stations
+            only: a video stream has no AutoDJ rotation to steer. */}
+        {st.kind !== "video" ? (
+          <TrackFeedback
+            stationId={st.id}
+            initialTitle={now.online ? now.title : null}
+            className="mt-4 w-full"
+          />
+        ) : null}
 
         {/* Listener shoutbox (Tier 3) — only when the owner switched it on. The
             first paint is server-rendered from the same visible-only read the

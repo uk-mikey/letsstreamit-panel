@@ -13,6 +13,7 @@ import { tuneInRelative } from "@/lib/tune-in";
 import { engineStatuses, isIcecast } from "@/lib/streams";
 import { videoEngineStatuses } from "@/lib/video";
 import { engineLabel } from "@/lib/engines";
+import { STATION_PRESETS } from "@/lib/station-presets";
 
 export const dynamic = "force-dynamic";
 
@@ -73,6 +74,7 @@ export default async function DashboardPage() {
                 engineStatus={engineStatus}
                 videoEngineStatuses={videoStatuses}
                 assignedEngine={canEditLimits ? undefined : user.streamingEngine}
+                presets={STATION_PRESETS}
               />
             </div>
           </div>
@@ -97,6 +99,7 @@ export default async function DashboardPage() {
               engineStatus={engineStatus}
               videoEngineStatuses={videoStatuses}
               assignedEngine={canEditLimits ? undefined : user.streamingEngine}
+              presets={STATION_PRESETS}
             />
           </div>
 

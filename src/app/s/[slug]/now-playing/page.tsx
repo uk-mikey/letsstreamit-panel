@@ -11,6 +11,7 @@ import { splitTitle } from "@/lib/history";
 import { stripeConfigured } from "@/lib/tips";
 import { activeMembership, stationTiers } from "@/lib/memberships";
 import { NowPlayingTicker, RequestForm, TipForm } from "@/components/public-now";
+import { TrackFeedback } from "@/components/track-feedback";
 import { SongIdCard } from "@/components/song-id";
 import { TrackInfoCard } from "@/components/track-info";
 import { FollowControls, JoinMembership } from "@/components/public-actions";
@@ -112,6 +113,11 @@ export default async function NowPlayingPage({ params }: { params: Promise<{ slu
         accent={st.accent}
         initial={{ title: np.title, listeners: np.listeners, online: np.online }}
       />
+
+      {/* Rotation feedback: like, skip or dislike the track on air. */}
+      {st.kind !== "video" ? (
+        <TrackFeedback stationId={st.id} initialTitle={np.online ? np.title : null} />
+      ) : null}
 
       {/* Release facts (MusicBrainz) and lyrics (LRCLIB) for the on-air song */}
       <TrackInfoCard stationId={st.id} accent={st.accent} />

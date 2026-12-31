@@ -265,7 +265,7 @@ curl -fsSL https://raw.githubusercontent.com/uk-mikey/letsstreamit-installer/mai
 
 For the source tarball, `install.sh` downloads `https://onair.letsstreamit.com/source`
 and falls back to three backup hosts when that fails: the GitHub release asset
-`https://github.com/uk-mikey/letsstreamit-panel/releases/download/v1.1.12/letsstreamit-full-backup-2026-12-12-1.1.12.tar.gz`,
+`https://github.com/uk-mikey/letsstreamit-panel/releases/download/v1.1.13/letsstreamit-full-backup-2026-12-31-1.1.13.tar.gz`,
 Google Drive
 `https://drive.usercontent.google.com/download?id=1jhs_aRMwTs8BwoiGEd4sCkJ49B7p9kUH&export=download&confirm=t`
 and OneDrive
@@ -391,7 +391,7 @@ curl -fsSL https://onair.letsstreamit.com/install.sh | sh -s -- update
 That re-downloads the latest source from `SOURCE_URL` (default
 `https://onair.letsstreamit.com/source`, with three backups in `BACKUP_SOURCE_URLS` — the
 GitHub release asset
-`https://github.com/uk-mikey/letsstreamit-panel/releases/download/v1.1.12/letsstreamit-full-backup-2026-12-12-1.1.12.tar.gz`,
+`https://github.com/uk-mikey/letsstreamit-panel/releases/download/v1.1.13/letsstreamit-full-backup-2026-12-31-1.1.13.tar.gz`,
 Google Drive
 `https://drive.usercontent.google.com/download?id=1jhs_aRMwTs8BwoiGEd4sCkJ49B7p9kUH&export=download&confirm=t`
 and OneDrive

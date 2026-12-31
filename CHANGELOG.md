@@ -4,6 +4,7 @@ All releases of the LetsStreamIt panel, newest first. Dates are in UTC.
 
 | Version | Date |
 | --- | --- |
+| 1.1.13 Beta | December 31, 2026 |
 | 1.1.12 | December 12, 2026 (refreshed December 13–23, 2026) |
 | 1.1.11 | December 12, 2026 |
 | 1.1.10 | December 12, 2026 |
@@ -15,6 +16,55 @@ All releases of the LetsStreamIt panel, newest first. Dates are in UTC.
 | 1.1.3 | November 19, 2026 |
 | 1.1.2 | November 11, 2026 |
 | 1.1.1 | Not recorded (before November 11, 2026) |
+
+## 1.1.13 Beta — December 31, 2026
+
+### DJ chat bot
+
+- Link a Telegram bot or a Discord app to a station on the Integrations tab. The bot answers `help`, `nowplaying`, `listeners`, `queue` and `skip`.
+- When a station goes live, the bot posts a live-now message to the chat.
+- Bot tokens are stored encrypted and never shown in full.
+
+### Station groups
+
+- New page **Groups** (`/dashboard/groups`). An owner puts stations in one group and copies a playlist, schedule, rotation or backup stream to every member.
+
+### Rotation feedback
+
+- Listeners can like, skip or dislike the track that is on air on the public station page and the now-playing page.
+- The AutoDJ orders upcoming tracks by this feedback. Old votes drop out of scoring after 30 days.
+
+### Time-based automations
+
+- New owner-only **Automations** tab. A rule runs at a set time in the station's time zone, every day or every hour, with weekday and date-range limits.
+- Actions: change the public theme, queue a playlist, or play a liner. Each run is logged.
+
+### Video now-playing overlay
+
+- A video station can show a lower third with the track and artist. The panel runs its own ffmpeg bridge from the engine loopback to flat HLS.
+- The overlay is off by default. It needs ffmpeg with the `drawtext` filter and a font.
+
+### Installable app with push alerts
+
+- The panel installs as an app (PWA). The service worker keeps an offline copy of the last 40 dashboard and admin pages.
+- New **App & alerts** card on the account settings page. Web push alerts tell you about a shift that starts soon and about a stream that goes down. It uses built-in Node crypto only (VAPID, aes128gcm).
+
+### Station presets
+
+- The new-station form offers five presets: Lofi & chill, News & talk, EDM club, Community radio, Classical & jazz. A preset fills theme, genre, tagline, starter playlists, rotation rules and open show slots.
+
+### Open shift board
+
+- The Schedule tab has an **Open shifts** board. An owner can mark a slot as open to crew. Crew can claim it, and the claim is row-locked, so two people cannot take the same slot.
+
+### Now-playing SVG badges
+
+- Public route `/api/stations/<id>/now-playing-badge` returns a small SVG badge with the current track or `On air` / `Offline`. Dark and light styles, two sizes.
+- The Branding tab shows a live preview and ready-made HTML and Markdown snippets.
+
+### Best-time-to-go-live heatmap
+
+- The Analytics tab shows a 7×24 listener heatmap, with 2, 4, 8 and 12 week ranges and the top three slots in plain words.
 
 ## 1.1.12 — December 12, 2026 (refreshed December 13–23, 2026)
 

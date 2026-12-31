@@ -9,6 +9,15 @@ import { RUNTIME_ROOT, stationDir } from "./streams";
 import { spawnCapped } from "./engine-limits";
 import { rewritePlaylist as rewriteHlsPlaylist, proxyUrlFor } from "./hls";
 import {
+  buildOverlayFilter,
+  getOverlaySettings,
+  isOverlayStreamKey,
+  overlayFontFile,
+  overlayStationForStreamKey,
+  overlayTextPath,
+  refreshOverlayText,
+} from "./video-overlay";
+import {
   VIDEO_ENGINE,
   VIDEO_ENGINES,
   normalizeVideoEngine,
@@ -213,6 +222,8 @@ const globalVt = globalThis as unknown as {
   __lsiIngest?: Partial<Record<VideoEngine, ChildProcess>>;
   /** Last ffmpeg HLS-bridge attempt per Red5 Free stream key. */
   __lsiRed5FreeHlsAt?: Record<string, number>;
+  /** Last overlay-bridge attempt per stream key (lower third on live video). */
+  __lsiOverlayHlsAt?: Record<string, number>;
 };
 
 function nginxModulePath(): string | null {
@@ -1065,6 +1076,9 @@ function buildNginxConfig(): string {
     "            hls_playlist_length 6s;",
     "            hls_cleanup on;",
     "            hls_nested off;",
+    // The lower-third overlay bridge reads this station's stream back from
+    // loopback RTMP; nginx-rtmp refuses reads unless play is allowed.
+    "            allow play all;",
     `            on_publish http://127.0.0.1:${panelPort()}/api/video/nginx-auth?token=${secret};`,
     "        }",
     "    }",
@@ -1608,7 +1622,24 @@ export async function videoStatus(
   if (!videoAvailable(engine)) return OFFLINE;
   if (engine === "srs") return srsStatus(videoPathFor(streamKey));
   if (engine === "red5") return red5Status(videoPathFor(streamKey));
-  if (engine === "red5free") return red5FreeStatus(streamKey);
+  if (engine === "red5free") {
+    // With a lower third on, the picture viewers get comes from the overlay
+    // bridge, not the plain copy bridge. Start it here (as the plain bridge
+    // starts from this same poll) and judge liveness by its manifest, so the
+    // video tab and the public page report what viewers actually see.
+    const overlay = await overlayStationForStreamKey(streamKey);
+    if (overlay) {
+      const start = await ensureOverlayHls(overlay.stationId, streamKey, engine);
+      const live = start.ok && overlayManifestFresh(streamKey);
+      return {
+        ...OFFLINE,
+        live,
+        publisher: live ? videoPathFor(streamKey) : null,
+        ingestUp: ingestRunning("red5free"),
+      };
+    }
+    return red5FreeStatus(streamKey);
+  }
   if (engine === "nginx") return nginxStatus(videoPathFor(streamKey));
   return mediaMtxStatus(videoPathFor(streamKey));
 }
@@ -1838,6 +1869,238 @@ function stopRed5FreePackagers(): void {
   }
 }
 
+// ---------------------------------------------------------------------------
+// Lower-third overlay bridge
+//
+// Every video ingest publishes RTMP on loopback (the panel already sends its
+// test signal that way). With a lower third switched on, the panel reads that
+// same stream back with ffmpeg, burns the now-playing text into the picture
+// and writes its own HLS directory; the video route serves those files instead
+// of the engine's. Drawing on a picture needs a re-encode, so this bridge is
+// the one place in the video path where the panel spends video CPU.
+// ---------------------------------------------------------------------------
+
+const OVERLAY_HLS_DIR = path.join(INGRESS_DIR, "overlay-hls");
+const OVERLAY_HLS_PID = "overlay.pid";
+const OVERLAY_HLS_RETRY_MS = 10_000;
+
+function overlayHlsDir(streamKey: string): string {
+  return path.join(OVERLAY_HLS_DIR, streamKey);
+}
+
+/** The loopback RTMP address one engine serves a station's stream on. */
+export function rtmpLoopbackUrl(engine: VideoEngine, streamKey: string): string {
+  const name = videoPathFor(streamKey);
+  // Red5 Pro wants its simple-auth pair on the app URL, in the same shape the
+  // panel's test signal publishes with (startTestSignal).
+  if (engine === "red5") {
+    return `rtmp://127.0.0.1:${rtmpPortFor("red5")}/live?${rtmpQueryFor("red5")}/${name}`;
+  }
+  if (engine === "mediamtx") return `rtmp://127.0.0.1:${rtmpPortFor("mediamtx")}/${name}`;
+  return `rtmp://127.0.0.1:${rtmpPortFor(engine)}/live/${name}`;
+}
+
+/** The only files the overlay proxy serves: the bridge's own flat output. */
+export function overlayHlsFile(streamKey: string, file: string): string | null {
+  if (!isOverlayStreamKey(streamKey)) return null;
+  if (file !== "index.m3u8" && !/^segment-\d+\.ts$/.test(file)) return null;
+  return path.join(overlayHlsDir(streamKey), file);
+}
+
+/** Read one HLS file from the overlay bridge; null when it is not ready. */
+export function readOverlayHlsFile(streamKey: string, file: string): Buffer | null {
+  const target = overlayHlsFile(streamKey, file);
+  if (!target) return null;
+  try {
+    return fs.readFileSync(target);
+  } catch {
+    return null;
+  }
+}
+
+/** Whether the overlay bridge has written a manifest recently enough to be live. */
+export function overlayManifestFresh(streamKey: string, maxAgeMs = 8_000): boolean {
+  try {
+    return Date.now() - fs.statSync(path.join(overlayHlsDir(streamKey), "index.m3u8")).mtimeMs < maxAgeMs;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Start (or confirm) the overlay bridge for one station. Returns ok when the
+ * overlay is off too — the caller only asked whether the picture is ready.
+ */
+export async function ensureOverlayHls(
+  stationId: string,
+  streamKey: string,
+  engineInput: VideoEngine | string = VIDEO_ENGINE.id
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (!isOverlayStreamKey(streamKey)) return { ok: false, error: "Invalid stream key." };
+  const engine = normalizeVideoEngine(engineInput);
+  const settings = await getOverlaySettings(stationId);
+  if (!settings.enabled) return { ok: true };
+  if (!fs.existsSync(/* turbopackIgnore: true */ BIN.ffmpeg)) {
+    return {
+      ok: false,
+      error: `ffmpeg is required for the lower third (expected at ${BIN.ffmpeg}).`,
+    };
+  }
+  const fontFile = overlayFontFile();
+  if (!fontFile) {
+    return {
+      ok: false,
+      error:
+        "No TrueType font was found for the lower third. Install fonts-dejavu-core (or the Liberation fonts) on the server and try again.",
+    };
+  }
+  if (!ingestRunning(engine)) {
+    return { ok: false, error: "The video ingest server is not running." };
+  }
+
+  const dir = overlayHlsDir(streamKey);
+  const pidFile = path.join(dir, OVERLAY_HLS_PID);
+  const running = readPidAt(pidFile);
+  if (running && alive(running)) return { ok: true };
+
+  const now = Date.now();
+  const attempts = (globalVt.__lsiOverlayHlsAt ??= {});
+  if (attempts[streamKey] && now - attempts[streamKey] < OVERLAY_HLS_RETRY_MS) {
+    // Same cooldown as the Red5 Free bridge: an encoder that has not connected
+    // yet must not turn every viewer poll into a new ffmpeg.
+    return { ok: true };
+  }
+  attempts[streamKey] = now;
+
+  try {
+    // The text file must exist before ffmpeg starts: drawtext with reload=1
+    // fails to open a missing textfile, and the first picture would have no
+    // lower third.
+    await refreshOverlayText(stationId, { force: true });
+    const filter = buildOverlayFilter({
+      textFile: overlayTextPath(stationId),
+      position: settings.position,
+      style: settings.style,
+      fontFile,
+    });
+    fs.rmSync(dir, { recursive: true, force: true });
+    fs.mkdirSync(dir, { recursive: true });
+    const log = path.join(dir, "ffmpeg.log");
+    const fd = fs.openSync(log, "a");
+    let child: ChildProcess;
+    try {
+      child = spawnCapped(
+        BIN.ffmpeg,
+        [
+          "-hide_banner",
+          "-loglevel", "warning",
+          "-nostdin",
+          "-fflags", "+genpts",
+          "-i", rtmpLoopbackUrl(engine, streamKey),
+          "-map", "0:v:0?",
+          "-map", "0:a:0?",
+          // The plain bridge copies the video stream untouched; text can only be
+          // drawn on a decoded picture, hence the encode below.
+          "-vf", filter,
+          "-c:v", "libx264",
+          "-preset", "veryfast",
+          "-tune", "zerolatency",
+          "-pix_fmt", "yuv420p",
+          "-g", "60",
+          "-max_muxing_queue_size", "1024",
+          "-c:a", "aac",
+          "-b:a", "128k",
+          "-ar", "48000",
+          "-f", "hls",
+          "-hls_time", "2",
+          "-hls_list_size", "6",
+          "-hls_flags", "delete_segments+omit_endlist+independent_segments",
+          "-hls_segment_filename", path.join(dir, "segment-%05d.ts"),
+          "-y",
+          path.join(dir, "index.m3u8"),
+        ],
+        { cwd: dir, detached: true, stdio: ["ignore", fd, fd], env: process.env },
+        // Its own cap key: the plain Red5 Free bridge and this one can both be
+        // running for the same key and must not share one cgroup.
+        {
+          key: `${streamKey}-overlay`,
+          kind: "video",
+          onNote: (note) => {
+            try {
+              fs.appendFileSync(log, `${note}\n`);
+            } catch {
+              /* best effort */
+            }
+          },
+        }
+      );
+    } finally {
+      fs.closeSync(fd);
+    }
+    child.once("error", (err) => {
+      try {
+        fs.appendFileSync(log, `[panel] failed to start ffmpeg: ${err.message}\n`);
+      } catch {
+        /* best-effort log */
+      }
+    });
+    child.once("exit", () => {
+      try {
+        if (readPidAt(pidFile) === child.pid) fs.rmSync(pidFile, { force: true });
+      } catch {
+        /* ignore */
+      }
+    });
+    child.unref();
+    if (child.pid) fs.writeFileSync(pidFile, String(child.pid));
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: `Could not start the lower-third bridge: ${(err as Error).message}` };
+  }
+}
+
+/** Stop one station's overlay bridge — used when the overlay is switched off or the key rotates. */
+export function stopOverlayHls(streamKey: string): void {
+  if (!isOverlayStreamKey(streamKey)) return;
+  const pidFile = path.join(overlayHlsDir(streamKey), OVERLAY_HLS_PID);
+  const pid = readPidAt(pidFile);
+  if (pid && alive(pid)) {
+    try {
+      process.kill(-pid, "SIGTERM");
+    } catch {
+      try {
+        process.kill(pid, "SIGTERM");
+      } catch {
+        /* gone */
+      }
+    }
+  }
+  try {
+    // The directory goes with the process: stale segments must never be served
+    // as a picture after the overlay was switched off or the key rotated.
+    fs.rmSync(overlayHlsDir(streamKey), { recursive: true, force: true });
+  } catch {
+    /* ignore */
+  }
+  // A bridge stopped on purpose must not make the next start wait out the
+  // cooldown that protects against a publish that has not arrived yet.
+  if (globalVt.__lsiOverlayHlsAt) delete globalVt.__lsiOverlayHlsAt[streamKey];
+}
+
+/**
+ * Wait for a freshly started bridge to write its first manifest. The video
+ * route calls this on the first manifest request after a start: without the
+ * wait the viewer's player takes one 404 before the lower third is ready.
+ */
+export async function waitForOverlayManifest(streamKey: string, timeoutMs = 6_000): Promise<boolean> {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    if (overlayManifestFresh(streamKey)) return true;
+    if (Date.now() >= deadline) return false;
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+}
+
 /** Red5 Free's liveness is the freshness of the HLS bridge's manifest. */
 async function red5FreeStatus(streamKey: string): Promise<VideoStatus> {
   const start = ensureRed5FreeHls(streamKey);
@@ -1941,16 +2204,7 @@ export function startTestSignal(
   }
   const engine = normalizeVideoEngine(engineInput);
   stopTestSignal(stationId);
-  const target =
-    engine === "srs"
-      ? `rtmp://127.0.0.1:${rtmpPortFor("srs")}/live/${videoPathFor(streamKey)}`
-      : engine === "red5"
-        ? `rtmp://127.0.0.1:${rtmpPortFor("red5")}/live?${rtmpQueryFor("red5")}/${videoPathFor(streamKey)}`
-        : engine === "red5free"
-          ? `rtmp://127.0.0.1:${rtmpPortFor("red5free")}/live/${videoPathFor(streamKey)}`
-          : engine === "nginx"
-            ? `rtmp://127.0.0.1:${rtmpPortFor("nginx")}/live/${videoPathFor(streamKey)}`
-            : `rtmp://127.0.0.1:${rtmpPortFor("mediamtx")}/${videoPathFor(streamKey)}`;
+  const target = rtmpLoopbackUrl(engine, streamKey);
   const dir = stationDir(stationId);
   fs.mkdirSync(path.join(dir, "logs"), { recursive: true });
   const fd = fs.openSync(path.join(dir, "logs", "videosig.log"), "a");

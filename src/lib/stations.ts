@@ -2,8 +2,16 @@ import { and, eq, isNotNull } from "drizzle-orm";
 import { notFound } from "next/navigation";
 import { isResponse, requireUser, requireUserApi, type SessionUser } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { stationCrew, stations } from "@/lib/schema";
+import { playlists, rotationRules, shows, stationCrew, stations } from "@/lib/schema";
 import { getPortRange } from "@/lib/settings";
+import {
+  presetById,
+  presetPlaylists,
+  presetShows,
+  presetThemeId,
+  type StationPreset,
+} from "@/lib/station-presets";
+import { normalizeThemeConfig, serializeThemeConfig, themeById } from "@/lib/themes";
 import {
   allocatePort,
   isIcecast,
@@ -53,6 +61,14 @@ export type NewStationInput = {
   hdAudio?: boolean;
   /** This station's own media allocation in MB; null = the server-wide quota. */
   diskQuotaMb?: number | null;
+  /**
+   * A station preset (src/lib/station-presets.ts): a public theme, genre and
+   * tagline, the shoutbox switch, empty starter playlists with rotation rules
+   * and open show slots. Unknown ids are refused before a port is allocated.
+   * A preset never chooses the name, engine, mount or port — those stay the
+   * caller's answer.
+   */
+  preset?: string;
 };
 
 /**
@@ -73,6 +89,14 @@ export async function createStation(input: NewStationInput): Promise<CreateStati
   const name = (input.name || "").trim();
   if (!name) return { error: "Station name is required." };
   if (name.length > 60) return { error: "Station name is too long." };
+
+  // Resolve the preset before anything is allocated: an unknown id must fail
+  // without leaving a port or a half-made station behind.
+  const presetId = typeof input.preset === "string" ? input.preset.trim() : "";
+  const preset = presetId ? presetById(presetId) : null;
+  if (presetId && !preset) {
+    return { error: "That station preset does not exist." };
+  }
 
   const kind = input.kind === "video" ? "video" : "audio";
   // Which server serves this station. A radio station gets the engine it asked
@@ -122,6 +146,26 @@ export async function createStation(input: NewStationInput): Promise<CreateStati
   const sourcePassword = newSourcePassword();
   const streamKey = kind === "video" ? newStreamKey() : null;
   const slug = await uniqueSlug(name);
+  // The preset's look is written with the station row itself, so a station is
+  // never briefly created with the default look and then restyled. The accent
+  // is left unset in the theme config on purpose: an unset accent means "the
+  // theme's own colour" (stationTheme in src/lib/themes.ts), and the station's
+  // accent column carries the same hex for badges and the panel.
+  const presetTheme = preset
+    ? {
+        theme: serializeThemeConfig(
+          normalizeThemeConfig({
+            id: presetThemeId(preset),
+            accent: null,
+            radius: themeById(presetThemeId(preset)).radius,
+          })
+        ),
+        accent: preset.accent,
+        genre: preset.genre,
+        tagline: preset.tagline,
+        chatEnabled: preset.chatEnabled,
+      }
+    : {};
   const [row] = await db()
     .insert(stations)
     .values({
@@ -139,15 +183,71 @@ export async function createStation(input: NewStationInput): Promise<CreateStati
       diskQuotaMb,
       autodjEnabled,
       slug,
+      ...presetTheme,
     })
     .returning();
   // Prepare directories up front so the first upload never races the engine.
   mediaDir(row.id);
   stationDir(row.id);
+  // Starter playlists, their rotation rules and the open show slots. The
+  // station already exists at this point, so a failure here is logged and the
+  // station is still returned — an empty extra is not worth losing a station
+  // (and its allocated port) over.
+  if (preset) {
+    try {
+      await applyStationPreset(row.id, preset);
+    } catch (err) {
+      console.error("[stations] preset setup failed:", (err as Error).message);
+    }
+  }
   // Video stations need their chosen ingest path (and, for MediaMTX, its
   // generated config) before the first broadcast.
   if (kind === "video") await ensureIngest(engine);
   return { station: row };
+}
+
+/**
+ * Write a preset's starter content onto a station that already exists: its
+ * playlists, one always-on rotation rule per playlist (weighted by the
+ * preset's shares so the AutoDJ mixes them as soon as music is uploaded) and
+ * the weekly schedule's open slots (presenter left empty, ready to be claimed).
+ *
+ * One transaction: a station must not end up with two of three playlists or a
+ * rotation rule pointing at a playlist that was never created.
+ */
+async function applyStationPreset(stationId: string, preset: StationPreset): Promise<void> {
+  const starter = presetPlaylists(preset);
+  const openShows = presetShows(preset);
+  if (starter.length === 0 && openShows.length === 0) return;
+  await db().transaction(async (tx) => {
+    for (const pl of starter) {
+      const [created] = await tx
+        .insert(playlists)
+        .values({ stationId, name: pl.name })
+        .returning({ id: playlists.id });
+      await tx.insert(rotationRules).values({
+        stationId,
+        playlistId: created.id,
+        weight: pl.weight,
+        // Every minute of every day, with the rule's default pick mode — the
+        // preset is a starting mix, not a daypart planner.
+        alwaysOn: true,
+      });
+    }
+    if (openShows.length > 0) {
+      await tx.insert(shows).values(
+        openShows.map((s) => ({
+          stationId,
+          userId: null,
+          title: s.title,
+          description: s.description,
+          dayOfWeek: s.day,
+          startMinute: s.startMinute,
+          endMinute: s.endMinute,
+        }))
+      );
+    }
+  });
 }
 
 /** Roles allowed to change ownership-level settings. */

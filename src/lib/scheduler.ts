@@ -23,6 +23,9 @@ import { reindex, searchConfigured } from "./search";
 import { syncMonitors, uptimeConfigured } from "./uptime";
 import { monitorTargets } from "./status";
 import { runDueStationEmail } from "./digest";
+import { tickChatBot } from "./chat-bot";
+import { tickAutomations } from "./automations";
+import { tickWebPush } from "./web-push-alerts";
 import { pruneTuneOut } from "./tune-out";
 import type { StationRow } from "./types";
 
@@ -323,6 +326,24 @@ export function startScheduler(): void {
       await autoRenewIfNeeded();
     } catch (err) {
       console.error("[scheduler] acme renew check failed:", (err as Error).message);
+    }
+    // Time-based station automations (src/lib/automations.ts).
+    try {
+      await tickAutomations();
+    } catch (err) {
+      await reportError(err, { path: "scheduler:automations" });
+    }
+    // DJ chat bots: announce a station when it goes live (src/lib/chat-bot.ts).
+    try {
+      await tickChatBot();
+    } catch (err) {
+      await reportError(err, { path: "scheduler:chat-bot" });
+    }
+    // Web push to installed panel apps: shift starts and stream problems (src/lib/web-push-alerts.ts).
+    try {
+      await tickWebPush();
+    } catch (err) {
+      await reportError(err, { path: "scheduler:web-push" });
     }
     // Show reminders (feature 2) and finished episode transcripts (feature 4).
     try {

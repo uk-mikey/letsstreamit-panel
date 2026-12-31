@@ -11,6 +11,11 @@ import { DISK_CHOICES_MB, formatDiskMb, HD_BITRATE, HD_HINT } from "@/lib/statio
 // `VIDEO_ENGINE_CHOICES` is the MediaMTX/SRS/Red5 Free/Red5 Pro/NGINX RTMP set a live-video station can use.
 import { AUDIO_ENGINE_CHOICES, VIDEO_ENGINE_CHOICES, type EngineStatus } from "@/lib/engines";
 import { HeadingIcon } from "@/components/heading-icon";
+import {
+  presetPlan,
+  presetSummary,
+  type StationPreset,
+} from "@/lib/station-presets";
 
 // Presets offered when creating a radio: how many listeners may tune in at once.
 export const LISTEN_SLOT_CHOICES = [25, 50, 100, 250, 500, 1000, 2500, 5000];
@@ -92,6 +97,7 @@ export function CreateStationForm({
   videoEngineStatuses = [],
   assignedEngine,
   owners,
+  presets = [],
 }: {
   canEditLimits: boolean;
   engineStatus?: EngineStatus[];
@@ -104,9 +110,20 @@ export function CreateStationForm({
    * operator keeps full access to it through the admin role.
    */
   owners?: { id: string; email: string; name: string | null }[];
+  /**
+   * Station presets to start from (src/lib/station-presets.ts). The server
+   * page passes them in; an empty list simply hides the picker, so a caller
+   * that does not offer presets keeps the old blank-station form unchanged.
+   */
+  presets?: StationPreset[];
 }) {
   const router = useRouter();
   const [name, setName] = useState("");
+  // "" = blank station, no preset. A preset only adds starter content and a
+  // look; the engine, mount, limits and the name below stay this form's answer.
+  const [presetId, setPresetId] = useState("");
+  const chosenPreset = presets.find((one) => one.id === presetId) ?? null;
+  const chosenPlan = chosenPreset ? presetPlan(chosenPreset) : null;
   // "" = this admin's own account, the historical behaviour.
   const [ownerId, setOwnerId] = useState("");
   // An administrator can assign this account a streaming server (Admin →
@@ -200,6 +217,9 @@ export function CreateStationForm({
           mount: video ? "/" : mount,
           ...limits,
           autodj: autodj === "yes",
+          // Blank (or absent) means a plain station: the server only applies a
+          // preset when it is named.
+          ...(presetId ? { preset: presetId } : {}),
         }),
       });
       const data = await res.json();
@@ -252,6 +272,75 @@ export function CreateStationForm({
           placeholder="Midnight FM"
         />
       </Field>
+      {presets.length > 0 ? (
+        <Field
+          label="Start from a preset"
+          hint="A preset fills in the look, starter playlists and open show slots. You can change all of it later."
+        >
+          <select
+            className="input"
+            value={presetId}
+            onChange={(e) => {
+              const id = e.target.value;
+              setPresetId(id);
+              // Start the AutoDJ switch on the preset's recommendation; it is
+              // still the owner's select and can be flipped before creating.
+              const picked = presets.find((one) => one.id === id);
+              if (picked) setAutodj(picked.autodj ? "yes" : "no");
+            }}
+          >
+            <option value="">Blank station</option>
+            {presets.map((one) => (
+              <option key={one.id} value={one.id}>
+                {one.name}
+              </option>
+            ))}
+          </select>
+        </Field>
+      ) : null}
+      {chosenPreset && chosenPlan ? (
+        <div
+          className="rounded-lg border border-edge bg-raised p-3 text-xs text-muted"
+          aria-live="polite"
+        >
+          <p className="text-sm font-semibold text-foreground">{chosenPlan.name}</p>
+          <p className="mt-1">{chosenPlan.description}</p>
+          <p className="mt-2 text-foreground">{presetSummary(chosenPreset)}</p>
+          <dl className="mt-2 grid gap-1 sm:grid-cols-[auto_1fr] sm:gap-x-3">
+            <dt className="font-semibold">Theme</dt>
+            <dd>
+              <span
+                aria-hidden
+                className="mr-1 inline-block h-2.5 w-2.5 rounded-full align-middle"
+                style={{ background: chosenPlan.accent }}
+              />
+              {chosenPlan.themeName}
+            </dd>
+            <dt className="font-semibold">Genre</dt>
+            <dd>{chosenPlan.genre}</dd>
+            <dt className="font-semibold">Tagline</dt>
+            <dd>{chosenPlan.tagline}</dd>
+            <dt className="font-semibold">Playlists</dt>
+            <dd>
+              {chosenPlan.playlists.length
+                ? chosenPlan.playlists.map((one) => one.name).join(" · ")
+                : "None"}
+            </dd>
+            <dt className="font-semibold">Open shows</dt>
+            <dd>
+              {chosenPlan.shows.length
+                ? chosenPlan.shows
+                    .slice(0, 4)
+                    .map((s) => `${s.dayName} ${s.start}–${s.end} ${s.title}`)
+                    .join("; ") +
+                  (chosenPlan.shows.length > 4
+                    ? `; and ${chosenPlan.shows.length - 4} more`
+                    : "")
+                : "None"}
+            </dd>
+          </dl>
+        </div>
+      ) : null}
       {/* Audio or video, as two announced choices rather than one dropdown with
           a disabled engine picker beside it. Real radios inside their labels, so
           the group is reachable and selectable by keyboard and by a screen

@@ -13,6 +13,7 @@ import {
 import { RelayManager } from "@/components/relay-manager";
 import { SpotCampaigns } from "@/components/spot-campaigns";
 import { SimulcastCard } from "@/components/simulcast-card";
+import { ChatBotCard } from "@/components/chat-bot-card";
 import { WebhookManager } from "@/components/webhook-manager";
 import { MusicPlatformsCard } from "@/components/music-platforms-card";
 import { StationTransferCard } from "@/components/station-transfer";
@@ -115,6 +116,9 @@ export default async function IntegrationsPage({ params }: { params: Promise<{ i
 
       {/* Network show: carry another station on this account over this mount. */}
       <SimulcastCard stationId={st.id} />
+
+      {/* DJ chat bot: /nowplaying, /listeners and /skip from Telegram or Discord. */}
+      <ChatBotCard stationId={st.id} />
 
       {/* Portable station packages: export, publish to another panel, import. */}
       <StationTransferCard stationId={st.id} />

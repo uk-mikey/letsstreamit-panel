@@ -20,6 +20,7 @@ import { claimSpot, nextDueSpot } from "./spot-campaigns";
 import { serialiseByStation } from "./station-lock";
 import { livePolicyOf, spotGate } from "./spot-policy";
 import { archiveForNow } from "./archive-hour";
+import { feedbackSort, feedbackWeights, mediaTrackKey } from "./track-feedback";
 import {
   consumeQueue,
   effectiveRuleMode,
@@ -46,6 +47,8 @@ import {
  *   - spots: sponsor/jingle audio injected every `interval_minutes`
  *   - voice tracks: DJ drops injected every `interval_tracks` music tracks
  *   - approved song requests: placed at the head of the queue, marked played
+ *   - listener feedback: liked tracks move up the planned window and skipped
+ *     or disliked ones move down (src/lib/track-feedback.ts)
  *
  * The file is a **window, not a log**: the entries that have already played are
  * dropped, so its head is always the track that should play next.
@@ -309,12 +312,30 @@ async function refreshRotationNow(
   // has to play its one track.
   const fresh = playingId ? planned.filter((id) => id !== playingId) : planned;
 
+  // Rotation feedback (src/lib/track-feedback.ts): listeners like, skip or
+  // dislike what is on air. A track's weight moves it up or down the planned
+  // window — a heavy track is planned sooner, a light one later, and past the
+  // twenty-track window it is cut for this pass and planned less often. Tracks
+  // with no feedback weigh 1 and keep the plan's own order, so a station with
+  // no votes gets exactly the rotation it had before. A weights read that
+  // fails (a database mid-upgrade, say) means no feedback rather than a failed
+  // rotation.
+  const weights = await feedbackWeights(st.id).catch((err) => {
+    console.error("[rotation] feedback weights failed:", (err as Error).message);
+    return new Map<string, number>();
+  });
+  const weightOfId = (id: string): number => {
+    const row = byId.get(id);
+    return row ? weights.get(mediaTrackKey(row)) ?? 1 : 1;
+  };
+
   // Harmonic flow: the rules decided *which* tracks; this decides the order,
   // starting from what is on air so the transition the listener hears right now
   // is the one being smoothed. Only reordered when a rule asked for it and the
-  // library has at least two analysed tracks — otherwise it is a no-op.
+  // library has at least two analysed tracks — otherwise it is a no-op. When
+  // both apply, the harmonic order wins: it is an explicit rule on the station.
   const flowWanted = ruleInputs.some((r) => r.harmonicFlow);
-  const candidates = fresh.length > 0 ? fresh : planned;
+  const candidates = feedbackSort(fresh.length > 0 ? fresh : planned, weightOfId);
   const inOrder = flowWanted
     ? harmonicOrder(
         candidates.map((id) => {

@@ -1,10 +1,16 @@
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq, gte } from "drizzle-orm";
 import { requireStation } from "@/lib/stations";
 import { db } from "@/lib/db";
-import { healthEvents } from "@/lib/schema";
+import { healthEvents, listenerStats } from "@/lib/schema";
 import { listenerBreakdown } from "@/lib/history";
 import { earlyExitSentence, tuneOutReport } from "@/lib/tune-out";
 import { formatBytes, formatListenerHours, usageRows, usageTotals } from "@/lib/usage";
+import {
+  HEAT_WEEK_CHOICES,
+  buildHeatmap,
+  normalizeHeatWeeks,
+} from "@/lib/best-time";
+import { BestTimeHeatmap } from "@/components/best-time-heatmap";
 import { HeadingIcon } from "@/components/heading-icon";
 
 export const dynamic = "force-dynamic";
@@ -20,10 +26,20 @@ const KIND_BADGE: Record<string, string> = {
  * Analytics tab (F17/F18): listener geography & referrers plus the station's
  * health event log (downtime, recoveries, restarts) with webhook alerts.
  */
-export default async function AnalyticsPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function AnalyticsPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ weeks?: string }>;
+}) {
   const { id } = await params;
+  const { weeks: weeksParam } = await searchParams;
+  // Best-time heatmap range (?weeks=2|4|8|12#best-time); anything else is 4 weeks.
+  const heatWeeks = normalizeHeatWeeks(weeksParam);
+  const heatSince = new Date(Date.now() - heatWeeks * 7 * 86_400_000);
   const { st } = await requireStation(id);
-  const [breakdown, health, tuneOut, usage] = await Promise.all([
+  const [breakdown, health, tuneOut, usage, heatSamples] = await Promise.all([
     listenerBreakdown(st.id, 30),
     db()
       .select()
@@ -33,7 +49,14 @@ export default async function AnalyticsPage({ params }: { params: Promise<{ id: 
       .limit(50),
     tuneOutReport(st.id, 30),
     usageRows(st.id, 30),
+    // The one-minute listener samples the scheduler records while the station runs.
+    db()
+      .select({ ts: listenerStats.ts, listeners: listenerStats.listeners })
+      .from(listenerStats)
+      .where(and(eq(listenerStats.stationId, st.id), gte(listenerStats.ts, heatSince)))
+      .orderBy(listenerStats.ts),
   ]);
+  const heatmap = buildHeatmap(heatSamples, { timeZone: st.timezone, weeks: heatWeeks });
   const transfer = usageTotals(usage);
   const max = (rows: { hits: number }[]) => Math.max(1, ...rows.map((r) => r.hits));
 
@@ -74,6 +97,14 @@ export default async function AnalyticsPage({ params }: { params: Promise<{ id: 
           does not report a bitrate for one.
         </p>
       </div>
+
+      {/* Best time to go live (src/lib/best-time.ts): the same listener samples
+          the capacity card sums, laid out by weekday and hour in station time. */}
+      <BestTimeHeatmap
+        heatmap={heatmap}
+        hrefBase={`/dashboard/stations/${st.id}/analytics`}
+        weekChoices={HEAT_WEEK_CHOICES}
+      />
 
       <div className="grid gap-6 lg:grid-cols-2">
         <div className="card p-6">

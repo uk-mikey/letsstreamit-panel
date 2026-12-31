@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import { Geist, Geist_Mono } from "next/font/google";
 import ThemeStudio from "@/components/theme-studio";
 import { Analytics } from "@/components/analytics";
+import { PwaSetup } from "@/components/pwa";
 import { getAppBackground } from "@/lib/app-background";
 import { getAppTheme } from "@/lib/app-theme";
 import { backgroundCss } from "@/lib/backgrounds";
@@ -97,6 +98,8 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
         ) : null}
         {children}
         <ThemeStudio initial={visitorTheme} siteDefault={siteTheme} />
+        {/* Registers the service worker (scope "/") so the panel installs as an app and keeps its offline snapshot. */}
+        <PwaSetup />
         {/* Product analytics (feature 7) — renders nothing unless a PostHog key is set. */}
         <Analytics />
       </body>

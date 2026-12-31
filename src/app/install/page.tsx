@@ -14,7 +14,7 @@ const BACKUP_INSTALL_URLS = [
   "https://1drv.ms/u/c/a465a359eb6dceb4/IQBWOrpabVHJQpwbEe-J9YxwAVgbOTrPXqIeepRskqLVb-E?download=1",
 ];
 const BACKUP_SOURCE_URLS = [
-  "https://github.com/uk-mikey/letsstreamit-panel/releases/download/v1.1.12/letsstreamit-full-backup-2026-12-12-1.1.12.tar.gz",
+  "https://github.com/uk-mikey/letsstreamit-panel/releases/download/v1.1.13/letsstreamit-full-backup-2026-12-31-1.1.13.tar.gz",
   "https://drive.usercontent.google.com/download?id=1jhs_aRMwTs8BwoiGEd4sCkJ49B7p9kUH&export=download&confirm=t",
   "https://1drv.ms/u/c/a465a359eb6dceb4/IQCwohSsuKjESJhfQWTkTWIgAQp1cW5LZne96HTsd50gbaQ?download=1",
 ];

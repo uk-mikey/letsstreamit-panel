@@ -355,7 +355,7 @@ const ONEDRIVE_INSTALL_URL =
   "https://1drv.ms/u/c/a465a359eb6dceb4/IQBWOrpabVHJQpwbEe-J9YxwAVgbOTrPXqIeepRskqLVb-E?download=1";
 const ONAIR_SOURCE_URL = `${ONAIR_HOST}/source`;
 const GITHUB_SOURCE_URL =
-  "https://github.com/uk-mikey/letsstreamit-panel/releases/download/v1.1.12/letsstreamit-full-backup-2026-12-12-1.1.12.tar.gz";
+  "https://github.com/uk-mikey/letsstreamit-panel/releases/download/v1.1.13/letsstreamit-full-backup-2026-12-31-1.1.13.tar.gz";
 const DRIVE_SOURCE_URL =
   "https://drive.usercontent.google.com/download?id=1jhs_aRMwTs8BwoiGEd4sCkJ49B7p9kUH&export=download&confirm=t";
 const ONEDRIVE_SOURCE_URL =

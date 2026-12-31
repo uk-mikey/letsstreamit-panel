@@ -7,7 +7,7 @@ backup mirror: `install.sh` and `version.json` here are copies of `public/instal
 
 - **Repository:** `uk-mikey/letsstreamit-installer` (default branch `main`)
 - **Files:** `install.sh` — installer script (same bytes as `public/install.sh`); `version.json` — release feed
-- **Release:** 1.1.12
+- **Release:** 1.1.13 Beta
 - **Size and SHA-256:** listed in the release's `SHA256SUMS.txt`
 
 ## Install
@@ -74,7 +74,7 @@ If that fails, it tries the hosts in `BACKUP_SOURCE_URLS` in order:
 
 | Host | Source archive URL |
 | --- | --- |
-| GitHub release | `https://github.com/uk-mikey/letsstreamit-panel/releases/download/v1.1.12/letsstreamit-full-backup-2026-12-12-1.1.12.tar.gz` |
+| GitHub release | `https://github.com/uk-mikey/letsstreamit-panel/releases/download/v1.1.13/letsstreamit-full-backup-2026-12-31-1.1.13.tar.gz` |
 | Google Drive | `https://drive.usercontent.google.com/download?id=1jhs_aRMwTs8BwoiGEd4sCkJ49B7p9kUH&export=download&confirm=t` |
 | OneDrive | `https://1drv.ms/u/c/a465a359eb6dceb4/IQCwohSsuKjESJhfQWTkTWIgAQp1cW5LZne96HTsd50gbaQ?download=1` |
 
@@ -83,15 +83,15 @@ plain `curl`; `fetch_https` fetches `1drv.ms` links with a browser user agent an
 throwaway cookie jar so the download is the real archive. Google Drive files are updated
 in place, so their ids and direct links stay stable.
 
-The 1.1.12 archive and installer are also in the OneDrive folder "LetsStreamIt Backup
-2026-12-12": `https://onedrive.live.com?cid=A465A359EB6DCEB4&id=A465A359EB6DCEB4!s7563449f8b1b47bc90be4576a87f59ca`.
+The 1.1.13 archive and installer are also in the OneDrive folder "LetsStreamIt Backup
+2026-12-31": `https://onedrive.live.com?cid=A465A359EB6DCEB4&id=A465A359EB6DCEB4!sc206e06e4922467aaf2cb82301bc2268`.
 
 A version string proves nothing about the bytes, so `install.sh` also pins the archive's
 `sha256` in `SOURCE_SHA256` (next to `SCRIPT_RELEASE`). Every download — primary host and
 backup alike — must match it, or the install stops before anything is unpacked and prints
 the digest it expected, the one it got and the file's size. A truncated download, a
 provider's HTML error page saved as a `.tar.gz`, or a rebuilt tarball still claiming
-`1.1.12` is refused this way. An archive from an older release, accepted only while
+`1.1.13` is refused this way. An archive from an older release, accepted only while
 `MIRROR_FLOOR=installed`, has no pin and is installed with an explicit warning that its
 bytes are unverified. Installing your own build? Pass `SOURCE_SHA256=<its digest>`, or
 `SOURCE_SHA256=skip` to turn the check off.
@@ -104,7 +104,7 @@ than the panel already on the host; `release` holds backups to the strict floor.
 
 The safety property that remains: an archive older than the panel already on the host is still
 refused, so a backup can never downgrade a machine, and the primary host and any `SOURCE_URL`
-you name are held to the 1.1.12 floor exactly as before. `MIRROR_FLOOR=release` restores the
+you name are held to the 1.1.13 floor exactly as before. `MIRROR_FLOOR=release` restores the
 strict floor for backups too.
 
 ## Release preflight
